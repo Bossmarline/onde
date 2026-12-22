@@ -29,6 +29,7 @@ import { ROUTES } from '@/constants';
 import { BrandLogo, SupabaseStatusBadge } from '@/components/common';
 import { LIQUID_EASE } from '@/components/common/MotionPrimitives';
 import { Avatar } from '@/components/ui';
+import { BottomDock } from './BottomDock';
 import { cn } from '@/lib/utilities';
 
 interface SidebarLinkItem {
@@ -61,16 +62,8 @@ const EXTRA_LINKS: readonly SidebarLinkItem[] = [
 const BOTTOM_LINKS: readonly SidebarLinkItem[] = [
   { label: 'Help Center', to: ROUTES.HELP, icon: HelpCircle },
   { label: 'Settings', to: ROUTES.SETTINGS, icon: Settings },
-  { label: 'User Profile', to: '/profile/aarav_mehta', icon: User },
+  { label: 'User Profile', to: '/profile/techmind', icon: User },
 ];
-
-const MOBILE_BOTTOM_TABS = [
-  { label: 'Home', to: ROUTES.HOME, icon: Home },
-  { label: 'Explore', to: ROUTES.EXPLORE, icon: Compass },
-  { label: 'Create', to: ROUTES.CREATE_PROBLEM, icon: Plus, isCreate: true },
-  { label: 'Communities', to: ROUTES.COMMUNITIES, icon: Users },
-  { label: 'Profile', to: '/profile/aarav_mehta', icon: User },
-] as const;
 
 function NavSection({
   items,
@@ -167,11 +160,11 @@ export function AppLayout() {
               <span>Create Problem</span>
             </Link>
             <Link
-              to="/profile/aarav_mehta"
+              to="/profile/techmind"
               aria-label="User profile preview"
-              className="rounded-full transition-transform hover:scale-105"
+              className="rounded-full ring-2 ring-white transition-transform hover:scale-105"
             >
-              <Avatar name="Aarav Mehta" size="sm" />
+              <Avatar name="TechMind" src="/images/avatar-techmind.webp" size="sm" />
             </Link>
           </div>
         </div>
@@ -254,39 +247,9 @@ export function AppLayout() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label="Mobile quick navigation"
-        className="surface-glass fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-border-subtle)] px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
-      >
-        <ul className="mx-auto grid h-[var(--mobile-nav-height)] max-w-md grid-cols-5 items-center">
-          {MOBILE_BOTTOM_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isCreate = 'isCreate' in tab && tab.isCreate;
-            return (
-              <li key={tab.to} className="flex justify-center">
-                <NavLink
-                  to={tab.to}
-                  aria-label={tab.label}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-md)] px-2 py-1.5 text-[10px] font-medium transition-colors',
-                      isCreate
-                        ? 'h-11 w-11 bg-[var(--color-accent-blue)] text-white shadow-[var(--shadow-sm)]'
-                        : isActive
-                          ? 'text-[var(--color-accent-blue)]'
-                          : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]',
-                    )
-                  }
-                >
-                  <Icon className={cn('h-5 w-5', isCreate && 'h-5 w-5')} aria-hidden="true" />
-                  {!isCreate && <span>{tab.label}</span>}
-                </NavLink>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <div className="lg:hidden">
+        <BottomDock />
+      </div>
     </div>
   );
 }

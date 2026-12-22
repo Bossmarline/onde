@@ -400,12 +400,21 @@ export function ChallengeDetailPage() {
         Back to Challenges
       </Link>
       <FixtureNotice />
-      <Card padding="lg" className="glass-card flex flex-col gap-4">
+      <Card padding="lg" className="glass-card flex flex-col gap-4 overflow-hidden">
+        {challenge.imageUrl && (
+          <div className="-mx-6 -mt-6 mb-2 h-52 overflow-hidden bg-[#dbeafe] sm:-mx-8 sm:-mt-8 sm:h-64">
+            <img
+              src={challenge.imageUrl}
+              alt={challenge.title}
+              className="h-full w-full object-cover"
+            />
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <CategoryBadge category={challenge.category} />
           <StatusBadge status={challenge.status} />
         </div>
-        <h1 className="text-2xl font-semibold text-[var(--color-text-primary)] sm:text-3xl">
+        <h1 className="text-2xl font-extrabold text-[var(--color-text-primary)] sm:text-3xl">
           {challenge.title}
         </h1>
         <p className="text-sm text-[var(--color-text-muted)]">Organized by {challenge.organizer}</p>
@@ -415,11 +424,11 @@ export function ChallengeDetailPage() {
         <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--color-text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
-            Deadline: {challenge.deadline}
+            Deadline: {challenge.daysLeftLabel ?? challenge.deadline}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Users className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />
-            {challenge.participants} participants (fixture)
+            {challenge.participantsLabel ?? challenge.participants.toLocaleString()} participants (fixture)
           </span>
         </div>
         <div className="pt-2">

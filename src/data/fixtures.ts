@@ -23,6 +23,7 @@ export interface FixtureUser {
   skills: string[];
   interests: string[];
   badges: string[];
+  avatarUrl?: string;
 }
 
 export interface FixtureProblem {
@@ -109,6 +110,10 @@ export interface FixtureChallenge {
   participants: number;
   status: 'active' | 'upcoming' | 'completed';
   featured?: boolean;
+  imageUrl?: string;
+  shortDescription?: string;
+  participantsLabel?: string;
+  daysLeftLabel?: string;
 }
 
 export interface FixtureProject {
@@ -170,6 +175,57 @@ export const CATEGORIES = [
 
 export const FIXTURE_USERS: FixtureUser[] = [
   {
+    id: 'u-tm',
+    username: 'techmind',
+    displayName: 'TechMind',
+    roleTitle: 'Full-Stack Problem Solver',
+    location: 'Bengaluru, India',
+    bio: 'Turning civic and sustainability challenges into practical, open-source software and hardware blueprints.',
+    points: 12450,
+    contributions: 148,
+    problemsCount: 24,
+    solutionsCount: 92,
+    acceptedCount: 38,
+    skills: ['TypeScript', 'Systems Design', 'PostgreSQL', 'Clean Tech'],
+    interests: ['Technology', 'Environment', 'Startups'],
+    badges: ['Top Solver', 'Gold Rank', 'Community Builder'],
+    avatarUrl: '/images/avatar-techmind.webp',
+  },
+  {
+    id: 'u-in',
+    username: 'innovator_99',
+    displayName: 'Innovator_99',
+    roleTitle: 'Product Strategist & Designer',
+    location: 'Mumbai, India',
+    bio: 'Designing human-centered public services, accessible digital classrooms, and urban wayfinding systems.',
+    points: 10230,
+    contributions: 121,
+    problemsCount: 19,
+    solutionsCount: 78,
+    acceptedCount: 31,
+    skills: ['Product Design', 'UX Research', 'Accessibility', 'Prototyping'],
+    interests: ['Design', 'Education', 'Daily Life'],
+    badges: ['Silver Rank', 'Design Mentor', 'Helpful Contributor'],
+    avatarUrl: '/images/avatar-innovator.webp',
+  },
+  {
+    id: 'u-ir',
+    username: 'idearishi',
+    displayName: 'IdeaRishi',
+    roleTitle: 'Smart Infrastructure Architect',
+    location: 'Hyderabad, India',
+    bio: 'Focused on Smart India 2047 mobility corridors, renewable microgrids, and scalable agri-tech logistics.',
+    points: 8750,
+    contributions: 98,
+    problemsCount: 16,
+    solutionsCount: 64,
+    acceptedCount: 26,
+    skills: ['Urban Planning', 'Energy Systems', 'Supply Chain', 'GIS'],
+    interests: ['Engineering', 'Agriculture', 'Environment'],
+    badges: ['Bronze Rank', 'Smart City Lead', 'Problem Spotter'],
+    avatarUrl: '/images/avatar-idearishi.webp',
+  },
+  {
     id: 'u-1',
     username: 'aarav_mehta',
     displayName: 'Aarav Mehta',
@@ -184,6 +240,7 @@ export const FIXTURE_USERS: FixtureUser[] = [
     skills: ['TypeScript', 'PostgreSQL', 'GIS Mapping', 'Systems Design'],
     interests: ['Environment', 'Technology', 'Engineering'],
     badges: ['Top Solver', 'Community Builder', 'First 100'],
+    avatarUrl: '/images/avatar-techmind.webp',
   },
   {
     id: 'u-2',
@@ -517,6 +574,86 @@ export const FIXTURE_DISCUSSIONS: FixtureDiscussion[] = [
 
 export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
   {
+    id: 'greener-planet',
+    title: 'How to Make a Greener Planet?',
+    organizer: 'Clean Water & Climate',
+    category: 'Environment',
+    shortDescription: "Let's find innovative ideas for a sustainable future.",
+    description:
+      'Collaborate on practical urban greening, low-waste packaging, solar micro-initiatives, and community composting blueprints that neighborhoods and campuses can adopt immediately.',
+    deadline: '12 Days Left',
+    daysLeftLabel: '12 Days Left',
+    participants: 8500,
+    participantsLabel: '8.5K',
+    status: 'active',
+    featured: true,
+    imageUrl: '/images/challenge-green-planet.webp',
+  },
+  {
+    id: 'smart-india-2047',
+    title: 'Smart India 2047',
+    organizer: 'Civic Tech India',
+    category: 'Technology',
+    shortDescription: 'Innovative solutions for a developed India.',
+    description:
+      'Propose scalable civic technology, clean public transit, resilient drainage, and citizen-first digital infrastructure ideas shaping India over the next two decades.',
+    deadline: '15 Days Left',
+    daysLeftLabel: '15 Days Left',
+    participants: 9100,
+    participantsLabel: '9.1K',
+    status: 'active',
+    featured: true,
+    imageUrl: '/images/challenge-smart-india.webp',
+  },
+  {
+    id: 'clean-water-schools',
+    title: 'Clean Water for Schools',
+    organizer: 'Clean Water & Climate',
+    category: 'Environment',
+    shortDescription: 'Low-cost filtration and rainwater care for campuses.',
+    description:
+      'Design simple, durable, zero-electricity rainwater harvesting and ceramic filtration maintenance kits tailored for tier-2 and rural schools.',
+    deadline: '19 Days Left',
+    daysLeftLabel: '19 Days Left',
+    participants: 4200,
+    participantsLabel: '4.2K',
+    status: 'active',
+    featured: true,
+    imageUrl: '/images/challenge-clean-water.webp',
+  },
+  {
+    id: 'accessible-classrooms',
+    title: 'Digital Learning for All',
+    organizer: 'Accessible Product & UX',
+    category: 'Education',
+    shortDescription: 'Offline-friendly tools for curious young learners.',
+    description:
+      'Build lightweight study workflows, bilingual concept cards, and low-bandwidth tablet resources that work reliably across rural schools.',
+    deadline: '24 Days Left',
+    daysLeftLabel: '24 Days Left',
+    participants: 5800,
+    participantsLabel: '5.8K',
+    status: 'active',
+    featured: true,
+    imageUrl: '/images/challenge-edu-future.webp',
+  },
+  {
+    id: 'solar-smart-farms',
+    title: 'Solar-Powered Smart Farms',
+    organizer: 'Agri Operations & Markets',
+    category: 'Agriculture',
+    shortDescription: 'Clean energy cooling and irrigation for small farms.',
+    description:
+      'Share cooperative agrivoltaic layouts, solar cold-storage prototypes, and low-maintenance soil care schedules for small-holder farmers.',
+    deadline: '28 Days Left',
+    daysLeftLabel: '28 Days Left',
+    participants: 3400,
+    participantsLabel: '3.4K',
+    status: 'active',
+    featured: true,
+    imageUrl: '/images/challenge-solar-agri.webp',
+  },
+  {
     id: 'ch-1',
     title: 'Monsoon Readiness Design Sprint 2027',
     organizer: 'Clean Water & Climate',
@@ -524,9 +661,12 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     description:
       'Propose maintainable, low-cost drainage, rainwater harvesting, or campus water-safety improvements ready for pilot testing before June.',
     deadline: 'Mar 31, 2027',
+    daysLeftLabel: 'Mar 31, 2027',
     participants: 148,
+    participantsLabel: '148',
     status: 'active',
-    featured: true,
+    featured: false,
+    imageUrl: '/images/challenge-clean-water.webp',
   },
   {
     id: 'ch-2',
@@ -536,9 +676,12 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     description:
       'Redesign wayfinding for railway platforms, clinics, or bus stops with clear typography and high-contrast visual hierarchy.',
     deadline: 'Apr 18, 2027',
+    daysLeftLabel: 'Apr 18, 2027',
     participants: 96,
+    participantsLabel: '96',
     status: 'active',
-    featured: true,
+    featured: false,
+    imageUrl: '/images/challenge-smart-india.webp',
   },
   {
     id: 'ch-3',
@@ -548,8 +691,11 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     description:
       'Submit practical templates, checklists, or small utilities that help student engineering teams ship cleaner software together.',
     deadline: 'May 10, 2027',
+    daysLeftLabel: 'May 10, 2027',
     participants: 62,
+    participantsLabel: '62',
     status: 'upcoming',
+    imageUrl: '/images/challenge-edu-future.webp',
   },
   {
     id: 'ch-4',
@@ -559,8 +705,11 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     description:
       'Completed community sprint producing simple dry/wet segregation signage for residential buildings.',
     deadline: 'Nov 15, 2026',
+    daysLeftLabel: 'Completed',
     participants: 112,
+    participantsLabel: '112',
     status: 'completed',
+    imageUrl: '/images/challenge-green-planet.webp',
   },
 ];
 

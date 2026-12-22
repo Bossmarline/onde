@@ -10,11 +10,11 @@ export function AuthLayout() {
         Skip to main content
       </a>
 
-      <header className="flex h-[var(--header-height)] items-center justify-between px-4 sm:px-8">
-        <BrandLogo />
+      <header className="flex h-[var(--header-height)] items-center justify-between px-4 pt-2 sm:px-8">
+        <BrandLogo pill showTagline />
         <Link
           to={ROUTES.LANDING}
-          className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
+          className="sky-pill inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-[var(--color-text-primary)] transition-transform hover:scale-[1.03]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to site

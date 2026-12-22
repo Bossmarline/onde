@@ -88,7 +88,7 @@ export function LeaderboardPage() {
                       to={`/profile/${user.username}`}
                       className="flex items-center gap-2.5 hover:text-[var(--color-accent-blue)]"
                     >
-                      <Avatar name={user.displayName} size="sm" />
+                      <Avatar name={user.displayName} src={user.avatarUrl} size="sm" />
                       <div>
                         <p className="font-medium text-[var(--color-text-primary)]">
                           {user.displayName}
@@ -133,7 +133,7 @@ export function ProfilePage() {
         <div className="h-28 bg-gradient-to-r from-[#dceeff] via-[#eff7ff] to-[#e6f8ee]" />
         <div className="px-6 pb-6">
           <div className="-mt-10 flex flex-wrap items-end justify-between gap-4">
-            <Avatar name={user.displayName} size="lg" className="h-20 w-20 text-xl ring-4 ring-white" />
+            <Avatar name={user.displayName} src={user.avatarUrl} size="lg" className="h-20 w-20 text-xl ring-4 ring-white" />
             <div className="flex gap-2">
               <Button
                 variant={following ? 'secondary' : 'primary'}

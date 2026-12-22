@@ -60,9 +60,9 @@ export const ROUTES = {
 export type RoutePath = (typeof ROUTES)[keyof typeof ROUTES];
 
 export const APP_META = {
-  name: 'CrowdSolve',
-  tagline: "Don't Just Scroll. Solve Something.",
+  name: 'Crowd Solve',
+  tagline: 'Solve Together • Grow Together',
   description:
-    'A community-powered problem-solving platform where people publish real-world problems, contribute solutions, discuss ideas, and collaborate toward meaningful outcomes.',
+    'A next-gen platform where ideas meet people, and people turn ideas into reality.',
   initialMarket: 'India',
 } as const;

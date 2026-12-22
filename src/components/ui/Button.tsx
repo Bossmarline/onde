@@ -22,7 +22,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--color-accent-blue)] text-white border border-transparent hover:bg-[var(--color-accent-blue-hover)] shadow-[var(--shadow-xs)]',
+    'sky-btn-primary transition-all active:scale-[0.98]',
   solve:
     'bg-[var(--color-accent-green)] text-white border border-transparent hover:bg-[var(--color-accent-green-hover)] shadow-[var(--shadow-xs)]',
   secondary:

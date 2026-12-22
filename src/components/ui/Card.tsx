@@ -22,9 +22,9 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-sm)]',
+        'sky-inner-card rounded-[22px]',
         interactive &&
-          'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-[var(--color-border-default)] hover:shadow-[var(--shadow-md)]',
+          'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent-blue-border)] hover:shadow-[var(--shadow-md)]',
         paddingClasses[padding],
         className,
       )}
