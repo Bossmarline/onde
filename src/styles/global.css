@@ -1,0 +1,213 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@theme inline {
+  --color-canvas: var(--color-bg-canvas);
+  --color-ice: var(--color-bg-ice);
+  --color-subtle: var(--color-bg-subtle);
+  --color-surface: var(--color-bg-surface);
+
+  --color-ink: var(--color-text-primary);
+  --color-ink-secondary: var(--color-text-secondary);
+  --color-ink-muted: var(--color-text-muted);
+
+  --color-line-subtle: var(--color-border-subtle);
+  --color-line: var(--color-border-default);
+  --color-line-strong: var(--color-border-strong);
+
+  --color-brand: var(--color-accent-blue);
+  --color-brand-hover: var(--color-accent-blue-hover);
+  --color-brand-soft: var(--color-light-blue);
+  --color-soft-blue: var(--color-soft-blue);
+  --color-sky-blue: var(--color-sky-blue);
+
+  --color-solve: var(--color-accent-green);
+  --color-solve-soft: var(--color-soft-green);
+  --color-cream: var(--color-warm-cream);
+  --color-coral: var(--color-soft-coral);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --radius-card: var(--radius-lg);
+  --radius-control: var(--radius-md);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-bg-milky);
+    color: var(--color-text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background:
+      radial-gradient(ellipse 68% 48% at 10% -8%, rgba(169, 215, 255, 0.42), transparent 62%),
+      radial-gradient(ellipse 56% 42% at 92% 4%, rgba(189, 236, 207, 0.34), transparent 58%),
+      radial-gradient(ellipse 46% 36% at 50% 100%, rgba(220, 238, 255, 0.35), transparent 60%),
+      var(--color-bg-milky);
+    color: var(--color-text-primary);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.022em;
+    color: var(--color-text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-blue);
+    outline-offset: 2px;
+  }
+}
+
+/* Native accessible modal dialog scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(25, 43, 64, 0.24);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Refined translucent glass surfaces */
+.surface-glass {
+  background-color: var(--color-glass-header);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.glass-card {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(250, 252, 255, 0.82) 100%
+  );
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border: 1px solid var(--color-glass-border);
+  box-shadow: var(--shadow-glass);
+}
+
+/* Subtle liquid drift animation for ambient hero water-light orbs */
+@keyframes cs-liquid-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(18px, -14px, 0) scale(1.04);
+  }
+  66% {
+    transform: translate3d(-12px, 10px, 0) scale(0.97);
+  }
+}
+
+@keyframes cs-liquid-drift-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-20px, -16px, 0) scale(1.05);
+  }
+}
+
+.liquid-orb {
+  animation: cs-liquid-drift 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.liquid-orb-slow {
+  animation: cs-liquid-drift-slow 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Subtle shimmer for skeletons */
+@keyframes cs-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.cs-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-ice) 25%,
+    #e2effd 50%,
+    var(--color-bg-ice) 75%
+  );
+  background-size: 200% 100%;
+  animation: cs-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Accessible skip link */
+.skip-link {
+  position: fixed;
+  inset-block-start: -100px;
+  inset-inline-start: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-blue);
+  color: var(--color-text-inverse);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow-md);
+  transition: inset-block-start var(--duration-fast) var(--ease-liquid);
+}
+
+.skip-link:focus-visible {
+  inset-block-start: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .liquid-orb,
+  .liquid-orb-slow,
+  .cs-skeleton {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  [aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Horizontal scrollbar hiding for clean chip/tab strips */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

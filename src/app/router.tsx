@@ -1,0 +1,236 @@
+import { Suspense, lazy } from 'react';
+import { createBrowserRouter } from 'react-router-dom';
+import { ROUTES } from '@/constants';
+import {
+  AdminLayout,
+  AppLayout,
+  AuthLayout,
+  PublicLayout,
+} from '@/components/layout';
+import { Skeleton } from '@/components/ui';
+import { NotFoundPage } from '@/pages/NotFound/NotFoundPage';
+
+// Route-level code splitting for optimal Vercel performance
+const LandingPage = lazy(() =>
+  import('@/pages/Landing/LandingPage').then((m) => ({ default: m.LandingPage })),
+);
+const AboutPage = lazy(() =>
+  import('@/pages/Public/PublicPages').then((m) => ({ default: m.AboutPage })),
+);
+const HelpPage = lazy(() =>
+  import('@/pages/Public/PublicPages').then((m) => ({ default: m.HelpPage })),
+);
+const PrivacyPage = lazy(() =>
+  import('@/pages/Public/PublicPages').then((m) => ({ default: m.PrivacyPage })),
+);
+const TermsPage = lazy(() =>
+  import('@/pages/Public/PublicPages').then((m) => ({ default: m.TermsPage })),
+);
+const CategoriesPage = lazy(() =>
+  import('@/pages/Public/DiscoveryPages').then((m) => ({ default: m.CategoriesPage })),
+);
+const CategoryDetailPage = lazy(() =>
+  import('@/pages/Public/DiscoveryPages').then((m) => ({ default: m.CategoryDetailPage })),
+);
+const FaqPage = lazy(() =>
+  import('@/pages/Public/DiscoveryPages').then((m) => ({ default: m.FaqPage })),
+);
+const GuidelinesPage = lazy(() =>
+  import('@/pages/Public/DiscoveryPages').then((m) => ({ default: m.GuidelinesPage })),
+);
+
+const LoginPage = lazy(() =>
+  import('@/pages/Auth/AuthPages').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('@/pages/Auth/AuthPages').then((m) => ({ default: m.RegisterPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('@/pages/Auth/AuthPages').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('@/pages/Auth/AuthPages').then((m) => ({ default: m.ResetPasswordPage })),
+);
+
+const HomePage = lazy(() =>
+  import('@/pages/App/HomeExplorePages').then((m) => ({ default: m.HomePage })),
+);
+const ExplorePage = lazy(() =>
+  import('@/pages/App/HomeExplorePages').then((m) => ({ default: m.ExplorePage })),
+);
+const SearchPage = lazy(() =>
+  import('@/pages/App/HomeExplorePages').then((m) => ({ default: m.SearchPage })),
+);
+const ProblemsPage = lazy(() =>
+  import('@/pages/App/ProblemPages').then((m) => ({ default: m.ProblemsPage })),
+);
+const CreateProblemPage = lazy(() =>
+  import('@/pages/App/ProblemPages').then((m) => ({ default: m.CreateProblemPage })),
+);
+const ProblemDetailPage = lazy(() =>
+  import('@/pages/App/ProblemPages').then((m) => ({ default: m.ProblemDetailPage })),
+);
+const SolutionsPage = lazy(() =>
+  import('@/pages/App/ProblemPages').then((m) => ({ default: m.SolutionsPage })),
+);
+const CommunitiesPage = lazy(() =>
+  import('@/pages/App/CommunityPages').then((m) => ({ default: m.CommunitiesPage })),
+);
+const CommunityDetailPage = lazy(() =>
+  import('@/pages/App/CommunityPages').then((m) => ({ default: m.CommunityDetailPage })),
+);
+const DiscussionsPage = lazy(() =>
+  import('@/pages/App/CommunityPages').then((m) => ({ default: m.DiscussionsPage })),
+);
+const ChallengesPage = lazy(() =>
+  import('@/pages/App/CommunityPages').then((m) => ({ default: m.ChallengesPage })),
+);
+const CollaboratePage = lazy(() =>
+  import('@/pages/App/CommunityPages').then((m) => ({ default: m.CollaboratePage })),
+);
+const ProjectsPage = lazy(() =>
+  import('@/pages/App/CommunityPages').then((m) => ({ default: m.ProjectsPage })),
+);
+const LeaderboardPage = lazy(() =>
+  import('@/pages/App/AccountPages').then((m) => ({ default: m.LeaderboardPage })),
+);
+const ProfilePage = lazy(() =>
+  import('@/pages/App/AccountPages').then((m) => ({ default: m.ProfilePage })),
+);
+const NotificationsPage = lazy(() =>
+  import('@/pages/App/AccountPages').then((m) => ({ default: m.NotificationsPage })),
+);
+const MessagesPage = lazy(() =>
+  import('@/pages/App/AccountPages').then((m) => ({ default: m.MessagesPage })),
+);
+const SettingsPage = lazy(() =>
+  import('@/pages/App/AccountPages').then((m) => ({ default: m.SettingsPage })),
+);
+
+const DashboardPage = lazy(() =>
+  import('@/pages/App/StageThreePages').then((m) => ({ default: m.DashboardPage })),
+);
+const SavedItemsPage = lazy(() =>
+  import('@/pages/App/StageThreePages').then((m) => ({ default: m.SavedItemsPage })),
+);
+const EditProblemPage = lazy(() =>
+  import('@/pages/App/StageThreePages').then((m) => ({ default: m.EditProblemPage })),
+);
+const ChallengeDetailPage = lazy(() =>
+  import('@/pages/App/StageThreePages').then((m) => ({ default: m.ChallengeDetailPage })),
+);
+const EditProfilePage = lazy(() =>
+  import('@/pages/App/StageThreePages').then((m) => ({ default: m.EditProfilePage })),
+);
+const ProfileSubPage = lazy(() =>
+  import('@/pages/App/StageThreePages').then((m) => ({ default: m.ProfileSubPage })),
+);
+
+const AdminOverviewPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminOverviewPage })),
+);
+const AdminUsersPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminUsersPage })),
+);
+const AdminProblemsPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminProblemsPage })),
+);
+const AdminReportsPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminReportsPage })),
+);
+const AdminCommunitiesPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminCommunitiesPage })),
+);
+const AdminModerationPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminModerationPage })),
+);
+const AdminSettingsPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminSettingsPage })),
+);
+
+function RouteFallback() {
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-4">
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-4 w-full max-w-xl" />
+      <Skeleton className="mt-2 h-40 w-full rounded-[var(--radius-lg)]" />
+    </div>
+  );
+}
+
+function withSuspense(node: React.ReactNode) {
+  return <Suspense fallback={<RouteFallback />}>{node}</Suspense>;
+}
+
+export const router = createBrowserRouter([
+  {
+    element: <PublicLayout />,
+    children: [
+      { path: ROUTES.LANDING, element: withSuspense(<LandingPage />) },
+      { path: ROUTES.ABOUT, element: withSuspense(<AboutPage />) },
+      { path: ROUTES.HELP, element: withSuspense(<HelpPage />) },
+      { path: ROUTES.FAQ, element: withSuspense(<FaqPage />) },
+      { path: ROUTES.GUIDELINES, element: withSuspense(<GuidelinesPage />) },
+      { path: ROUTES.CATEGORIES, element: withSuspense(<CategoriesPage />) },
+      { path: ROUTES.CATEGORY_DETAIL, element: withSuspense(<CategoryDetailPage />) },
+      { path: ROUTES.PRIVACY, element: withSuspense(<PrivacyPage />) },
+      { path: ROUTES.TERMS, element: withSuspense(<TermsPage />) },
+    ],
+  },
+  {
+    element: <AuthLayout />,
+    children: [
+      { path: ROUTES.LOGIN, element: withSuspense(<LoginPage />) },
+      { path: ROUTES.REGISTER, element: withSuspense(<RegisterPage />) },
+      { path: ROUTES.FORGOT_PASSWORD, element: withSuspense(<ForgotPasswordPage />) },
+      { path: ROUTES.RESET_PASSWORD, element: withSuspense(<ResetPasswordPage />) },
+    ],
+  },
+  {
+    element: <AppLayout />,
+    children: [
+      { path: ROUTES.HOME, element: withSuspense(<HomePage />) },
+      { path: ROUTES.DASHBOARD, element: withSuspense(<DashboardPage />) },
+      { path: ROUTES.EXPLORE, element: withSuspense(<ExplorePage />) },
+      { path: ROUTES.PROBLEMS, element: withSuspense(<ProblemsPage />) },
+      { path: ROUTES.CREATE_PROBLEM, element: withSuspense(<CreateProblemPage />) },
+      { path: ROUTES.PROBLEMS_CREATE, element: withSuspense(<CreateProblemPage />) },
+      { path: ROUTES.PROBLEM_DETAIL, element: withSuspense(<ProblemDetailPage />) },
+      { path: ROUTES.PROBLEMS_DETAIL, element: withSuspense(<ProblemDetailPage />) },
+      { path: ROUTES.PROBLEM_EDIT, element: withSuspense(<EditProblemPage />) },
+      { path: ROUTES.SOLUTIONS, element: withSuspense(<SolutionsPage />) },
+      { path: ROUTES.SAVED, element: withSuspense(<SavedItemsPage />) },
+      { path: ROUTES.COMMUNITIES, element: withSuspense(<CommunitiesPage />) },
+      { path: ROUTES.COMMUNITY_DETAIL, element: withSuspense(<CommunityDetailPage />) },
+      { path: ROUTES.COMMUNITIES_DETAIL, element: withSuspense(<CommunityDetailPage />) },
+      { path: ROUTES.DISCUSSIONS, element: withSuspense(<DiscussionsPage />) },
+      { path: ROUTES.CHALLENGES, element: withSuspense(<ChallengesPage />) },
+      { path: ROUTES.CHALLENGE_DETAIL, element: withSuspense(<ChallengeDetailPage />) },
+      { path: ROUTES.COLLABORATE, element: withSuspense(<CollaboratePage />) },
+      { path: ROUTES.PROJECTS, element: withSuspense(<ProjectsPage />) },
+      { path: ROUTES.LEADERBOARD, element: withSuspense(<LeaderboardPage />) },
+      { path: ROUTES.NOTIFICATIONS, element: withSuspense(<NotificationsPage />) },
+      { path: ROUTES.MESSAGES, element: withSuspense(<MessagesPage />) },
+      { path: ROUTES.SEARCH, element: withSuspense(<SearchPage />) },
+      { path: ROUTES.PROFILE, element: withSuspense(<ProfilePage />) },
+      { path: ROUTES.PROFILE_PROBLEMS, element: withSuspense(<ProfileSubPage section="problems" />) },
+      { path: ROUTES.PROFILE_SOLUTIONS, element: withSuspense(<ProfileSubPage section="solutions" />) },
+      { path: ROUTES.PROFILE_ACTIVITY, element: withSuspense(<ProfileSubPage section="activity" />) },
+      { path: ROUTES.SETTINGS, element: withSuspense(<SettingsPage />) },
+      { path: ROUTES.SETTINGS_PROFILE, element: withSuspense(<EditProfilePage />) },
+    ],
+  },
+  {
+    element: <AdminLayout />,
+    children: [
+      { path: ROUTES.ADMIN, element: withSuspense(<AdminOverviewPage />) },
+      { path: ROUTES.ADMIN_USERS, element: withSuspense(<AdminUsersPage />) },
+      { path: ROUTES.ADMIN_PROBLEMS, element: withSuspense(<AdminProblemsPage />) },
+      { path: ROUTES.ADMIN_REPORTS, element: withSuspense(<AdminReportsPage />) },
+      { path: ROUTES.ADMIN_COMMUNITIES, element: withSuspense(<AdminCommunitiesPage />) },
+      { path: ROUTES.ADMIN_MODERATION, element: withSuspense(<AdminModerationPage />) },
+      { path: ROUTES.ADMIN_SETTINGS, element: withSuspense(<AdminSettingsPage />) },
+    ],
+  },
+  { path: '*', element: <NotFoundPage /> },
+]);
