@@ -7,8 +7,13 @@ import {
   AuthLayout,
   PublicLayout,
 } from '@/components/layout';
+import { AdminRoute } from '@/components/auth/RouteGuards';
 import { Skeleton } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFound/NotFoundPage';
+
+const UnauthorizedPage = lazy(() =>
+  import('@/pages/Auth/UnauthorizedPage').then((m) => ({ default: m.UnauthorizedPage })),
+);
 
 // Route-level code splitting for optimal Vercel performance
 const LandingPage = lazy(() =>
@@ -175,6 +180,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.CATEGORY_DETAIL, element: withSuspense(<CategoryDetailPage />) },
       { path: ROUTES.PRIVACY, element: withSuspense(<PrivacyPage />) },
       { path: ROUTES.TERMS, element: withSuspense(<TermsPage />) },
+      { path: ROUTES.UNAUTHORIZED, element: withSuspense(<UnauthorizedPage />) },
     ],
   },
   {
@@ -221,15 +227,33 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    element: <AdminLayout />,
+    element: (
+      <AdminRoute allowedRoles={['super_admin', 'admin', 'moderator']}>
+        <AdminLayout />
+      </AdminRoute>
+    ),
     children: [
       { path: ROUTES.ADMIN, element: withSuspense(<AdminOverviewPage />) },
-      { path: ROUTES.ADMIN_USERS, element: withSuspense(<AdminUsersPage />) },
+      {
+        path: ROUTES.ADMIN_USERS,
+        element: (
+          <AdminRoute allowedRoles={['super_admin', 'admin']}>
+            {withSuspense(<AdminUsersPage />)}
+          </AdminRoute>
+        ),
+      },
       { path: ROUTES.ADMIN_PROBLEMS, element: withSuspense(<AdminProblemsPage />) },
       { path: ROUTES.ADMIN_REPORTS, element: withSuspense(<AdminReportsPage />) },
       { path: ROUTES.ADMIN_COMMUNITIES, element: withSuspense(<AdminCommunitiesPage />) },
       { path: ROUTES.ADMIN_MODERATION, element: withSuspense(<AdminModerationPage />) },
-      { path: ROUTES.ADMIN_SETTINGS, element: withSuspense(<AdminSettingsPage />) },
+      {
+        path: ROUTES.ADMIN_SETTINGS,
+        element: (
+          <AdminRoute allowedRoles={['super_admin', 'admin']}>
+            {withSuspense(<AdminSettingsPage />)}
+          </AdminRoute>
+        ),
+      },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

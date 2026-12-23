@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { ROUTES } from '@/constants';
+import { useAuth } from '@/hooks/useAuth';
 import { BrandLogo, SupabaseStatusBadge } from '@/components/common';
 import { LIQUID_EASE } from '@/components/common/MotionPrimitives';
 import { Avatar } from '@/components/ui';
@@ -56,7 +57,6 @@ const EXTRA_LINKS: readonly SidebarLinkItem[] = [
   { label: 'Saved Items', to: ROUTES.SAVED, icon: Bookmark },
   { label: 'Notifications', to: ROUTES.NOTIFICATIONS, icon: Bell },
   { label: 'Messages', to: ROUTES.MESSAGES, icon: MessageSquare },
-  { label: 'Admin', to: ROUTES.ADMIN, icon: ShieldCheck },
 ];
 
 const BOTTOM_LINKS: readonly SidebarLinkItem[] = [
@@ -102,6 +102,10 @@ function NavSection({
 
 export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { isModeratorOrAdmin } = useAuth();
+  const extraItems: readonly SidebarLinkItem[] = isModeratorOrAdmin
+    ? [...EXTRA_LINKS, { label: 'Admin', to: ROUTES.ADMIN, icon: ShieldCheck }]
+    : EXTRA_LINKS;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -179,7 +183,7 @@ export function AppLayout() {
           <div className="flex flex-col gap-5">
             <NavSection items={MAIN_LINKS} />
             <div className="border-t border-[var(--color-border-subtle)] pt-4">
-              <NavSection items={EXTRA_LINKS} />
+              <NavSection items={extraItems} />
             </div>
           </div>
 
@@ -223,7 +227,7 @@ export function AppLayout() {
                   </div>
                   <NavSection items={MAIN_LINKS} onNavigate={() => setSidebarOpen(false)} />
                   <div className="border-t border-[var(--color-border-subtle)] pt-3">
-                    <NavSection items={EXTRA_LINKS} onNavigate={() => setSidebarOpen(false)} />
+                    <NavSection items={extraItems} onNavigate={() => setSidebarOpen(false)} />
                   </div>
                 </div>
 

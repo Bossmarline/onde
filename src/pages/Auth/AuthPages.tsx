@@ -1,10 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, UserPlus } from 'lucide-react';
 import { ROUTES } from '@/constants';
 import { authService } from '@/services';
 import { Alert, Button, Card, Input, Badge } from '@/components/ui';
 import { PageReveal } from '@/components/common';
+
+function getSafeRedirectPath(raw: unknown): string {
+  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) {
+    return raw;
+  }
+  return ROUTES.DASHBOARD;
+}
 
 function PasswordInput({
   label,
@@ -51,6 +58,11 @@ function PasswordInput({
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTarget = getSafeRedirectPath(
+    (location.state as { from?: unknown } | null)?.from,
+  );
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
@@ -77,7 +89,7 @@ export function LoginPage() {
       });
       return;
     }
-    navigate(ROUTES.DASHBOARD);
+    navigate(redirectTarget, { replace: true });
   };
 
   return (
@@ -91,8 +103,8 @@ export function LoginPage() {
           <span className="font-mono text-[11px] text-[var(--color-text-muted)]">PKCE Auth</span>
         </div>
         <div>
-          <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
-            Welcome back to CrowdSolve
+          <h1 className="text-xl font-bold text-[var(--color-text-primary)]">
+            Welcome back to Crowd Solve
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
             Sign in with your email and password to continue solving.
@@ -116,15 +128,15 @@ export function LoginPage() {
             error={errors.password}
           />
           {status && <Alert tone={status.tone}>{status.message}</Alert>}
-          <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full">
+          <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full rounded-full">
             Sign In
           </Button>
         </form>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-4 text-sm text-[var(--color-text-secondary)]">
-          <Link to={ROUTES.FORGOT_PASSWORD} className="hover:text-[var(--color-accent-blue)]">
+          <Link to={ROUTES.FORGOT_PASSWORD} className="hover:text-[var(--color-royal-blue)]">
             Forgot password?
           </Link>
-          <Link to={ROUTES.REGISTER} className="font-medium text-[var(--color-accent-blue)] hover:underline">
+          <Link to={ROUTES.REGISTER} className="font-semibold text-[var(--color-royal-blue)] hover:underline">
             Create account
           </Link>
         </div>
@@ -140,6 +152,8 @@ export function RegisterPage() {
   const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string }>({});
   const [status, setStatus] = useState<{ tone: 'error' | 'warning' | 'success'; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
+  const [resending, setResending] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -163,12 +177,27 @@ export function RegisterPage() {
       return;
     }
 
-    setStatus({
-      tone: 'success',
-      message: result.data.session
-        ? 'Account created and signed in.'
-        : 'Account created. Please check your email to verify your address before signing in.',
-    });
+    if (result.data.session) {
+      setStatus({ tone: 'success', message: 'Account created and signed in.' });
+    } else {
+      setAwaitingVerification(true);
+      setStatus({
+        tone: 'success',
+        message: 'Account created as a standard User. Please verify your email before signing in.',
+      });
+    }
+  };
+
+  const handleResend = async () => {
+    if (!email.includes('@')) return;
+    setResending(true);
+    const result = await authService.resendVerification(email);
+    setResending(false);
+    setStatus(
+      result.ok
+        ? { tone: 'success', message: 'Verification email re-sent. Please check your inbox.' }
+        : { tone: 'error', message: result.error.message },
+    );
   };
 
   return (
@@ -177,16 +206,16 @@ export function RegisterPage() {
         <div className="flex items-center justify-between">
           <Badge tone="green">
             <UserPlus className="h-3 w-3" aria-hidden="true" />
-            Join CrowdSolve
+            Join Crowd Solve
           </Badge>
-          <span className="font-mono text-[11px] text-[var(--color-text-muted)]">Free Tier</span>
+          <span className="font-mono text-[11px] text-[var(--color-text-muted)]">User Account</span>
         </div>
         <div>
-          <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
+          <h1 className="text-xl font-bold text-[var(--color-text-primary)]">
             Create your account
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-            Publish problems, contribute solutions, and collaborate with the community.
+            All new accounts start with standard User access. Admin privileges cannot be self-assigned.
           </p>
         </div>
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
@@ -216,13 +245,25 @@ export function RegisterPage() {
             error={errors.password}
           />
           {status && <Alert tone={status.tone}>{status.message}</Alert>}
-          <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full">
-            Get Started
+          <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full rounded-full">
+            Create Account
           </Button>
+          {awaitingVerification && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              isLoading={resending}
+              onClick={handleResend}
+              className="w-full rounded-full"
+            >
+              Resend verification email
+            </Button>
+          )}
         </form>
         <div className="border-t border-[var(--color-border-subtle)] pt-4 text-sm text-[var(--color-text-secondary)]">
           Already have an account?{' '}
-          <Link to={ROUTES.LOGIN} className="font-medium text-[var(--color-accent-blue)] hover:underline">
+          <Link to={ROUTES.LOGIN} className="font-semibold text-[var(--color-royal-blue)] hover:underline">
             Sign in
           </Link>
         </div>
@@ -272,7 +313,7 @@ export function ForgotPasswordPage() {
           Recovery
         </Badge>
         <div>
-          <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
+          <h1 className="text-xl font-bold text-[var(--color-text-primary)]">
             Reset your password
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
@@ -290,12 +331,12 @@ export function ForgotPasswordPage() {
             error={error}
           />
           {status && <Alert tone={status.tone}>{status.message}</Alert>}
-          <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full">
+          <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full rounded-full">
             Send recovery link
           </Button>
         </form>
         <div className="flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-4 text-sm text-[var(--color-text-secondary)]">
-          <Link to={ROUTES.LOGIN} className="font-medium text-[var(--color-accent-blue)] hover:underline">
+          <Link to={ROUTES.LOGIN} className="font-semibold text-[var(--color-royal-blue)] hover:underline">
             Back to sign in
           </Link>
           <Link to={ROUTES.RESET_PASSWORD} className="hover:text-[var(--color-text-primary)]">
@@ -343,7 +384,7 @@ export function ResetPasswordPage() {
   return (
     <PageReveal>
       <Card padding="lg" className="glass-card flex flex-col gap-5">
-        <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
+        <h1 className="text-xl font-bold text-[var(--color-text-primary)]">
           Choose a new password
         </h1>
         <p className="text-sm text-[var(--color-text-secondary)]">
@@ -364,13 +405,13 @@ export function ResetPasswordPage() {
             error={error}
           />
           {status && <Alert tone={status.tone}>{status.message}</Alert>}
-          <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full">
+          <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full rounded-full">
             Update password
           </Button>
         </form>
         <Link
           to={ROUTES.LOGIN}
-          className="border-t border-[var(--color-border-subtle)] pt-4 text-sm font-medium text-[var(--color-accent-blue)] hover:underline"
+          className="border-t border-[var(--color-border-subtle)] pt-4 text-sm font-semibold text-[var(--color-royal-blue)] hover:underline"
         >
           Return to sign in
         </Link>

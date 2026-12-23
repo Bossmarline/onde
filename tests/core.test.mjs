@@ -7,10 +7,7 @@ const root = path.resolve(import.meta.dirname, '..');
 
 test('Zero AI dependencies in package.json', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const allDeps = {
-    ...pkg.dependencies,
-    ...pkg.devDependencies,
-  };
+  const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
   const forbidden = ['openai', '@google/generative-ai', '@anthropic-ai/sdk', 'ai', 'langchain'];
   for (const name of forbidden) {
     assert.equal(Object.hasOwn(allDeps, name), false, `Forbidden AI dependency found: ${name}`);
@@ -20,8 +17,8 @@ test('Zero AI dependencies in package.json', () => {
 test('Environment example contains only safe public placeholders', () => {
   const envExample = fs.readFileSync(path.join(root, '.env.example'), 'utf8');
   assert.match(envExample, /VITE_SUPABASE_URL=\s*$/m);
-  assert.match(envExample, /VITE_SUPABASE_ANON_KEY=\s*$/m);
-  assert.doesNotMatch(envExample, /service_role|eyJ[a-zA-Z0-9_-]+/i);
+  assert.match(envExample, /VITE_SUPABASE_PUBLISHABLE_KEY=\s*$/m);
+  assert.doesNotMatch(envExample, /sb_secret_|eyJ[a-zA-Z0-9_-]{12,}/i);
 });
 
 test('.gitignore excludes secret .env files and dist output', () => {
@@ -31,10 +28,10 @@ test('.gitignore excludes secret .env files and dist output', () => {
   assert.match(gitignore, /^dist\/$/m);
 });
 
-test('All ordered Supabase migrations exist and enable RLS', () => {
+test('All ordered Supabase migrations exist and enable RLS on all 23 tables', () => {
   const migrationsDir = path.join(root, 'supabase', 'migrations');
   const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
-  assert.ok(files.length >= 4, `Expected at least 4 SQL migrations, found ${files.length}`);
+  assert.ok(files.length >= 5, `Expected at least 5 SQL migrations, found ${files.length}`);
 
   const combined = files
     .map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8'))
@@ -57,6 +54,13 @@ test('All ordered Supabase migrations exist and enable RLS', () => {
     'notifications',
     'reports',
     'moderation_logs',
+    'user_roles',
+    'challenge_categories',
+    'challenges',
+    'challenge_submissions',
+    'rewards',
+    'user_points',
+    'activity_logs',
   ];
 
   for (const table of requiredTables) {
@@ -70,7 +74,31 @@ test('All ordered Supabase migrations exist and enable RLS', () => {
   assert.match(combined, /FUNCTION public\.accept_solution\(/);
   assert.match(combined, /FUNCTION public\.search_problems\(/);
   assert.match(combined, /FUNCTION public\.resolve_report\(/);
+  assert.match(combined, /FUNCTION public\.assign_user_role\(/);
+  assert.match(combined, /FUNCTION public\.set_user_suspension\(/);
+  assert.match(combined, /FUNCTION public\.get_my_role\(/);
   assert.doesNotMatch(combined, /service_role/i);
+});
+
+test('Public signup trigger assigns ONLY standard user role', () => {
+  const m5 = fs.readFileSync(
+    path.join(root, 'supabase', 'migrations', '202612220005_rbac_challenges_rewards_storage.sql'),
+    'utf8',
+  );
+  assert.match(m5, /INSERT INTO public\.user_roles \(user_id, role\)\s+VALUES \(NEW\.id, 'user'\)/);
+  assert.doesNotMatch(m5, /VALUES \(NEW\.id, '(admin|super_admin|moderator)'\)/);
+});
+
+test('Public layouts expose zero public Admin links and router wraps /admin in AdminRoute', () => {
+  const bottomDock = fs.readFileSync(path.join(root, 'src', 'components', 'layout', 'BottomDock.tsx'), 'utf8');
+  const publicLayout = fs.readFileSync(path.join(root, 'src', 'components', 'layout', 'PublicLayout.tsx'), 'utf8');
+  const router = fs.readFileSync(path.join(root, 'src', 'app', 'router.tsx'), 'utf8');
+
+  assert.doesNotMatch(bottomDock, /ROUTES\.ADMIN|to:\s*['"]\/admin/);
+  assert.doesNotMatch(publicLayout, /ROUTES\.ADMIN|to=["']\/admin/);
+  assert.match(router, /<AdminRoute allowedRoles=\{\['super_admin', 'admin', 'moderator'\]\}>/);
+  assert.match(router, /<AdminRoute allowedRoles=\{\['super_admin', 'admin'\]\}>/);
+  assert.match(router, /ROUTES\.UNAUTHORIZED/);
 });
 
 test('Seed script includes all 11 initial categories', () => {
@@ -104,7 +132,10 @@ test('vercel.json configures SPA rewrite and security headers', () => {
   assert.ok(headerKeys.has('X-Content-Type-Options'));
 });
 
-test('Source files contain zero unsafe HTML sinks or hardcoded secrets', () => {
+test('Source files reject sb_secret_ keys and contain zero unsafe HTML sinks', () => {
+  const envCode = fs.readFileSync(path.join(root, 'src', 'lib', 'supabase', 'env.ts'), 'utf8');
+  assert.match(envCode, /sb_secret_/);
+
   const walk = (dir) => {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     return entries.flatMap((entry) => {

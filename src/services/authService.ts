@@ -1,4 +1,5 @@
 import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
+import type { UserRole } from '@/types';
 import { getSupabaseClient } from '@/lib/supabase';
 import { fail, normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
 
@@ -11,6 +12,18 @@ export interface RegisterInput extends AuthCredentials {
   displayName: string;
 }
 
+export interface UserProfileRecord {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  bio: string;
+  created_at: string;
+  updated_at: string;
+}
+
+const VALID_ROLES = new Set<UserRole>(['super_admin', 'admin', 'moderator', 'user']);
+
 export const authService = {
   async register(input: RegisterInput): Promise<ServiceResult<{ user: User | null; session: Session | null }>> {
     const client = getSupabaseClient();
@@ -20,11 +33,25 @@ export const authService = {
       email: input.email.trim(),
       password: input.password,
       options: {
+        emailRedirectTo: `${window.location.origin}/login`,
         data: { display_name: input.displayName.trim() },
       },
     });
     if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to create account.') };
     return ok({ user: data.user, session: data.session });
+  },
+
+  async resendVerification(email: string): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { error } = await client.auth.resend({
+      type: 'signup',
+      email: email.trim(),
+      options: { emailRedirectTo: `${window.location.origin}/login` },
+    });
+    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to resend verification email.') };
+    return ok(null);
   },
 
   async login(credentials: AuthCredentials): Promise<ServiceResult<{ user: User; session: Session }>> {
@@ -66,6 +93,69 @@ export const authService = {
     const { data, error } = await client.auth.getUser();
     if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to load current user.') };
     return ok(data.user);
+  },
+
+  /**
+   * Fetches the authoritative server-side RBAC role from `public.get_my_role()`.
+   * Never trusts client metadata or localStorage. Returns 'user' fail-closed if suspended or unavailable.
+   */
+  async getMyRole(): Promise<ServiceResult<{ role: UserRole; suspended: boolean }>> {
+    const client = getSupabaseClient();
+    if (!client) return ok({ role: 'user', suspended: false });
+
+    const { data, error } = await (client as unknown as {
+      rpc: (fn: string) => Promise<{ data: string | null; error: unknown }>;
+    }).rpc('get_my_role');
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to verify role permissions.') };
+    }
+    if (data === 'suspended') {
+      return ok({ role: 'user', suspended: true });
+    }
+    const role: UserRole = data && VALID_ROLES.has(data as UserRole) ? (data as UserRole) : 'user';
+    return ok({ role, suspended: false });
+  },
+
+  async getMyProfile(userId: string): Promise<ServiceResult<UserProfileRecord | null>> {
+    const client = getSupabaseClient();
+    if (!client) return ok(null);
+
+    const { data, error } = await client
+      .from('profiles')
+      .select('id, username, display_name, avatar_url, bio, created_at, updated_at')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to load profile.') };
+    return ok(data);
+  },
+
+  async updateMyProfile(input: {
+    display_name?: string;
+    username?: string;
+    bio?: string;
+    avatar_url?: string | null;
+  }): Promise<ServiceResult<UserProfileRecord>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData, error: authErr } = await client.auth.getUser();
+    if (authErr || !userData.user) {
+      return fail('UNAUTHENTICATED', 'Please sign in to update your profile.', 401);
+    }
+
+    const { data, error } = await client
+      .from('profiles')
+      .update(input)
+      .eq('id', userData.user.id)
+      .select('id, username, display_name, avatar_url, bio, created_at, updated_at')
+      .single();
+
+    if (error || !data) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to update profile.') };
+    }
+    return ok(data);
   },
 
   async resetPassword(email: string, redirectTo: string): Promise<ServiceResult<null>> {

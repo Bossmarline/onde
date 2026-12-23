@@ -62,7 +62,6 @@ const MORE_GROUPS = [
       { label: 'Guidelines', to: ROUTES.GUIDELINES, icon: ShieldCheck },
       { label: 'Sign In', to: ROUTES.LOGIN, icon: LogIn },
       { label: 'Register', to: ROUTES.REGISTER, icon: UserPlus },
-      { label: 'Admin', to: ROUTES.ADMIN, icon: ShieldCheck },
     ],
   },
 ] as const;

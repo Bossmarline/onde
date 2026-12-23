@@ -1,4 +1,4 @@
-export type UserRole = 'member' | 'moderator' | 'admin';
+export type UserRole = 'super_admin' | 'admin' | 'moderator' | 'user';
 
 export interface EnvConfig {
   readonly supabaseUrl: string;

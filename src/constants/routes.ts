@@ -15,6 +15,7 @@ export const ROUTES = {
   REGISTER: '/register',
   FORGOT_PASSWORD: '/forgot-password',
   RESET_PASSWORD: '/reset-password',
+  UNAUTHORIZED: '/unauthorized',
 
   // Main Application
   HOME: '/home',
