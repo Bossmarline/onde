@@ -54,13 +54,13 @@ export function HomePage() {
     <PageReveal className="mx-auto grid w-full max-w-[1280px] gap-6 xl:grid-cols-[minmax(0,1fr)_312px]">
       <div className="flex min-w-0 flex-col gap-5">
         {/* Welcome Banner */}
-        <Card padding="md" className="glass-card flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <Card padding="md" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-xl font-semibold text-[var(--color-text-primary)] sm:text-2xl">
-              Welcome to CrowdSolve
+              Welcome back
             </h1>
             <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-              Discover ideas. Share knowledge. Solve problems together.
+              Here is what is happening across open problems and discussions.
             </p>
           </div>
           <Link

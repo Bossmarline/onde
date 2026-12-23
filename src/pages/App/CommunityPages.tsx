@@ -93,7 +93,7 @@ export function CommunityDetailPage() {
 
       <FixtureNotice />
 
-      <Card padding="lg" className="glass-card flex flex-col gap-4">
+      <Card padding="lg" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <CategoryBadge category={community.category} />

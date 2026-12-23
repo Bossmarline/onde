@@ -1,106 +1,101 @@
 /* CrowdSolve Centralized Design Tokens
- * Exact luminous sky-blue, milky-white frosted glass aesthetic with royal-blue primary accents.
+ * Clean, human-crafted light neutral palette inspired by modern productivity tools.
  */
 
 :root {
   color-scheme: light;
 
-  /* Sky & Milky-White Backgrounds */
-  --color-bg-milky: #f4f8ff;
-  --color-bg-canvas: #eef4ff;
+  /* Neutral Canvas & Surfaces */
+  --color-bg-milky: #fafafb;
+  --color-bg-canvas: #f8fafc;
   --color-bg-surface: #ffffff;
-  --color-bg-ice: #e6f0ff;
-  --color-bg-subtle: #dbe9ff;
-  --color-bg-sky: #c4dcff;
+  --color-bg-ice: #f1f5f9;
+  --color-bg-subtle: #e2e8f0;
+  --color-bg-sky: #dbeafe;
 
-  /* Translucent Frosted Glass Surfaces */
-  --color-glass-header: rgba(255, 255, 255, 0.72);
-  --color-glass-card: rgba(255, 255, 255, 0.76);
-  --color-glass-strong: rgba(255, 255, 255, 0.88);
-  --color-glass-border: rgba(255, 255, 255, 0.92);
-  --color-glass-edge: rgba(186, 212, 255, 0.55);
+  /* Subtle Elevated Header Surface */
+  --color-glass-header: rgba(255, 255, 255, 0.92);
+  --color-glass-card: #ffffff;
+  --color-glass-strong: #ffffff;
+  --color-glass-border: #e2e8f0;
+  --color-glass-edge: #e2e8f0;
 
-  /* Vibrant Royal Blue Primary Accents (matching reference UI) */
-  --color-royal-blue: #1a63ff;
-  --color-royal-blue-deep: #1050e4;
-  --color-royal-blue-bright: #3478ff;
-  --color-soft-blue: #6aaeff;
-  --color-sky-blue: #9fc7ff;
-  --color-light-blue: #e0eeff;
-  --color-accent-blue: #185ef5;
-  --color-accent-blue-hover: #104ed4;
-  --color-accent-blue-soft: #e4f0ff;
-  --color-accent-blue-border: #b8d5ff;
+  /* Restrained Primary Blue Accent */
+  --color-royal-blue: #1d4ed8;
+  --color-royal-blue-deep: #1e40af;
+  --color-royal-blue-bright: #2563eb;
+  --color-soft-blue: #60a5fa;
+  --color-sky-blue: #93c5fd;
+  --color-light-blue: #eff6ff;
+  --color-accent-blue: #1d4ed8;
+  --color-accent-blue-hover: #1e40af;
+  --color-accent-blue-soft: #eff6ff;
+  --color-accent-blue-border: #bfdbfe;
 
-  /* Secondary Accents */
-  --color-soft-green: #bdeccf;
-  --color-accent-green: #167a48;
-  --color-accent-green-hover: #116239;
-  --color-accent-green-soft: #e6f8ee;
-  --color-accent-green-border: #bdeccf;
+  /* Muted Semantic Accents */
+  --color-soft-green: #bbf7d0;
+  --color-accent-green: #15803d;
+  --color-accent-green-hover: #166534;
+  --color-accent-green-soft: #f0fdf4;
+  --color-accent-green-border: #bbf7d0;
 
-  --color-warm-cream: #fff4e5;
+  --color-warm-cream: #fef3c7;
   --color-accent-amber: #b45309;
-  --color-accent-amber-soft: #fff4e5;
-  --color-accent-amber-border: #f5d8aa;
+  --color-accent-amber-soft: #fffbeb;
+  --color-accent-amber-border: #fde68a;
 
-  --color-soft-coral: #ffd9d2;
-  --color-accent-rose: #c83025;
-  --color-accent-rose-soft: #fff1ee;
-  --color-accent-rose-border: #ffd9d2;
+  --color-soft-coral: #fecaca;
+  --color-accent-rose: #b91c1c;
+  --color-accent-rose-soft: #fef2f2;
+  --color-accent-rose-border: #fecaca;
 
-  --color-accent-teal: #0e746e;
-  --color-accent-teal-soft: #e6f7f5;
-  --color-accent-teal-border: #b3e5df;
+  --color-accent-teal: #0f766e;
+  --color-accent-teal-soft: #f0fdfa;
+  --color-accent-teal-border: #99f6e4;
 
-  /* Contributor Rank Medals */
-  --color-gold: #f5c342;
-  --color-silver: #cbd5e1;
-  --color-bronze: #d97a38;
-
-  /* Text Hierarchy */
-  --color-text-primary: #0f1f3d;
-  --color-text-secondary: #3b4f6b;
-  --color-text-muted: #647892;
+  /* Neutral Text Hierarchy */
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
   --color-text-inverse: #ffffff;
 
-  /* Borders */
-  --color-border-subtle: rgba(196, 218, 248, 0.72);
-  --color-border-default: rgba(173, 202, 242, 0.85);
-  --color-border-strong: #92b6ea;
+  /* Hairline Borders */
+  --color-border-subtle: #e2e8f0;
+  --color-border-default: #cbd5e1;
+  --color-border-strong: #94a3b8;
 
-  /* Typography */
-  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Manrope', -apple-system, BlinkMacSystemFont,
-    'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* System Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
 
-  /* Radii */
-  --radius-xs: 8px;
-  --radius-sm: 12px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
-  --radius-xl: 28px;
+  /* Controlled Radii */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
   --radius-full: 9999px;
 
-  /* Layered Luminous Glass Shadows */
-  --shadow-xs: 0 2px 6px rgba(24, 78, 178, 0.06);
-  --shadow-sm: 0 8px 22px rgba(24, 78, 178, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  --shadow-md: 0 14px 36px rgba(24, 78, 178, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --shadow-lg: 0 22px 54px rgba(20, 68, 160, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --shadow-glass: 0 12px 38px rgba(28, 88, 198, 0.11), inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
-  --shadow-btn-primary: 0 10px 24px rgba(26, 99, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  /* Minimal Crisp Shadows */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 10px 28px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shadow-glass: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-btn-primary: 0 1px 2px rgba(15, 23, 42, 0.08);
 
-  /* Layout metrics */
-  --header-height: 76px;
-  --sidebar-width: 248px;
-  --right-panel-width: 312px;
-  --mobile-nav-height: 72px;
+  /* Layout Metrics */
+  --header-height: 60px;
+  --sidebar-width: 240px;
+  --right-panel-width: 300px;
+  --mobile-nav-height: 64px;
   --content-max-width: 1120px;
 
-  /* Fluid liquid motion curves */
+  /* Restrained Motion Curves */
   --ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-fast: 160ms;
-  --duration-base: 260ms;
-  --duration-slow: 420ms;
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 320ms;
 }

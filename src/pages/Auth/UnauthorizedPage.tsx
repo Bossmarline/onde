@@ -10,16 +10,16 @@ export function UnauthorizedPage() {
 
   return (
     <PageReveal className="flex min-h-[65dvh] items-center justify-center px-4 py-12">
-      <Card padding="lg" className="glass-card w-full max-w-md text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)]">
-          <ShieldAlert className="h-7 w-7" aria-hidden="true" />
+      <Card padding="lg" className="w-full max-w-md text-center">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)]">
+          <ShieldAlert className="h-6 w-6" aria-hidden="true" />
         </div>
 
         <Badge tone="rose" className="mb-3">
           403 · Access Restricted
         </Badge>
 
-        <h1 className="text-2xl font-extrabold text-[var(--color-text-primary)]">
+        <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
           {reason === 'suspended' ? 'Account Suspended' : 'Unauthorized Access'}
         </h1>
 
@@ -29,17 +29,17 @@ export function UnauthorizedPage() {
             : 'You do not have permission to view this page. Administrative areas require server-verified moderator or administrator privileges.'}
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
           <Link
             to={ROUTES.LANDING}
-            className="sky-pill inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-semibold text-[var(--color-text-primary)]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-white px-4 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-ice)]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Return Home
           </Link>
           <Link
             to={ROUTES.LOGIN}
-            className="sky-btn-primary inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-semibold"
+            className="cs-btn-primary inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-sm)] px-4 text-sm font-medium transition-colors"
           >
             <LogIn className="h-4 w-4" aria-hidden="true" />
             Sign In

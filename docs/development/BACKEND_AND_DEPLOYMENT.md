@@ -41,11 +41,24 @@ In **Authentication → URL Configuration**:
 - **Site URL:** `https://crowdsolve-alpha.vercel.app`
 - **Additional Redirect URLs:**
   - `http://localhost:5173/login`
+  - `http://localhost:5173/dashboard`
   - `http://localhost:5173/reset-password`
   - `https://crowdsolve-alpha.vercel.app/login`
+  - `https://crowdsolve-alpha.vercel.app/dashboard`
   - `https://crowdsolve-alpha.vercel.app/reset-password`
 
-## 5. Run Verification & Checks
+## 5. Enable Google OAuth Provider
+
+1. In **Google Cloud Console → APIs & Services → Credentials**, create an **OAuth 2.0 Client ID** (Web application).
+2. Add Authorized JavaScript origins:
+   - `https://crowdsolve-alpha.vercel.app`
+   - `http://localhost:5173`
+3. Add the Supabase Authorized redirect URI:
+   - `https://<your-project-ref>.supabase.co/auth/v1/callback`
+4. In **Supabase → Authentication → Providers → Google**, toggle Google **ON** and paste the Client ID and Client Secret.
+5. The frontend **Continue with Google** buttons use PKCE via `authService.signInWithGoogle()` and never expose the OAuth client secret.
+
+## 6. Run Verification & Checks
 
 ```bash
 npm run typecheck

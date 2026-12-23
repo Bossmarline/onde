@@ -189,7 +189,6 @@ export const FIXTURE_USERS: FixtureUser[] = [
     skills: ['TypeScript', 'Systems Design', 'PostgreSQL', 'Clean Tech'],
     interests: ['Technology', 'Environment', 'Startups'],
     badges: ['Top Solver', 'Gold Rank', 'Community Builder'],
-    avatarUrl: '/images/avatar-techmind.webp',
   },
   {
     id: 'u-in',
@@ -206,7 +205,6 @@ export const FIXTURE_USERS: FixtureUser[] = [
     skills: ['Product Design', 'UX Research', 'Accessibility', 'Prototyping'],
     interests: ['Design', 'Education', 'Daily Life'],
     badges: ['Silver Rank', 'Design Mentor', 'Helpful Contributor'],
-    avatarUrl: '/images/avatar-innovator.webp',
   },
   {
     id: 'u-ir',
@@ -223,7 +221,6 @@ export const FIXTURE_USERS: FixtureUser[] = [
     skills: ['Urban Planning', 'Energy Systems', 'Supply Chain', 'GIS'],
     interests: ['Engineering', 'Agriculture', 'Environment'],
     badges: ['Bronze Rank', 'Smart City Lead', 'Problem Spotter'],
-    avatarUrl: '/images/avatar-idearishi.webp',
   },
   {
     id: 'u-1',
@@ -240,7 +237,6 @@ export const FIXTURE_USERS: FixtureUser[] = [
     skills: ['TypeScript', 'PostgreSQL', 'GIS Mapping', 'Systems Design'],
     interests: ['Environment', 'Technology', 'Engineering'],
     badges: ['Top Solver', 'Community Builder', 'First 100'],
-    avatarUrl: '/images/avatar-techmind.webp',
   },
   {
     id: 'u-2',
@@ -587,7 +583,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participantsLabel: '8.5K',
     status: 'active',
     featured: true,
-    imageUrl: '/images/challenge-green-planet.webp',
   },
   {
     id: 'smart-india-2047',
@@ -603,7 +598,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participantsLabel: '9.1K',
     status: 'active',
     featured: true,
-    imageUrl: '/images/challenge-smart-india.webp',
   },
   {
     id: 'clean-water-schools',
@@ -619,7 +613,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participantsLabel: '4.2K',
     status: 'active',
     featured: true,
-    imageUrl: '/images/challenge-clean-water.webp',
   },
   {
     id: 'accessible-classrooms',
@@ -635,7 +628,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participantsLabel: '5.8K',
     status: 'active',
     featured: true,
-    imageUrl: '/images/challenge-edu-future.webp',
   },
   {
     id: 'solar-smart-farms',
@@ -651,7 +643,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participantsLabel: '3.4K',
     status: 'active',
     featured: true,
-    imageUrl: '/images/challenge-solar-agri.webp',
   },
   {
     id: 'ch-1',
@@ -666,7 +657,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participantsLabel: '148',
     status: 'active',
     featured: false,
-    imageUrl: '/images/challenge-clean-water.webp',
   },
   {
     id: 'ch-2',
@@ -681,7 +671,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participantsLabel: '96',
     status: 'active',
     featured: false,
-    imageUrl: '/images/challenge-smart-india.webp',
   },
   {
     id: 'ch-3',
@@ -695,7 +684,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participants: 62,
     participantsLabel: '62',
     status: 'upcoming',
-    imageUrl: '/images/challenge-edu-future.webp',
   },
   {
     id: 'ch-4',
@@ -709,7 +697,6 @@ export const FIXTURE_CHALLENGES: FixtureChallenge[] = [
     participants: 112,
     participantsLabel: '112',
     status: 'completed',
-    imageUrl: '/images/challenge-green-planet.webp',
   },
 ];
 

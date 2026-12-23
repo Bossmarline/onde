@@ -59,12 +59,6 @@ const EXTRA_LINKS: readonly SidebarLinkItem[] = [
   { label: 'Messages', to: ROUTES.MESSAGES, icon: MessageSquare },
 ];
 
-const BOTTOM_LINKS: readonly SidebarLinkItem[] = [
-  { label: 'Help Center', to: ROUTES.HELP, icon: HelpCircle },
-  { label: 'Settings', to: ROUTES.SETTINGS, icon: Settings },
-  { label: 'User Profile', to: '/profile/techmind', icon: User },
-];
-
 function NavSection({
   items,
   onNavigate,
@@ -83,14 +77,14 @@ function NavSection({
               onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-sm font-medium transition-all duration-150',
+                  'flex items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-2 text-[13.5px] font-medium transition-colors duration-150',
                   isActive
-                    ? 'bg-[var(--color-light-blue)] text-[var(--color-accent-blue)] shadow-[var(--shadow-xs)]'
-                    : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]',
+                    ? 'bg-[var(--color-bg-ice)] text-[var(--color-text-primary)]'
+                    : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-canvas)] hover:text-[var(--color-text-primary)]',
                 )
               }
             >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Icon className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
               <span>{item.label}</span>
             </NavLink>
           </li>
@@ -102,19 +96,33 @@ function NavSection({
 
 export function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { isModeratorOrAdmin } = useAuth();
+  const { user, profile, isModeratorOrAdmin } = useAuth();
+
   const extraItems: readonly SidebarLinkItem[] = isModeratorOrAdmin
     ? [...EXTRA_LINKS, { label: 'Admin', to: ROUTES.ADMIN, icon: ShieldCheck }]
     : EXTRA_LINKS;
 
+  const profilePath = profile?.username
+    ? `/profile/${profile.username}`
+    : user
+      ? ROUTES.SETTINGS
+      : ROUTES.LOGIN;
+
+  const displayName = profile?.display_name ?? user?.email ?? 'Account';
+
+  const bottomItems: readonly SidebarLinkItem[] = [
+    { label: 'Help Center', to: ROUTES.HELP, icon: HelpCircle },
+    { label: 'Settings', to: ROUTES.SETTINGS, icon: Settings },
+    { label: user ? 'Profile' : 'Sign In', to: profilePath, icon: User },
+  ];
+
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col bg-[var(--color-bg-canvas)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
-      {/* Top Glass Header */}
-      <header className="surface-glass sticky top-0 z-40 border-b border-[var(--color-border-subtle)]">
+      <header className="cs-header sticky top-0 z-40">
         <div className="flex h-[var(--header-height)] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -123,62 +131,62 @@ export function AppLayout() {
               aria-controls="app-mobile-sidebar"
               aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
               onClick={() => setSidebarOpen((prev) => !prev)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] lg:hidden cursor-pointer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-white text-[var(--color-text-primary)] lg:hidden cursor-pointer"
             >
-              {sidebarOpen ? (
-                <X className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Menu className="h-4 w-4" aria-hidden="true" />
-              )}
+              {sidebarOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
             </button>
             <BrandLogo to={ROUTES.HOME} />
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex items-center gap-2">
             <div className="hidden xl:block">
               <SupabaseStatusBadge />
             </div>
             <Link
               to={ROUTES.SEARCH}
               aria-label="Search CrowdSolve"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-white text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link
               to={ROUTES.NOTIFICATIONS}
               aria-label="Notifications"
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-white text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
-              <span
-                aria-hidden="true"
-                className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[var(--color-accent-blue)]"
-              />
             </Link>
             <Link
               to={ROUTES.CREATE_PROBLEM}
-              className="hidden h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-accent-blue)] px-3.5 text-sm font-medium text-white shadow-[var(--shadow-xs)] transition-all hover:bg-[var(--color-accent-blue-hover)] active:scale-[0.98] sm:inline-flex"
+              className="cs-btn-primary hidden h-9 items-center gap-1.5 rounded-[var(--radius-sm)] px-3.5 text-sm font-medium transition-colors sm:inline-flex"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Create Problem</span>
+              <span>New Problem</span>
             </Link>
-            <Link
-              to="/profile/techmind"
-              aria-label="User profile preview"
-              className="rounded-full ring-2 ring-white transition-transform hover:scale-105"
-            >
-              <Avatar name="TechMind" src="/images/avatar-techmind.webp" size="sm" />
-            </Link>
+            {user ? (
+              <Link
+                to={profilePath}
+                aria-label={displayName}
+                className="rounded-full transition-opacity hover:opacity-85"
+              >
+                <Avatar name={displayName} src={profile?.avatar_url ?? undefined} size="sm" />
+              </Link>
+            ) : (
+              <Link
+                to={ROUTES.LOGIN}
+                className="inline-flex h-9 items-center rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-white px-3 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-ice)]"
+              >
+                Sign In
+              </Link>
+            )}
           </div>
         </div>
       </header>
 
       <div className="flex flex-1">
-        {/* Desktop Sticky Left Sidebar */}
         <aside
           aria-label="Application navigation"
-          className="sticky top-[var(--header-height)] hidden h-[calc(100dvh-var(--header-height))] w-[var(--sidebar-width)] shrink-0 flex-col justify-between overflow-y-auto border-r border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)]/72 px-3 py-4 backdrop-blur-sm lg:flex"
+          className="sticky top-[var(--header-height)] hidden h-[calc(100dvh-var(--header-height))] w-[var(--sidebar-width)] shrink-0 flex-col justify-between overflow-y-auto border-r border-[var(--color-border-subtle)] bg-white px-3 py-4 lg:flex"
         >
           <div className="flex flex-col gap-5">
             <NavSection items={MAIN_LINKS} />
@@ -188,11 +196,10 @@ export function AppLayout() {
           </div>
 
           <div className="mt-6 border-t border-[var(--color-border-subtle)] pt-4">
-            <NavSection items={BOTTOM_LINKS} />
+            <NavSection items={bottomItems} />
           </div>
         </aside>
 
-        {/* Mobile Drawer */}
         <AnimatePresence>
           {sidebarOpen && (
             <div className="fixed inset-0 z-50 flex lg:hidden">
@@ -202,7 +209,7 @@ export function AppLayout() {
                 exit={{ opacity: 0 }}
                 aria-hidden="true"
                 onClick={() => setSidebarOpen(false)}
-                className="fixed inset-0 bg-[#192b40]/25 backdrop-blur-[3px]"
+                className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px]"
               />
               <motion.aside
                 id="app-mobile-sidebar"
@@ -210,8 +217,8 @@ export function AppLayout() {
                 initial={{ x: '-100%' }}
                 animate={{ x: 0 }}
                 exit={{ x: '-100%' }}
-                transition={{ duration: 0.28, ease: LIQUID_EASE }}
-                className="relative z-10 flex w-[min(82dvw,18.5rem)] flex-col justify-between overflow-y-auto border-r border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 py-4 shadow-[var(--shadow-lg)]"
+                transition={{ duration: 0.24, ease: LIQUID_EASE }}
+                className="relative z-10 flex w-[min(82dvw,18rem)] flex-col justify-between overflow-y-auto border-r border-[var(--color-border-subtle)] bg-white px-3 py-4 shadow-[var(--shadow-lg)]"
               >
                 <div className="flex flex-col gap-4">
                   <div className="flex items-center justify-between px-2 pb-1">
@@ -232,7 +239,7 @@ export function AppLayout() {
                 </div>
 
                 <div className="mt-5 flex flex-col gap-3 border-t border-[var(--color-border-subtle)] pt-3">
-                  <NavSection items={BOTTOM_LINKS} onNavigate={() => setSidebarOpen(false)} />
+                  <NavSection items={bottomItems} onNavigate={() => setSidebarOpen(false)} />
                   <div className="px-2">
                     <SupabaseStatusBadge />
                   </div>
@@ -242,7 +249,6 @@ export function AppLayout() {
           )}
         </AnimatePresence>
 
-        {/* Main Content (bottom padding on mobile clears fixed bottom nav) */}
         <main
           id="main-content"
           className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-8 lg:pb-10"

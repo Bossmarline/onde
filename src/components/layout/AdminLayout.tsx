@@ -38,15 +38,16 @@ export function AdminLayout() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col bg-[var(--color-bg-canvas)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
-      <header className="surface-glass sticky top-0 z-40 border-b border-white/85">
+      <header className="cs-header sticky top-0 z-40">
         <div className="flex h-[var(--header-height)] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <BrandLogo pill to={ROUTES.ADMIN} />
+            <BrandLogo to={ROUTES.ADMIN} />
+            <span className="hidden h-4 w-px bg-[var(--color-border-subtle)] sm:inline-block" aria-hidden="true" />
             <Badge tone="teal" className="hidden sm:inline-flex capitalize">
               {role.replace('_', ' ')}
             </Badge>
@@ -54,15 +55,15 @@ export function AdminLayout() {
           <div className="flex items-center gap-2">
             <Link
               to={ROUTES.HOME}
-              className="sky-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-[var(--color-text-primary)] sm:text-sm"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-white px-3 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-ice)]"
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Exit to app</span>
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Exit console</span>
             </Link>
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] px-3.5 text-xs font-semibold text-[var(--color-accent-rose)] cursor-pointer hover:bg-[#ffe4df]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] px-3 text-xs font-medium text-[var(--color-accent-rose)] transition-colors hover:bg-[#fee2e2] cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign Out</span>
@@ -74,7 +75,7 @@ export function AdminLayout() {
       <div className="flex flex-1 flex-col md:flex-row">
         <nav
           aria-label="Administration navigation"
-          className="surface-glass flex gap-1 overflow-x-auto border-b border-white/80 p-3 md:w-[var(--sidebar-width)] md:shrink-0 md:flex-col md:border-r md:border-b-0 md:py-5"
+          className="flex gap-1 overflow-x-auto border-b border-[var(--color-border-subtle)] bg-white p-3 md:w-[var(--sidebar-width)] md:shrink-0 md:flex-col md:border-r md:border-b-0 md:py-5"
         >
           {visibleLinks.map((item) => {
             const Icon = item.icon;
@@ -85,14 +86,14 @@ export function AdminLayout() {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    'flex shrink-0 items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-sm font-semibold transition-colors',
+                    'flex shrink-0 items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-2 text-[13.5px] font-medium transition-colors',
                     isActive
-                      ? 'bg-[var(--color-light-blue)] text-[var(--color-royal-blue)] shadow-[var(--shadow-xs)]'
-                      : 'text-[var(--color-text-secondary)] hover:bg-white/70 hover:text-[var(--color-text-primary)]',
+                      ? 'bg-[var(--color-bg-ice)] text-[var(--color-text-primary)]'
+                      : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-canvas)] hover:text-[var(--color-text-primary)]',
                   )
                 }
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Icon className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             );

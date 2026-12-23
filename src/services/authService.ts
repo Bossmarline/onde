@@ -68,6 +68,28 @@ export const authService = {
     return ok({ user: data.user, session: data.session });
   },
 
+  async signInWithGoogle(redirectTo?: string): Promise<ServiceResult<{ url: string | null }>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const safeRedirect =
+      redirectTo && redirectTo.startsWith('http')
+        ? redirectTo
+        : `${window.location.origin}/dashboard`;
+
+    const { data, error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: safeRedirect,
+        queryParams: { access_type: 'offline', prompt: 'select_account' },
+      },
+    });
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to start Google sign-in.') };
+    }
+    return ok({ url: data.url ?? null });
+  },
+
   async logout(): Promise<ServiceResult<null>> {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();

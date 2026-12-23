@@ -11,45 +11,32 @@ export function ChallengeCard({
   onSelect?: (challenge: FixtureChallenge) => void;
 }) {
   return (
-    <article className="sky-inner-card flex flex-col justify-between gap-3.5 rounded-[22px] p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)]">
-      {challenge.imageUrl && (
-        <div className="relative h-36 w-full overflow-hidden rounded-[16px] bg-[#dbeafe] ring-1 ring-white/90">
-          <img
-            src={challenge.imageUrl}
-            alt={challenge.title}
-            className="h-full w-full object-cover"
-          />
-          <span className="absolute top-2.5 right-2.5 inline-flex items-center rounded-full bg-[var(--color-royal-blue)] px-3 py-0.5 text-[11px] font-bold text-white shadow-[0_3px_10px_rgba(26,99,255,0.28)]">
-            {challenge.status === 'active' ? 'Open' : challenge.status}
-          </span>
-        </div>
-      )}
-
+    <article className="cs-surface flex flex-col justify-between gap-4 rounded-[var(--radius-lg)] p-5 transition-colors duration-150 hover:border-[var(--color-border-default)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CategoryBadge category={challenge.category} />
-        {!challenge.imageUrl && <StatusBadge status={challenge.status} />}
+        <StatusBadge status={challenge.status} />
       </div>
 
       <div>
-        <h3 className="text-base font-extrabold text-[var(--color-text-primary)]">
+        <h3 className="text-[15px] font-semibold leading-snug text-[var(--color-text-primary)]">
           {challenge.title}
         </h3>
-        <p className="mt-1 text-xs font-medium text-[var(--color-text-muted)]">
+        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
           Organized by {challenge.organizer}
         </p>
-        <p className="mt-2 text-sm leading-relaxed text-[var(--color-text-secondary)]">
+        <p className="mt-2.5 text-sm leading-relaxed text-[var(--color-text-secondary)]">
           {challenge.shortDescription ?? challenge.description}
         </p>
       </div>
 
       <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] pt-3">
-        <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-[var(--color-text-primary)]">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--color-text-muted)]">
           <span className="inline-flex items-center gap-1">
-            <Users className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
             {challenge.participantsLabel ?? challenge.participants.toLocaleString()}
           </span>
           <span className="inline-flex items-center gap-1">
-            <Clock className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
             {challenge.daysLeftLabel ?? challenge.deadline}
           </span>
         </div>
@@ -59,7 +46,7 @@ export function ChallengeCard({
             <button
               type="button"
               onClick={() => onSelect(challenge)}
-              className="sky-pill inline-flex h-8 items-center rounded-full px-3 text-xs font-bold text-[var(--color-royal-blue)] cursor-pointer"
+              className="inline-flex h-8 items-center rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-white px-3 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-ice)] cursor-pointer"
             >
               Details
             </button>
@@ -67,9 +54,10 @@ export function ChallengeCard({
           <Link
             to={`/challenges/${challenge.id}`}
             aria-label={`Open ${challenge.title}`}
-            className="sky-btn-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition-transform hover:scale-105"
+            className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--color-bg-ice)] px-2.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-subtle)]"
           >
-            <ArrowRight className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+            <span>Open</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
       </div>

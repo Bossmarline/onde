@@ -13,13 +13,13 @@ import {
   LayoutDashboard,
   Lightbulb,
   LogIn,
+  Menu,
   MessageSquare,
   MessagesSquare,
   Plus,
   Search,
   Settings,
   ShieldCheck,
-  Star,
   Trophy,
   UserPlus,
   Users,
@@ -70,25 +70,20 @@ export function BottomDock() {
   const [moreOpen, setMoreOpen] = useState(false);
   const { pathname } = useLocation();
 
-  const isHomeActive = pathname === '/' || pathname === ROUTES.HOME;
-  const isChallengesActive = pathname.startsWith('/challenges');
-  const isCommunityActive = pathname.startsWith('/communit') || pathname.startsWith('/discussions');
-  const isRewardsActive = pathname.startsWith('/leaderboard');
-
   const navItems = [
-    { label: 'Home', to: ROUTES.LANDING, icon: Home, active: isHomeActive },
-    { label: 'Challenges', to: ROUTES.CHALLENGES, icon: Trophy, active: isChallengesActive },
-    { label: 'Community', to: ROUTES.COMMUNITIES, icon: Users, active: isCommunityActive },
-    { label: 'Rewards', to: ROUTES.LEADERBOARD, icon: Star, active: isRewardsActive },
+    { label: 'Home', to: ROUTES.LANDING, icon: Home, active: pathname === '/' || pathname === ROUTES.HOME },
+    { label: 'Problems', to: ROUTES.PROBLEMS, icon: AlertCircle, active: pathname.startsWith('/problems') },
+    { label: 'Challenges', to: ROUTES.CHALLENGES, icon: Trophy, active: pathname.startsWith('/challenges') },
+    { label: 'Community', to: ROUTES.COMMUNITIES, icon: Users, active: pathname.startsWith('/communit') || pathname.startsWith('/discussions') },
   ];
 
   return (
     <>
       <nav
-        aria-label="Primary navigation"
-        className="surface-glass fixed inset-x-0 bottom-0 z-40 border-t border-white/90 shadow-[0_-8px_28px_rgba(24,78,178,0.08)] pb-[env(safe-area-inset-bottom)]"
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-border-subtle)] bg-white/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)]"
       >
-        <ul className="mx-auto grid h-[var(--mobile-nav-height)] max-w-[960px] grid-cols-5 items-stretch px-1 sm:px-4">
+        <ul className="mx-auto grid h-[var(--mobile-nav-height)] max-w-[600px] grid-cols-5 items-stretch px-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -97,23 +92,14 @@ export function BottomDock() {
                   to={item.to}
                   aria-current={item.active ? 'page' : undefined}
                   className={cn(
-                    'relative flex flex-1 flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] text-[11px] font-semibold transition-colors sm:text-xs',
+                    'flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',
                     item.active
-                      ? 'text-[var(--color-royal-blue)]'
-                      : 'text-[var(--color-text-secondary)] hover:text-[var(--color-royal-blue)]',
+                      ? 'text-[var(--color-accent-blue)]'
+                      : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]',
                   )}
                 >
-                  <Icon
-                    className={cn('h-5 w-5 sm:h-[22px] sm:w-[22px]', item.active && 'fill-current')}
-                    aria-hidden="true"
-                  />
+                  <Icon className="h-5 w-5" strokeWidth={item.active ? 2.2 : 1.8} aria-hidden="true" />
                   <span>{item.label}</span>
-                  {item.active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-1 h-[3.5px] w-12 rounded-full bg-[var(--color-royal-blue)] shadow-[0_2px_8px_rgba(26,99,255,0.4)] sm:w-14"
-                    />
-                  )}
                 </NavLink>
               </li>
             );
@@ -124,9 +110,9 @@ export function BottomDock() {
               onClick={() => setMoreOpen(true)}
               aria-haspopup="dialog"
               aria-expanded={moreOpen}
-              className="relative flex flex-1 flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] text-[11px] font-semibold text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-royal-blue)] sm:text-xs cursor-pointer"
+              className="flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text-primary)] cursor-pointer"
             >
-              <Settings className="h-5 w-5 sm:h-[22px] sm:w-[22px]" aria-hidden="true" />
+              <Menu className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
               <span>More</span>
             </button>
           </li>
@@ -136,14 +122,14 @@ export function BottomDock() {
       <Dialog
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        title="More in Crowd Solve"
-        description="Jump directly to any workspace, community hub, or account page."
+        title="Navigate CrowdSolve"
+        description="Jump to any section of the platform."
         className="max-w-xl"
       >
         <div className="flex flex-col gap-5">
           {MORE_GROUPS.map((group) => (
             <div key={group.heading}>
-              <p className="mb-2 text-[11px] font-semibold tracking-[0.06em] text-[var(--color-text-muted)] uppercase">
+              <p className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-[var(--color-text-muted)] uppercase">
                 {group.heading}
               </p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -154,9 +140,9 @@ export function BottomDock() {
                       key={item.to}
                       to={item.to}
                       onClick={() => setMoreOpen(false)}
-                      className="sky-inner-card flex items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2.5 text-xs font-semibold text-[var(--color-text-primary)] transition-all hover:border-[var(--color-accent-blue-border)] hover:text-[var(--color-royal-blue)]"
+                      className="cs-surface flex items-center gap-2 rounded-[var(--radius-sm)] px-3 py-2.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-ice)]"
                     >
-                      <Icon className="h-4 w-4 shrink-0 text-[var(--color-royal-blue)]" aria-hidden="true" />
+                      <Icon className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
                       <span className="truncate">{item.label}</span>
                     </Link>
                   );

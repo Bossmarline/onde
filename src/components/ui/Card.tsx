@@ -9,8 +9,8 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 const paddingClasses = {
   none: 'p-0',
   sm: 'p-4',
-  md: 'p-5 sm:p-6',
-  lg: 'p-6 sm:p-8',
+  md: 'p-5',
+  lg: 'p-6 sm:p-7',
 };
 
 export function Card({
@@ -22,9 +22,9 @@ export function Card({
   return (
     <div
       className={cn(
-        'sky-inner-card rounded-[22px]',
+        'cs-surface rounded-[var(--radius-lg)]',
         interactive &&
-          'transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-[var(--color-accent-blue-border)] hover:shadow-[var(--shadow-md)]',
+          'transition-[border-color,box-shadow] duration-150 hover:border-[var(--color-border-default)] hover:shadow-[var(--shadow-sm)]',
         paddingClasses[padding],
         className,
       )}

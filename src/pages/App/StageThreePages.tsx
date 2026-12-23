@@ -400,16 +400,7 @@ export function ChallengeDetailPage() {
         Back to Challenges
       </Link>
       <FixtureNotice />
-      <Card padding="lg" className="glass-card flex flex-col gap-4 overflow-hidden">
-        {challenge.imageUrl && (
-          <div className="-mx-6 -mt-6 mb-2 h-52 overflow-hidden bg-[#dbeafe] sm:-mx-8 sm:-mt-8 sm:h-64">
-            <img
-              src={challenge.imageUrl}
-              alt={challenge.title}
-              className="h-full w-full object-cover"
-            />
-          </div>
-        )}
+      <Card padding="lg" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <CategoryBadge category={challenge.category} />
           <StatusBadge status={challenge.status} />
