@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,28 +6,30 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  Heart,
   ImagePlus,
   Lightbulb,
-  MessageSquare,
   Paperclip,
   Plus,
-  Send,
   Trash2,
-  UserCheck,
-  UserPlus,
   X,
 } from 'lucide-react';
 import { EDITORIAL_IMAGES, ROUTES, getTopicImage } from '@/constants';
-import {
-  CATEGORIES,
-  FIXTURE_COMMUNITIES,
-  FIXTURE_PROBLEMS,
-  FIXTURE_SOLUTIONS,
-} from '@/data/fixtures';
+import { CATEGORIES, FIXTURE_COMMUNITIES } from '@/data/fixtures';
 import { envConfig } from '@/lib/supabase';
-import { categoryService, problemService } from '@/services';
 import {
-  Avatar,
+  categoryService,
+  engagementService,
+  problemService,
+  recommendationService,
+  solutionService,
+  type FeedItem,
+  type FeedMode,
+} from '@/services';
+import type { ProblemRow } from '@/services/problemService';
+import type { SolutionRow } from '@/services/solutionService';
+import { useAuth } from '@/hooks/useAuth';
+import {
   Badge,
   BookmarkButton,
   Button,
@@ -38,33 +40,46 @@ import {
   Input,
   SearchBar,
   ShareButton,
-  StatusBadge,
+  Skeleton,
   Tabs,
   Tag,
   Textarea,
-  VoteButton,
   useToast,
 } from '@/components/ui';
-import { FixtureNotice, MagneticWrap, PageReveal } from '@/components/common';
-import { ProblemCard, SolutionCard } from '@/components/domain';
+import { MagneticWrap, PageReveal } from '@/components/common';
+import { LiveFeedCard, RealCommentsSection } from '@/components/domain';
 import { cn } from '@/lib/utilities';
 
 export function ProblemsPage() {
-  const [tab, setTab] = useState<'all' | 'trending' | 'unsolved' | 'recent' | 'following' | 'mine'>(
-    'all',
-  );
+  const configured = envConfig.isSupabaseConfigured;
+  const [tab, setTab] = useState<FeedMode>('latest');
   const [query, setQuery] = useState('');
+  const [items, setItems] = useState<FeedItem[]>([]);
+  const [loading, setLoading] = useState(configured);
 
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return FIXTURE_PROBLEMS.filter((p) => {
-      if (tab === 'unsolved' && p.status === 'solved') return false;
-      if (tab === 'following' && p.category !== 'Environment' && p.category !== 'Design') return false;
-      if (tab === 'mine' && p.authorUsername !== 'aarav_mehta') return false;
-      if (q && !p.title.toLowerCase().includes(q) && !p.category.toLowerCase().includes(q)) return false;
-      return true;
-    }).sort((a, b) => (tab === 'trending' ? b.votesCount - a.votesCount : 0));
-  }, [tab, query]);
+  useEffect(() => {
+    if (!configured) return;
+    let active = true;
+    void recommendationService.getFeed({ mode: tab, limit: 30 }).then((res) => {
+      if (!active) return;
+      setItems(res.ok ? res.data : []);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [configured, tab]);
+
+  const list = query.trim()
+    ? items.filter((p) => {
+        const q = query.trim().toLowerCase();
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.category_name.toLowerCase().includes(q)
+        );
+      })
+    : items;
 
   return (
     <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -77,7 +92,7 @@ export function ProblemsPage() {
             Open problems &amp; questions
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-            Structured real-world challenges seeking practical, comparable community solutions.
+            Live real-world challenges from Supabase seeking practical community solutions.
           </p>
         </div>
         <MagneticWrap strength={0.16}>
@@ -91,36 +106,48 @@ export function ProblemsPage() {
         </MagneticWrap>
       </div>
 
-      <FixtureNotice />
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs
           ariaLabel="Problems view tabs"
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'all', label: 'All' },
+            { value: 'latest', label: 'Latest' },
             { value: 'trending', label: 'Trending' },
-            { value: 'unsolved', label: 'Unsolved' },
-            { value: 'recent', label: 'Recent' },
+            { value: 'most_helpful', label: 'Most Helpful' },
+            { value: 'unanswered', label: 'Unanswered' },
             { value: 'following', label: 'Following' },
-            { value: 'mine', label: 'Mine' },
           ]}
         />
         <SearchBar value={query} onChange={setQuery} placeholder="Filter problems..." className="sm:w-56" />
       </div>
 
-      {list.length === 0 ? (
+      {loading ? (
+        <div className="flex flex-col gap-4">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-52 rounded-[var(--radius-xl)]" />
+          ))}
+        </div>
+      ) : list.length === 0 ? (
         <EmptyState
           image={EDITORIAL_IMAGES.heroStudio}
           icon={<Lightbulb className="h-5 w-5" aria-hidden="true" />}
-          title="No problems match your filter"
-          description="Clear your search keyword or switch to another tab."
+          title="No posts yet. Be the first to start a discussion."
+          description="Published problems will appear here automatically as real users post them."
+          action={
+            <Link
+              to={ROUTES.PROBLEMS_CREATE}
+              className="cs-btn-primary inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-medium"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Ask the Crowd</span>
+            </Link>
+          }
         />
       ) : (
         <div className="flex flex-col gap-5">
-          {list.map((p, idx) => (
-            <ProblemCard key={p.id} problem={p} variant={idx === 0 ? 'feature' : 'editorial'} />
+          {list.map((item) => (
+            <LiveFeedCard key={item.id} item={item} />
           ))}
         </div>
       )}
@@ -569,40 +596,153 @@ export function CreateProblemPage() {
 
 export function ProblemDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const { showToast } = useToast();
-  const problem = FIXTURE_PROBLEMS.find((p) => p.id === id) ?? FIXTURE_PROBLEMS[0];
-  const solutions = FIXTURE_SOLUTIONS.filter((s) => s.problemId === problem?.id);
-  const [following, setFollowing] = useState(false);
+  const configured = envConfig.isSupabaseConfigured;
+
+  const [problem, setProblem] = useState<ProblemRow | null>(null);
+  const [solutions, setSolutions] = useState<SolutionRow[]>([]);
+  const [loading, setLoading] = useState(configured && Boolean(id));
+  const [error, setError] = useState<string | null>(null);
+
+  const [liked, setLiked] = useState(false);
+  const [likesCount, setLikesCount] = useState(0);
+  const [commentsCount, setCommentsCount] = useState(0);
+
   const [replyOpen, setReplyOpen] = useState(false);
   const [solutionTitle, setSolutionTitle] = useState('');
   const [solutionBody, setSolutionBody] = useState('');
-  const [commentText, setCommentText] = useState('');
-  const [localComments, setLocalComments] = useState<Array<{ id: string; author: string; text: string; time: string }>>([]);
+  const [submittingSolution, setSubmittingSolution] = useState(false);
 
-  if (!problem) return null;
+  useEffect(() => {
+    if (!configured || !id) return;
+    let active = true;
+    void Promise.all([
+      problemService.getProblemById(id),
+      solutionService.listByProblem(id),
+      engagementService.getEngagement([id]),
+    ]).then(([probRes, solRes, engRes]) => {
+      if (!active) return;
+      if (!probRes.ok) {
+        setError(probRes.error.message);
+        setProblem(null);
+      } else {
+        setProblem(probRes.data);
+      }
+      if (solRes.ok) setSolutions(solRes.data.filter((s) => !s.deleted_at));
+      if (engRes.ok && engRes.data[0]) {
+        setLiked(engRes.data[0].liked_by_me);
+        setLikesCount(engRes.data[0].likes_count);
+        setCommentsCount(engRes.data[0].comments_count);
+      }
+      setLoading(false);
+    });
 
-  const handleComment = (e: FormEvent) => {
-    e.preventDefault();
-    if (!commentText.trim()) return;
-    setLocalComments((prev) => [
-      ...prev,
-      { id: `${Date.now()}`, author: 'You (preview)', text: commentText.trim(), time: 'Just now' },
-    ]);
-    setCommentText('');
-    showToast('Comment added to this session preview.', 'info');
-  };
+    if (user) {
+      void engagementService.recordEvent(id, 'view');
+    }
 
-  const handleSolutionSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (solutionTitle.trim().length < 5 || solutionBody.trim().length < 20) {
-      showToast('Add a concise title and at least 20 characters explaining your solution.', 'info');
+    return () => {
+      active = false;
+    };
+  }, [configured, id, user]);
+
+  const handleToggleLike = async () => {
+    if (!problem) return;
+    if (!user) {
+      showToast('Please sign in to like this problem.', 'info');
       return;
     }
+    const prevLiked = liked;
+    const prevCount = likesCount;
+    setLiked(!prevLiked);
+    setLikesCount(Math.max(prevCount + (prevLiked ? -1 : 1), 0));
+
+    const res = await engagementService.togglePostLike(problem.id);
+    if (!res.ok) {
+      setLiked(prevLiked);
+      setLikesCount(prevCount);
+      showToast(res.error.message, 'info');
+      return;
+    }
+    setLiked(res.data.liked);
+    setLikesCount(res.data.count);
+  };
+
+  const handleSolutionSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!problem) return;
+    if (!user) {
+      showToast('Please sign in to submit a solution.', 'info');
+      return;
+    }
+    if (solutionTitle.trim().length < 5 || solutionBody.trim().length < 20) {
+      showToast('Add a clear title and at least 20 characters explaining your solution.', 'info');
+      return;
+    }
+
+    setSubmittingSolution(true);
+    const res = await solutionService.submitSolution({
+      problemId: problem.id,
+      title: solutionTitle.trim(),
+      content: solutionBody.trim(),
+    });
+    setSubmittingSolution(false);
+
+    if (!res.ok) {
+      showToast(res.error.message, 'info');
+      return;
+    }
+    setSolutions((prev) => [...prev, res.data]);
     setReplyOpen(false);
     setSolutionTitle('');
     setSolutionBody('');
-    showToast('Solution proposal validated cleanly for preview.', 'success');
+    showToast('Solution published.', 'success');
   };
+
+  const handleAccept = async (solutionId: string) => {
+    if (!problem) return;
+    const res = await solutionService.acceptSolution(problem.id, solutionId);
+    if (!res.ok) {
+      showToast(res.error.message, 'info');
+      return;
+    }
+    setProblem((prev) =>
+      prev ? { ...prev, accepted_solution_id: solutionId, status: 'solved' } : prev,
+    );
+    showToast('Accepted solution saved.', 'success');
+  };
+
+  if (loading) {
+    return (
+      <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+        <Skeleton className="h-64 rounded-[var(--radius-2xl)]" />
+        <Skeleton className="h-40 rounded-[var(--radius-xl)]" />
+      </PageReveal>
+    );
+  }
+
+  if (!problem) {
+    return (
+      <PageReveal className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+        <Link
+          to={ROUTES.PROBLEMS}
+          className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-accent-blue)]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Problems
+        </Link>
+        <EmptyState
+          image={EDITORIAL_IMAGES.heroStudio}
+          icon={<Lightbulb className="h-5 w-5" aria-hidden="true" />}
+          title={error ? 'Unable to load problem' : 'Nothing here yet. Check back later.'}
+          description={error ?? 'This problem could not be found or is no longer public.'}
+        />
+      </PageReveal>
+    );
+  }
+
+  const isAuthor = Boolean(user && user.id === problem.author_id);
 
   return (
     <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -614,84 +754,58 @@ export function ProblemDetailPage() {
         Back to Problems
       </Link>
 
-      <FixtureNotice />
-
-      {/* Hero Editorial Problem Sheet */}
       <Card padding="none" className="overflow-hidden rounded-[var(--radius-2xl)]">
-        <div className="relative h-52 overflow-hidden bg-[var(--color-bg-ice)] sm:h-64">
+        <div className="relative h-48 overflow-hidden bg-[var(--color-bg-ice)] sm:h-56">
           <img
-            src={getTopicImage(problem.category)}
-            alt={problem.category}
+            src={EDITORIAL_IMAGES.heroStudio}
+            alt={problem.title}
             fetchPriority="high"
             className="h-full w-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/70 via-[#0d1526]/15 to-transparent" />
-          <div className="absolute inset-x-5 bottom-4 flex flex-wrap items-center justify-between gap-2 sm:inset-x-8">
-            <div className="flex flex-wrap gap-1.5">
-              <CategoryBadge category={problem.category} />
-              <StatusBadge status={problem.status} />
-            </div>
+          <div className="absolute inset-x-6 bottom-4 flex flex-wrap items-center justify-between gap-2">
+            <Badge tone={problem.status === 'solved' ? 'green' : 'blue'} className="capitalize">
+              {problem.status.replace('_', ' ')}
+            </Badge>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-black/35 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              {problem.postedAt}
+              {new Date(problem.created_at).toLocaleDateString()}
             </span>
           </div>
         </div>
 
         <div className="flex flex-col gap-5 p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <Avatar name={problem.authorName} size="md" />
-              <div>
-                <Link
-                  to={`/profile/${problem.authorUsername}`}
-                  className="text-sm font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-blue)]"
-                >
-                  {problem.authorName}
-                </Link>
-                <p className="text-xs text-[var(--color-text-muted)]">@{problem.authorUsername}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                variant={following ? 'secondary' : 'outline'}
-                onClick={() => setFollowing((f) => !f)}
-                leftIcon={following ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
-                className="rounded-full"
-              >
-                {following ? 'Following' : 'Follow'}
-              </Button>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h1 className="cs-page-title text-[var(--color-text-primary)]">{problem.title}</h1>
+            <div className="flex items-center gap-1.5">
               <BookmarkButton />
-              <ShareButton path={`/problem/${problem.id}`} />
+              <ShareButton path={`/problems/${problem.id}`} />
             </div>
           </div>
 
-          <h1 className="cs-page-title text-[var(--color-text-primary)]">{problem.title}</h1>
-          <p className="whitespace-pre-line text-[15px] leading-relaxed text-[var(--color-text-secondary)]">
+          <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[var(--color-text-secondary)]">
             {problem.description}
           </p>
 
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-accent-green-border)] bg-[var(--color-accent-green-soft)]/70 p-4">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-accent-green)] uppercase">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Expected outcome
-            </p>
-            <p className="mt-1 text-sm text-[var(--color-text-primary)]">{problem.expectedOutcome}</p>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {problem.tags.map((t) => (
-              <Tag key={t} label={t} />
-            ))}
-          </div>
-
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] pt-4">
-            <div className="flex items-center gap-3">
-              <VoteButton initialCount={problem.votesCount} />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={liked}
+                onClick={() => void handleToggleLike()}
+                className={cn(
+                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium cursor-pointer transition-all active:scale-95',
+                  liked
+                    ? 'border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)]'
+                    : 'border-[var(--color-border-subtle)] bg-white text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]',
+                )}
+              >
+                <Heart className={cn('h-3.5 w-3.5', liked && 'fill-current')} aria-hidden="true" />
+                <span>{likesCount} likes</span>
+              </button>
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
                 <Lightbulb className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />
-                {solutions.length} proposed solutions
+                {solutions.length} solutions · {commentsCount} comments
               </span>
             </div>
             <Button variant="primary" onClick={() => setReplyOpen(true)} className="rounded-full">
@@ -701,16 +815,15 @@ export function ProblemDetailPage() {
         </div>
       </Card>
 
-      {/* Proposed Solutions Comparison */}
-      <section className="flex flex-col gap-4">
+      <section id="solutions" className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
           Solutions ({solutions.length})
         </h2>
         {solutions.length === 0 ? (
           <EmptyState
             icon={<Lightbulb className="h-5 w-5" aria-hidden="true" />}
-            title="No solutions submitted yet"
-            description="Share a practical step-by-step approach or reference design to help resolve this problem."
+            title="Nothing here yet. Check back later."
+            description="No solutions submitted yet. Share a practical step-by-step approach."
             action={
               <Button variant="primary" onClick={() => setReplyOpen(true)} className="rounded-full">
                 Submit first solution
@@ -719,53 +832,47 @@ export function ProblemDetailPage() {
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {solutions.map((s) => (
-              <SolutionCard key={s.id} solution={s} />
-            ))}
+            {solutions.map((s) => {
+              const accepted = problem.accepted_solution_id === s.id;
+              return (
+                <Card
+                  key={s.id}
+                  padding="md"
+                  className={cn(
+                    'flex flex-col gap-3 rounded-[var(--radius-xl)]',
+                    accepted && 'border-[var(--color-accent-green-border)] bg-[var(--color-accent-green-soft)]/50',
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-base font-semibold text-[var(--color-text-primary)]">
+                      {s.title}
+                    </h3>
+                    {accepted && (
+                      <Badge tone="green">
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Accepted
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                    {s.content}
+                  </p>
+                  <div className="mt-auto flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3 text-xs text-[var(--color-text-muted)]">
+                    <span>{new Date(s.created_at).toLocaleDateString()}</span>
+                    {isAuthor && !accepted && (
+                      <Button size="sm" variant="solve" onClick={() => void handleAccept(s.id)}>
+                        Accept Solution
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Discussion Thread */}
-      <section className="flex flex-col gap-4">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-[var(--color-text-primary)]">
-          <MessageSquare className="h-4.5 w-4.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
-          Discussion
-        </h2>
-        <Card glass padding="md" className="flex flex-col gap-4">
-          <form onSubmit={handleComment} className="flex flex-col gap-2.5 sm:flex-row">
-            <Input
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              placeholder="Ask a clarifying question or add context..."
-              aria-label="Add a comment"
-              className="flex-1"
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              leftIcon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
-              className="rounded-full"
-            >
-              Post
-            </Button>
-          </form>
-
-          {localComments.length > 0 && (
-            <div className="flex flex-col gap-2 border-t border-[var(--color-border-subtle)] pt-3">
-              {localComments.map((c) => (
-                <div key={c.id} className="rounded-[var(--radius-sm)] bg-white/80 p-3 text-sm">
-                  <div className="flex items-center justify-between text-xs text-[var(--color-text-muted)]">
-                    <span className="font-semibold text-[var(--color-text-primary)]">{c.author}</span>
-                    <span>{c.time}</span>
-                  </div>
-                  <p className="mt-1 text-[var(--color-text-secondary)]">{c.text}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      </section>
+      <RealCommentsSection problemId={problem.id} onCountChange={setCommentsCount} />
 
       <Dialog
         open={replyOpen}
@@ -773,7 +880,7 @@ export function ProblemDetailPage() {
         title="Propose a solution"
         description={`Contributing to: ${problem.title}`}
       >
-        <form onSubmit={handleSolutionSubmit} className="flex flex-col gap-4">
+        <form onSubmit={(e) => void handleSolutionSubmit(e)} className="flex flex-col gap-4">
           <Input
             label="Solution title"
             value={solutionTitle}
@@ -791,7 +898,7 @@ export function ProblemDetailPage() {
             <Button variant="ghost" onClick={() => setReplyOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" className="rounded-full">
+            <Button type="submit" variant="primary" isLoading={submittingSolution} className="rounded-full">
               Submit Proposal
             </Button>
           </div>
@@ -802,18 +909,31 @@ export function ProblemDetailPage() {
 }
 
 export function SolutionsPage() {
-  const [tab, setTab] = useState<'popular' | 'accepted' | 'recent' | 'mine'>('popular');
+  const configured = envConfig.isSupabaseConfigured;
+  const [tab, setTab] = useState<'most_helpful' | 'trending' | 'latest'>('most_helpful');
   const [query, setQuery] = useState('');
+  const [items, setItems] = useState<FeedItem[]>([]);
+  const [loading, setLoading] = useState(configured);
 
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return FIXTURE_SOLUTIONS.filter((s) => {
-      if (tab === 'accepted' && !s.isAccepted) return false;
-      if (tab === 'mine' && s.authorUsername !== 'ananya_rao') return false;
-      if (q && !s.title.toLowerCase().includes(q) && !s.summary.toLowerCase().includes(q)) return false;
-      return true;
-    }).sort((a, b) => (tab === 'popular' ? b.votesCount - a.votesCount : 0));
-  }, [tab, query]);
+  useEffect(() => {
+    if (!configured) return;
+    let active = true;
+    void recommendationService.getFeed({ mode: tab, limit: 24 }).then((res) => {
+      if (!active) return;
+      setItems(res.ok ? res.data.filter((r) => r.solutions_count > 0 || r.status === 'solved') : []);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [configured, tab]);
+
+  const list = query.trim()
+    ? items.filter((s) => {
+        const q = query.trim().toLowerCase();
+        return s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q);
+      })
+    : items;
 
   return (
     <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -826,7 +946,7 @@ export function SolutionsPage() {
             </Badge>
             <h1 className="cs-page-title text-[var(--color-text-primary)]">Solutions library</h1>
             <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-[var(--color-text-secondary)]">
-              Compare accepted proposals, reference guides, and practical blueprints side by side.
+              Compare accepted proposals and real community solutions side by side.
             </p>
           </div>
           <div className="hidden h-full min-h-[190px] overflow-hidden sm:block">
@@ -840,28 +960,40 @@ export function SolutionsPage() {
         </div>
       </div>
 
-      <FixtureNotice />
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs
           ariaLabel="Solutions filter"
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'popular', label: 'Popular' },
-            { value: 'accepted', label: 'Accepted' },
-            { value: 'recent', label: 'Recent' },
-            { value: 'mine', label: 'My Contributions' },
+            { value: 'most_helpful', label: 'Most Helpful' },
+            { value: 'trending', label: 'Trending' },
+            { value: 'latest', label: 'Latest' },
           ]}
         />
         <SearchBar value={query} onChange={setQuery} placeholder="Search solutions..." className="sm:w-56" />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {list.map((s) => (
-          <SolutionCard key={s.id} solution={s} />
-        ))}
-      </div>
+      {loading ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {[1, 2].map((i) => (
+            <Skeleton key={i} className="h-52 rounded-[var(--radius-xl)]" />
+          ))}
+        </div>
+      ) : list.length === 0 ? (
+        <EmptyState
+          image={EDITORIAL_IMAGES.engineering}
+          icon={<CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
+          title="Nothing here yet. Check back later."
+          description="Problems with submitted or accepted solutions will appear here automatically."
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {list.map((item) => (
+            <LiveFeedCard key={item.id} item={item} />
+          ))}
+        </div>
+      )}
     </PageReveal>
   );
 }

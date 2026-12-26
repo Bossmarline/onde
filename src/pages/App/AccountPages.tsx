@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -12,9 +12,16 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { EDITORIAL_IMAGES } from '@/constants';
+import { envConfig } from '@/lib/supabase';
+import {
+  engagementService,
+  notificationService,
+  type LeaderboardEntry,
+  type NotificationRecord,
+} from '@/services';
+import { useAuth } from '@/hooks/useAuth';
 import {
   FIXTURE_CONVERSATIONS,
-  FIXTURE_NOTIFICATIONS,
   FIXTURE_PROBLEMS,
   FIXTURE_USERS,
 } from '@/data/fixtures';
@@ -26,6 +33,7 @@ import {
   Dialog,
   EmptyState,
   Input,
+  Skeleton,
   Tabs,
   useToast,
 } from '@/components/ui';
@@ -34,85 +42,85 @@ import { ProblemCard } from '@/components/domain';
 import { cn } from '@/lib/utilities';
 
 export function LeaderboardPage() {
-  const [period, setPeriod] = useState<'weekly' | 'monthly' | 'all_time' | 'solvers'>('weekly');
-  const sorted = [...FIXTURE_USERS].sort((a, b) =>
-    period === 'solvers' ? b.acceptedCount - a.acceptedCount : b.points - a.points,
-  );
+  const configured = envConfig.isSupabaseConfigured;
+  const [members, setMembers] = useState<LeaderboardEntry[]>([]);
+  const [loading, setLoading] = useState(configured);
+
+  useEffect(() => {
+    if (!configured) return;
+    let active = true;
+    void engagementService.listRealContributors(30).then((res) => {
+      if (!active) return;
+      setMembers(res.ok ? res.data : []);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [configured]);
 
   return (
     <PageReveal className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-semibold text-[var(--color-text-primary)]">Leaderboard</h1>
+        <h1 className="cs-page-title text-[var(--color-text-primary)]">Contributors</h1>
         <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-          Recognition based on accepted solutions, helpful contributions, and thoughtful problem
-          statements — not popularity alone.
+          Real registered members from your Supabase database. Zero synthetic rankings or fabricated points.
         </p>
       </div>
-      <FixtureNotice />
-      <Tabs
-        ariaLabel="Leaderboard rankings"
-        value={period}
-        onChange={setPeriod}
-        options={[
-          { value: 'weekly', label: 'Weekly' },
-          { value: 'monthly', label: 'Monthly' },
-          { value: 'all_time', label: 'All Time' },
-          { value: 'solvers', label: 'Best Problem Solvers' },
-        ]}
-      />
-      <Card padding="none" className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[540px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)]/60 text-xs text-[var(--color-text-muted)]">
-                <th className="px-4 py-3 font-medium">Rank</th>
-                <th className="px-4 py-3 font-medium">Contributor</th>
-                <th className="px-4 py-3 font-medium">Accepted</th>
-                <th className="px-4 py-3 font-medium">Contributions</th>
-                <th className="px-4 py-3 text-right font-medium">Points</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--color-border-subtle)]">
-              {sorted.map((user, idx) => (
-                <tr key={user.id} className="hover:bg-[var(--color-bg-ice)]/40">
-                  <td className="px-4 py-3.5 font-semibold text-[var(--color-text-primary)]">
-                    {idx === 0 ? (
-                      <Badge tone="amber">
-                        <Trophy className="h-3 w-3" aria-hidden="true" />1
-                      </Badge>
-                    ) : (
-                      idx + 1
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <Link
-                      to={`/profile/${user.username}`}
-                      className="flex items-center gap-2.5 hover:text-[var(--color-accent-blue)]"
-                    >
-                      <Avatar name={user.displayName} src={user.avatarUrl} size="sm" />
-                      <div>
-                        <p className="font-medium text-[var(--color-text-primary)]">
-                          {user.displayName}
-                        </p>
-                        <p className="text-xs text-[var(--color-text-muted)]">@{user.username}</p>
-                      </div>
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3.5 text-[var(--color-text-secondary)]">
-                    {user.acceptedCount}
-                  </td>
-                  <td className="px-4 py-3.5 text-[var(--color-text-secondary)]">
-                    {user.contributions}
-                  </td>
-                  <td className="px-4 py-3.5 text-right font-semibold text-[var(--color-accent-blue)]">
-                    {user.points.toLocaleString()}
-                  </td>
+
+      {loading ? (
+        <Skeleton className="h-48 rounded-[var(--radius-xl)]" />
+      ) : members.length === 0 ? (
+        <EmptyState
+          icon={<Trophy className="h-5 w-5" aria-hidden="true" />}
+          title="Nothing here yet. Check back later."
+          description="Real member profiles will appear here once accounts register in Crowd Solve."
+        />
+      ) : (
+        <Card padding="none" className="overflow-hidden rounded-[var(--radius-xl)]">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)]/60 text-xs text-[var(--color-text-muted)]">
+                  <th className="px-4 py-3 font-medium">#</th>
+                  <th className="px-4 py-3 font-medium">Member</th>
+                  <th className="px-4 py-3 text-right font-medium">Joined</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border-subtle)]">
+                {members.map((member, idx) => (
+                  <tr key={member.id} className="hover:bg-[var(--color-bg-ice)]/40">
+                    <td className="px-4 py-3.5 font-mono text-xs text-[var(--color-text-muted)]">
+                      {idx + 1}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <Link
+                        to={`/profile/${member.username}`}
+                        className="flex items-center gap-2.5 hover:text-[var(--color-accent-blue)]"
+                      >
+                        <Avatar
+                          name={member.display_name || member.username}
+                          src={member.avatar_url ?? undefined}
+                          size="sm"
+                        />
+                        <div>
+                          <p className="font-medium text-[var(--color-text-primary)]">
+                            {member.display_name || member.username}
+                          </p>
+                          <p className="text-xs text-[var(--color-text-muted)]">@{member.username}</p>
+                        </div>
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-xs text-[var(--color-text-muted)]">
+                      {new Date(member.created_at).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
     </PageReveal>
   );
 }
@@ -262,56 +270,88 @@ export function ProfilePage() {
 }
 
 export function NotificationsPage() {
-  const [items, setItems] = useState(FIXTURE_NOTIFICATIONS);
-  const [filter, setFilter] = useState<'all' | 'solutions' | 'comments' | 'challenges'>('all');
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [items, setItems] = useState<NotificationRecord[]>([]);
+  const [loading, setLoading] = useState(Boolean(user && envConfig.isSupabaseConfigured));
 
-  const markAllRead = () => {
-    setItems((prev) => prev.map((n) => ({ ...n, read: true })));
+  useEffect(() => {
+    if (!user || !envConfig.isSupabaseConfigured) return;
+    let active = true;
+    void notificationService.listMine(50).then((res) => {
+      if (!active) return;
+      setItems(res.ok ? res.data : []);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const markAllRead = async () => {
+    const res = await notificationService.markAllRead();
+    if (!res.ok) {
+      showToast(res.error.message, 'info');
+      return;
+    }
+    setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    showToast('All notifications marked read.', 'success');
   };
 
-  const filtered = items.filter((n) => filter === 'all' || n.category === filter);
+  const markOneRead = async (id: string) => {
+    const res = await notificationService.markRead(id);
+    if (res.ok) {
+      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+    }
+  };
 
   return (
     <PageReveal className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-text-primary)]">Notifications</h1>
+          <h1 className="cs-page-title text-[var(--color-text-primary)]">Notifications</h1>
           <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-            Updates across solutions, replies, challenges, and collaborations.
+            Real activity from likes, comments, replies, follows, and accepted solutions.
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          leftIcon={<CheckCheck className="h-4 w-4" aria-hidden="true" />}
-          onClick={markAllRead}
-        >
-          Mark All as Read
-        </Button>
+        {items.some((n) => !n.is_read) && (
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<CheckCheck className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => void markAllRead()}
+          >
+            Mark All as Read
+          </Button>
+        )}
       </div>
 
-      <FixtureNotice />
-
-      <Tabs
-        ariaLabel="Notification categories"
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: 'all', label: 'All' },
-          { value: 'solutions', label: 'Solutions' },
-          { value: 'comments', label: 'Comments' },
-          { value: 'challenges', label: 'Challenges' },
-        ]}
-      />
-
-      <Card padding="none" className="divide-y divide-[var(--color-border-subtle)] overflow-hidden">
-        {filtered.length > 0 ? (
-          filtered.map((n) => (
-            <div
+      {!user ? (
+        <EmptyState
+          icon={<Bell className="h-5 w-5" aria-hidden="true" />}
+          title="Sign in to view notifications"
+          description="Your real activity notifications appear here once you sign in."
+        />
+      ) : loading ? (
+        <Skeleton className="h-44 rounded-[var(--radius-xl)]" />
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Bell className="h-5 w-5" aria-hidden="true" />}
+          title="Nothing here yet. Check back later."
+          description="You will be notified when someone likes, comments, replies, or follows you."
+        />
+      ) : (
+        <Card padding="none" className="divide-y divide-[var(--color-border-subtle)] overflow-hidden rounded-[var(--radius-xl)]">
+          {items.map((n) => (
+            <button
               key={n.id}
+              type="button"
+              onClick={() => {
+                if (!n.is_read) void markOneRead(n.id);
+              }}
               className={cn(
-                'flex items-start gap-3 px-5 py-4 transition-colors',
-                !n.read && 'bg-[var(--color-bg-ice)]/65',
+                'flex w-full items-start gap-3 px-5 py-4 text-left transition-colors cursor-pointer hover:bg-[var(--color-bg-ice)]/40',
+                !n.is_read && 'bg-[var(--color-accent-blue-soft)]/50',
               )}
             >
               <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-light-blue)] text-[var(--color-accent-blue)]">
@@ -322,28 +362,22 @@ export function NotificationsPage() {
                   <p className="text-sm font-semibold text-[var(--color-text-primary)]">
                     {n.title}
                   </p>
-                  <span className="shrink-0 text-xs text-[var(--color-text-muted)]">{n.time}</span>
+                  <span className="shrink-0 text-xs text-[var(--color-text-muted)]">
+                    {new Date(n.created_at).toLocaleString()}
+                  </span>
                 </div>
-                <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{n.detail}</p>
+                <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{n.message}</p>
               </div>
-              {!n.read && (
+              {!n.is_read && (
                 <span
                   aria-label="Unread"
                   className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[var(--color-accent-blue)]"
                 />
               )}
-            </div>
-          ))
-        ) : (
-          <div className="p-6">
-            <EmptyState
-              icon={<Bell className="h-5 w-5" aria-hidden="true" />}
-              title="All caught up"
-              description="No preview notifications in this category."
-            />
-          </div>
-        )}
-      </Card>
+            </button>
+          ))}
+        </Card>
+      )}
     </PageReveal>
   );
 }

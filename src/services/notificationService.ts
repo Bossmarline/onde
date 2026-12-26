@@ -63,4 +63,31 @@ export const notificationService = {
     if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to mark notifications read.') };
     return ok(null);
   },
+
+  async markRead(notificationId: string): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData, error: authErr } = await client.auth.getUser();
+    if (authErr || !userData.user) {
+      return fail('UNAUTHENTICATED', 'Please sign in to update notifications.', 401);
+    }
+
+    const { error } = await (client as unknown as {
+      from: (t: string) => {
+        update: (v: { is_read: boolean }) => {
+          eq: (c: string, val: string) => {
+            eq: (c2: string, val2: string) => Promise<{ error: unknown }>;
+          };
+        };
+      };
+    })
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('id', notificationId)
+      .eq('recipient_id', userData.user.id);
+
+    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to mark notification read.') };
+    return ok(null);
+  },
 };

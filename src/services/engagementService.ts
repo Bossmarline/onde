@@ -1,0 +1,212 @@
+import { getSupabaseClient } from '@/lib/supabase';
+import { fail, normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
+
+export interface PostEngagement {
+  problem_id: string;
+  likes_count: number;
+  comments_count: number;
+  solutions_count: number;
+  shares_count: number;
+  views_count: number;
+  saves_count: number;
+  liked_by_me: boolean;
+  saved_by_me: boolean;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  bio: string;
+  created_at: string;
+  problems_count: number;
+  solutions_count: number;
+  accepted_count: number;
+}
+
+type RpcClient = {
+  rpc: (
+    fn: string,
+    args?: Record<string, unknown>,
+  ) => Promise<{ data: unknown; error: unknown }>;
+};
+
+export const engagementService = {
+  async togglePostLike(problemId: string): Promise<ServiceResult<{ liked: boolean; count: number }>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data, error } = await (client as unknown as RpcClient).rpc('toggle_post_like', {
+      p_problem_id: problemId,
+    });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Sign in to like this post.') };
+    }
+    const payload = data as { liked?: boolean; count?: number } | null;
+    return ok({
+      liked: Boolean(payload?.liked),
+      count: Number(payload?.count ?? 0),
+    });
+  },
+
+  async toggleCommentLike(commentId: string): Promise<ServiceResult<{ liked: boolean; count: number }>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data, error } = await (client as unknown as RpcClient).rpc('toggle_comment_like', {
+      p_comment_id: commentId,
+    });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Sign in to like this comment.') };
+    }
+    const payload = data as { liked?: boolean; count?: number } | null;
+    return ok({
+      liked: Boolean(payload?.liked),
+      count: Number(payload?.count ?? 0),
+    });
+  },
+
+  async toggleFollowUser(targetUserId: string): Promise<ServiceResult<{ following: boolean; followersCount: number }>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data, error } = await (client as unknown as RpcClient).rpc('toggle_follow_user', {
+      p_target_user_id: targetUserId,
+    });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to update follow status.') };
+    }
+    const payload = data as { following?: boolean; followers_count?: number } | null;
+    return ok({
+      following: Boolean(payload?.following),
+      followersCount: Number(payload?.followers_count ?? 0),
+    });
+  },
+
+  async recordEvent(
+    problemId: string,
+    eventType: 'view' | 'share' | 'not_interested',
+  ): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData } = await client.auth.getUser();
+    if (!userData.user) {
+      return fail('UNAUTHENTICATED', 'Sign in required to save feedback.', 401);
+    }
+
+    const { error } = await (client as unknown as {
+      from: (t: string) => {
+        insert: (row: Record<string, unknown>) => Promise<{ error: unknown }>;
+      };
+    })
+      .from('engagement_events')
+      .insert({
+        problem_id: problemId,
+        user_id: userData.user.id,
+        event_type: eventType,
+      });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to record event.') };
+    }
+    return ok(null);
+  },
+
+  async getEngagement(problemIds: string[]): Promise<ServiceResult<PostEngagement[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+    if (problemIds.length === 0) return ok([]);
+
+    const { data, error } = await (client as unknown as RpcClient).rpc('get_problem_engagement', {
+      p_problem_ids: problemIds,
+    });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to load engagement counts.') };
+    }
+    return ok(((data ?? []) as PostEngagement[]).map((r) => ({
+      ...r,
+      likes_count: Number(r.likes_count ?? 0),
+      comments_count: Number(r.comments_count ?? 0),
+      solutions_count: Number(r.solutions_count ?? 0),
+      shares_count: Number(r.shares_count ?? 0),
+      views_count: Number(r.views_count ?? 0),
+      saves_count: Number(r.saves_count ?? 0),
+    })));
+  },
+
+  async listUserInterests(): Promise<ServiceResult<string[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData } = await client.auth.getUser();
+    if (!userData.user) return ok([]);
+
+    const { data, error } = await (client as unknown as {
+      from: (t: string) => {
+        select: (cols: string) => {
+          eq: (c: string, v: string) => Promise<{ data: Array<{ category_id: string }> | null; error: unknown }>;
+        };
+      };
+    })
+      .from('user_interests')
+      .select('category_id')
+      .eq('user_id', userData.user.id);
+
+    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to load interests.') };
+    return ok((data ?? []).map((r) => r.category_id));
+  },
+
+  async setUserInterest(categoryId: string, selected: boolean): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData } = await client.auth.getUser();
+    if (!userData.user) return fail('UNAUTHENTICATED', 'Please sign in to save interests.', 401);
+
+    const table = (client as unknown as {
+      from: (t: string) => {
+        insert: (row: Record<string, unknown>) => Promise<{ error: unknown }>;
+        delete: () => {
+          eq: (c1: string, v1: string) => {
+            eq: (c2: string, v2: string) => Promise<{ error: unknown }>;
+          };
+        };
+      };
+    }).from('user_interests');
+
+    const { error } = selected
+      ? await table.insert({ user_id: userData.user.id, category_id: categoryId })
+      : await table.delete().eq('user_id', userData.user.id).eq('category_id', categoryId);
+
+    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to update interest.') };
+    return ok(null);
+  },
+
+  async listRealContributors(limit = 20): Promise<ServiceResult<LeaderboardEntry[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data, error } = await client
+      .from('profiles')
+      .select('id, username, display_name, avatar_url, bio, created_at')
+      .order('created_at', { ascending: false })
+      .limit(Math.min(Math.max(limit, 1), 50));
+
+    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to load contributors.') };
+
+    return ok(
+      (data ?? []).map((p) => ({
+        ...p,
+        problems_count: 0,
+        solutions_count: 0,
+        accepted_count: 0,
+      })),
+    );
+  },
+};

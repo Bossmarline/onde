@@ -6,7 +6,18 @@ export { voteService } from './voteService';
 export { commentService } from './commentService';
 export { savedService } from './savedService';
 export { searchService } from './searchService';
-export { notificationService } from './notificationService';
+export { notificationService, type NotificationRecord } from './notificationService';
+export { engagementService, type PostEngagement, type LeaderboardEntry } from './engagementService';
+export {
+  recommendationService,
+  rankFeedCandidates,
+  DEFAULT_RANKING_WEIGHTS,
+  type FeedItem,
+  type FeedMode,
+  type RankingWeights,
+  type RankableCandidate,
+  type UserFeedContext,
+} from './recommendationService';
 export { reportService } from './reportService';
 export {
   adminService,
