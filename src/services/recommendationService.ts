@@ -1,5 +1,7 @@
 import { getSupabaseClient } from '@/lib/supabase';
 import { normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
+import type { PollData } from './pollService';
+import type { PostMediaRecord } from './attachmentService';
 
 export type FeedMode =
   | 'for_you'
@@ -46,12 +48,14 @@ export interface FeedItem {
   author_username: string;
   author_display_name: string;
   author_avatar_url: string | null;
+  author_is_verified?: boolean;
   category_id: string;
   category_name: string;
   category_slug: string;
   title: string;
   description: string;
   status: string;
+  post_type?: string;
   accepted_solution_id: string | null;
   created_at: string;
   likes_count: number;
@@ -61,7 +65,23 @@ export interface FeedItem {
   views_count: number;
   liked_by_me: boolean;
   saved_by_me: boolean;
+  is_following_author?: boolean;
+  media?: PostMediaRecord[];
+  poll?: PollData | null;
+  tags?: string[];
   score: number;
+}
+
+export interface PersonalizedCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  icon: string | null;
+  sort_order: number;
+  is_followed: boolean;
+  signal_score: number;
+  problems_count: number;
 }
 
 export interface RankableCandidate {
@@ -89,7 +109,7 @@ export interface UserFeedContext {
 
 /**
  * Pure, deterministic recommendation & ranking engine.
- * Mirrors `public.get_feed()` in PostgreSQL Migration 006 so unit tests
+ * Mirrors `public.get_feed_v2()` in PostgreSQL Migration 007 so unit tests
  * and server-side scoring share identical semantics.
  */
 export function rankFeedCandidates<T extends RankableCandidate>(
@@ -163,7 +183,6 @@ export function rankFeedCandidates<T extends RankableCandidate>(
     return { ...item, score: Math.round(score * 10000) / 10000 };
   });
 
-  // Sort initially by raw score descending, then apply creator/topic diversity re-ranking
   scored.sort((a, b) => b.score - a.score || Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   if (mode === 'for_you' || mode === 'recommended') {
@@ -184,45 +203,144 @@ export function rankFeedCandidates<T extends RankableCandidate>(
   return scored;
 }
 
+function normalizeFeedRow(row: FeedItem): FeedItem {
+  return {
+    ...row,
+    author_is_verified: Boolean(row.author_is_verified),
+    is_following_author: Boolean(row.is_following_author),
+    post_type: row.post_type ?? 'problem',
+    likes_count: Number(row.likes_count ?? 0),
+    comments_count: Number(row.comments_count ?? 0),
+    solutions_count: Number(row.solutions_count ?? 0),
+    shares_count: Number(row.shares_count ?? 0),
+    views_count: Number(row.views_count ?? 0),
+    media: Array.isArray(row.media) ? row.media : [],
+    poll: row.poll && row.poll.id ? row.poll : null,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    score: Number(row.score ?? 0),
+  };
+}
+
+function isMissingRpcError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  if (!e) return false;
+  return (
+    e.code === 'PGRST202' ||
+    e.code === '42883' ||
+    /could not find the function/i.test(e.message ?? '')
+  );
+}
+
 export const recommendationService = {
   async getFeed(options?: {
     mode?: FeedMode;
     limit?: number;
     offset?: number;
     categorySlug?: string | null;
+    excludeIds?: string[];
   }): Promise<ServiceResult<FeedItem[]>> {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();
 
     const mode = options?.mode ?? 'for_you';
-    const limit = Math.min(Math.max(options?.limit ?? 20, 1), 50);
+    const limit = Math.min(Math.max(options?.limit ?? 15, 1), 50);
     const offset = Math.max(options?.offset ?? 0, 0);
+    const categorySlug = options?.categorySlug?.trim() || null;
+    const excludeIds = options?.excludeIds ?? [];
 
-    const { data, error } = await (client as unknown as {
+    const rpcClient = client as unknown as {
       rpc: (
         fn: string,
         args: Record<string, unknown>,
       ) => Promise<{ data: FeedItem[] | null; error: unknown }>;
-    }).rpc('get_feed', {
+    };
+
+    // 1. Try get_feed_v2 (Migration 007)
+    const v2 = await rpcClient.rpc('get_feed_v2', {
       p_mode: mode,
       p_limit: limit,
       p_offset: offset,
-      p_category_slug: options?.categorySlug ?? null,
+      p_category_slug: categorySlug,
+      p_exclude_ids: excludeIds,
     });
 
-    if (error) {
-      return { ok: false, error: normalizeServiceError(error, 'Unable to load feed.') };
+    if (!v2.error) {
+      return ok((v2.data ?? []).map(normalizeFeedRow));
+    }
+
+    // 2. Fallback to get_feed (Migration 006)
+    if (isMissingRpcError(v2.error)) {
+      const v1 = await rpcClient.rpc('get_feed', {
+        p_mode: mode,
+        p_limit: limit,
+        p_offset: offset,
+        p_category_slug: categorySlug,
+      });
+
+      if (!v1.error) {
+        const excludeSet = new Set(excludeIds);
+        return ok((v1.data ?? []).filter((r) => !excludeSet.has(r.id)).map(normalizeFeedRow));
+      }
+
+      if (!isMissingRpcError(v1.error)) {
+        return { ok: false, error: normalizeServiceError(v1.error, 'Unable to load feed.') };
+      }
+
+      return {
+        ok: false,
+        error: {
+          code: 'MIGRATION_REQUIRED',
+          message:
+            'Run Supabase Migrations 006 and 007 to enable the live engagement feed, stories, media, and polls.',
+          status: 503,
+        },
+      };
+    }
+
+    return { ok: false, error: normalizeServiceError(v2.error, 'Unable to load feed.') };
+  },
+
+  async getPersonalizedCategories(): Promise<ServiceResult<PersonalizedCategory[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data, error } = await (client as unknown as {
+      rpc: (fn: string) => Promise<{ data: PersonalizedCategory[] | null; error: unknown }>;
+    }).rpc('get_personalized_categories');
+
+    if (!error && Array.isArray(data)) {
+      return ok(
+        data.map((c) => ({
+          ...c,
+          is_followed: Boolean(c.is_followed),
+          signal_score: Number(c.signal_score ?? 0),
+          problems_count: Number(c.problems_count ?? 0),
+        })),
+      );
+    }
+
+    // Fallback to public.categories table (M001–M006)
+    const { data: fallback, error: fbErr } = await client
+      .from('categories')
+      .select('id, name, slug, description, icon, sort_order')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+
+    if (fbErr) {
+      return { ok: false, error: normalizeServiceError(fbErr, 'Unable to load categories.') };
     }
 
     return ok(
-      (data ?? []).map((row) => ({
-        ...row,
-        likes_count: Number(row.likes_count ?? 0),
-        comments_count: Number(row.comments_count ?? 0),
-        solutions_count: Number(row.solutions_count ?? 0),
-        shares_count: Number(row.shares_count ?? 0),
-        views_count: Number(row.views_count ?? 0),
-        score: Number(row.score ?? 0),
+      (fallback ?? []).map((c) => ({
+        id: c.id,
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+        icon: c.icon,
+        sort_order: c.sort_order,
+        is_followed: false,
+        signal_score: 0,
+        problems_count: 0,
       })),
     );
   },

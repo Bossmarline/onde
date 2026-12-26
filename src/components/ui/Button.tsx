@@ -17,6 +17,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   isLoading?: boolean;
+  loading?: boolean;
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
 }
@@ -49,6 +50,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       variant = 'primary',
       size = 'md',
       isLoading = false,
+      loading = false,
       disabled,
       leftIcon,
       rightIcon,
@@ -58,14 +60,15 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref,
   ) => {
-    const isDisabled = disabled || isLoading;
+    const busy = isLoading || loading;
+    const isDisabled = disabled || busy;
 
     return (
       <button
         ref={ref}
         type={type}
         disabled={isDisabled}
-        aria-busy={isLoading || undefined}
+        aria-busy={busy || undefined}
         className={cn(
           'inline-flex items-center justify-center font-medium whitespace-nowrap transition-all duration-150 cursor-pointer',
           'disabled:opacity-50 disabled:cursor-not-allowed',
@@ -75,13 +78,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         )}
         {...props}
       >
-        {isLoading ? (
+        {busy ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         ) : (
           leftIcon
         )}
         <span>{children}</span>
-        {!isLoading && rightIcon}
+        {!busy && rightIcon}
       </button>
     );
   },

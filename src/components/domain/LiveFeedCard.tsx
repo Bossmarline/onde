@@ -1,341 +1,547 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bookmark,
+  CheckCircle2,
   EyeOff,
   Flag,
   Heart,
-  Lightbulb,
-  MessageSquare,
+  Link2,
+  MessageCircle,
+  MoreVertical,
+  Play,
   Share2,
-  UserCheck,
-  UserPlus,
+  ThumbsDown,
+  UserMinus,
 } from 'lucide-react';
-import { getTopicImage } from '@/constants';
 import {
   engagementService,
+  getPublicMediaUrl,
   reportService,
   savedService,
   type FeedItem,
 } from '@/services';
 import { useAuth } from '@/hooks/useAuth';
-import { Avatar, Badge, Card, CategoryBadge, useToast } from '@/components/ui';
-import { cn } from '@/lib/utilities';
+import { Avatar, useToast } from '@/components/ui';
+import { MediaLightbox, PollWidget, VerifiedBadge } from '@/components/social';
+import { cn, formatRelativeTime } from '@/lib/utilities';
 
-function formatRelativeTime(iso: string): string {
-  const diffSec = Math.max(Math.floor((Date.now() - Date.parse(iso)) / 1000), 0);
-  if (diffSec < 60) return 'Just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  if (diffSec < 604800) return `${Math.floor(diffSec / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString();
+export interface LiveFeedCardProps {
+  item: FeedItem;
+  onDismiss?: (id: string) => void;
+  onFollowChanged?: (authorId: string, following: boolean) => void;
+  onLikeChanged?: (problemId: string, liked: boolean, count: number) => void;
+  onSavedChanged?: (problemId: string, saved: boolean) => void;
 }
 
 export function LiveFeedCard({
   item,
   onDismiss,
-}: {
-  item: FeedItem;
-  onDismiss?: (problemId: string) => void;
-}) {
+  onFollowChanged,
+  onLikeChanged,
+  onSavedChanged,
+}: LiveFeedCardProps) {
   const { user } = useAuth();
-  const { showToast } = useToast();
+  const { push } = useToast();
   const [liked, setLiked] = useState(item.liked_by_me);
   const [likesCount, setLikesCount] = useState(item.likes_count);
-  const [likeBusy, setLikeBusy] = useState(false);
-
   const [saved, setSaved] = useState(item.saved_by_me);
-  const [saveBusy, setSaveBusy] = useState(false);
+  const [sharesCount, setSharesCount] = useState(item.shares_count);
+  const [following, setFollowing] = useState(Boolean(item.is_following_author));
+  const [likePending, setLikePending] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [syncedItem, setSyncedItem] = useState(item);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  const [following, setFollowing] = useState(false);
-  const [followBusy, setFollowBusy] = useState(false);
+  if (
+    syncedItem.id !== item.id ||
+    syncedItem.liked_by_me !== item.liked_by_me ||
+    syncedItem.likes_count !== item.likes_count ||
+    syncedItem.saved_by_me !== item.saved_by_me ||
+    syncedItem.shares_count !== item.shares_count ||
+    syncedItem.is_following_author !== item.is_following_author
+  ) {
+    setSyncedItem(item);
+    setLiked(item.liked_by_me);
+    setLikesCount(item.likes_count);
+    setSaved(item.saved_by_me);
+    setSharesCount(item.shares_count);
+    setFollowing(Boolean(item.is_following_author));
+  }
 
-  const coverImage = getTopicImage(item.category_slug || item.category_name);
-  const isOwnPost = Boolean(user && user.id === item.author_id);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [menuOpen]);
 
-  const handleLike = async () => {
+  const isOwnPost = user?.id === item.author_id;
+  const mediaList = item.media ?? [];
+  const visualMedia = mediaList.filter((m) => m.media_type === 'image' || m.media_type === 'video');
+  const displayCat = item.category_slug === 'programming' ? 'Coding' : item.category_name;
+
+  const handleToggleLike = async () => {
+    if (likePending) return;
     if (!user) {
-      showToast('Please sign in to like posts.', 'info');
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to like posts.' });
       return;
     }
-    if (likeBusy) return;
-
     const prevLiked = liked;
     const prevCount = likesCount;
-    setLiked(!prevLiked);
-    setLikesCount(Math.max(prevCount + (prevLiked ? -1 : 1), 0));
-    setLikeBusy(true);
+    const nextLiked = !liked;
+    const nextCount = Math.max(0, likesCount + (nextLiked ? 1 : -1));
+    setLiked(nextLiked);
+    setLikesCount(nextCount);
+    setLikePending(true);
 
     const res = await engagementService.togglePostLike(item.id);
-    setLikeBusy(false);
+    setLikePending(false);
 
     if (!res.ok) {
       setLiked(prevLiked);
       setLikesCount(prevCount);
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Like failed', description: res.error.message });
       return;
     }
     setLiked(res.data.liked);
     setLikesCount(res.data.count);
+    onLikeChanged?.(item.id, res.data.liked, res.data.count);
+    if (res.data.liked && item.category_id) {
+      void engagementService.recordTopicSignal(item.category_id, 0.75);
+    }
   };
 
-  const handleSave = async () => {
+  const handleToggleSave = async () => {
+    setMenuOpen(false);
     if (!user) {
-      showToast('Please sign in to bookmark posts.', 'info');
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to save posts.' });
       return;
     }
-    if (saveBusy) return;
-
     const prev = saved;
     setSaved(!prev);
-    setSaveBusy(true);
     const res = prev
       ? await savedService.unsaveProblem(item.id)
       : await savedService.saveProblem(item.id);
-    setSaveBusy(false);
-
     if (!res.ok) {
       setSaved(prev);
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Could not update bookmark', description: res.error.message });
       return;
     }
-    showToast(prev ? 'Removed from saved posts.' : 'Saved to bookmarks.', 'success');
-  };
-
-  const handleFollow = async () => {
-    if (!user) {
-      showToast('Please sign in to follow contributors.', 'info');
-      return;
-    }
-    if (followBusy || isOwnPost) return;
-
-    const prev = following;
-    setFollowing(!prev);
-    setFollowBusy(true);
-    const res = await engagementService.toggleFollowUser(item.author_id);
-    setFollowBusy(false);
-
-    if (!res.ok) {
-      setFollowing(prev);
-      showToast(res.error.message, 'info');
-      return;
-    }
-    setFollowing(res.data.following);
+    onSavedChanged?.(item.id, !prev);
+    push({ variant: 'success', title: !prev ? 'Saved to bookmarks' : 'Removed from bookmarks' });
   };
 
   const handleShare = async () => {
-    const url = `${window.location.origin}/problems/${item.id}`;
+    setMenuOpen(false);
+    const url = `${window.location.origin}/problem/${item.id}`;
     try {
       if (navigator.share) {
         await navigator.share({ title: item.title, url });
       } else {
         await navigator.clipboard.writeText(url);
-        showToast('Link copied to clipboard.', 'success');
+        push({ variant: 'success', title: 'Link copied', description: 'Ready to share.' });
       }
       if (user) {
-        void engagementService.recordEvent(item.id, 'share');
+        const res = await engagementService.recordEvent(item.id, 'share');
+        if (res.ok) setSharesCount((c) => c + 1);
       }
     } catch {
-      // User dismissed native share dialog
+      // user cancelled native share
     }
   };
 
-  const handleNotInterested = async () => {
+  const handleToggleFollow = async () => {
+    setMenuOpen(false);
     if (!user) {
-      showToast('Sign in to customize recommendations.', 'info');
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to follow creators.' });
+      return;
+    }
+    const prev = following;
+    setFollowing(!prev);
+    const res = await engagementService.toggleFollowUser(item.author_id);
+    if (!res.ok) {
+      setFollowing(prev);
+      push({ variant: 'error', title: 'Could not update follow', description: res.error.message });
+      return;
+    }
+    setFollowing(res.data.following);
+    onFollowChanged?.(item.author_id, res.data.following);
+    push({
+      variant: 'success',
+      title: res.data.following ? `Following ${item.author_display_name}` : `Unfollowed ${item.author_display_name}`,
+    });
+  };
+
+  const handleNotInterested = async () => {
+    setMenuOpen(false);
+    if (!user) {
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to personalize your feed.' });
       return;
     }
     const res = await engagementService.recordEvent(item.id, 'not_interested');
     if (!res.ok) {
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Could not save preference', description: res.error.message });
       return;
     }
     onDismiss?.(item.id);
-    showToast('Got it. We will show fewer posts like this.', 'success');
+    push({ variant: 'success', title: 'We will show less like this' });
+  };
+
+  const handleHidePost = async () => {
+    setMenuOpen(false);
+    if (!user) {
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to hide posts.' });
+      return;
+    }
+    const res = await engagementService.recordEvent(item.id, 'hide_post');
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Could not hide post', description: res.error.message });
+      return;
+    }
+    onDismiss?.(item.id);
+    push({ variant: 'success', title: 'Post hidden from your feed' });
   };
 
   const handleReport = async () => {
+    setMenuOpen(false);
     if (!user) {
-      showToast('Please sign in to report content.', 'info');
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to report content.' });
       return;
     }
     const res = await reportService.submitReport({
       targetType: 'problem',
       targetId: item.id,
-      reason: 'Reported for moderator review from feed',
+      reason: 'Reported from feed menu',
     });
     if (!res.ok) {
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Report failed', description: res.error.message });
       return;
     }
-    showToast('Report submitted to moderators.', 'success');
+    push({ variant: 'success', title: 'Report submitted', description: 'Moderators will review this post.' });
   };
 
   return (
-    <Card
-      interactive
-      spotlight
-      padding="none"
-      className="group overflow-hidden rounded-[var(--radius-xl)]"
-    >
-      <Link
-        to={`/problems/${item.id}`}
-        className="relative block aspect-[16/6] overflow-hidden bg-[var(--color-bg-ice)]"
-      >
-        <img
-          src={coverImage}
-          alt={item.category_name}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/45 via-transparent to-transparent" />
-        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-          <CategoryBadge category={item.category_name} />
-        </div>
-        <div className="absolute top-3 right-3">
-          <Badge tone={item.status === 'solved' ? 'green' : 'blue'} className="capitalize">
-            {item.status.replace('_', ' ')}
-          </Badge>
-        </div>
-      </Link>
-
-      <div className="flex flex-col gap-3.5 p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-3">
+    <>
+      <article className="rounded-[24px] border border-white/85 bg-white/88 p-4 shadow-[0_8px_28px_rgba(15,35,75,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md transition-shadow hover:shadow-[0_12px_34px_rgba(15,35,75,0.09)] sm:p-5">
+        {/* Top Row: Avatar + Username + Verified + Timestamp • In Category + Follow pill + 3-dot Menu */}
+        <header className="mb-3 flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar
-              name={item.author_display_name || item.author_username}
-              src={item.author_avatar_url ?? undefined}
-              size="sm"
-            />
-            <div className="min-w-0 leading-tight">
-              <Link
-                to={`/profile/${item.author_username}`}
-                className="block truncate text-sm font-medium text-[var(--color-text-primary)] hover:text-[var(--color-accent-blue)]"
-              >
-                {item.author_display_name || item.author_username}
-              </Link>
-              <p className="truncate text-xs text-[var(--color-text-muted)]">
-                @{item.author_username} · {formatRelativeTime(item.created_at)}
+            <Link to={`/profile/${item.author_username}`} className="shrink-0">
+              <Avatar
+                name={item.author_display_name}
+                src={item.author_avatar_url ?? undefined}
+                size="md"
+              />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
+                <Link
+                  to={`/profile/${item.author_username}`}
+                  className="truncate text-[14.5px] font-bold text-[#0F1E33] hover:text-[#1D6BFF]"
+                >
+                  {item.author_username}
+                </Link>
+                {item.author_is_verified && <VerifiedBadge />}
+              </div>
+              <p className="flex flex-wrap items-center gap-1 text-[12px] text-[var(--color-text-muted)]">
+                <span>{formatRelativeTime(item.created_at)}</span>
+                <span aria-hidden="true">•</span>
+                <Link
+                  to={`/categories/${item.category_slug}`}
+                  className="font-semibold text-[#1D6BFF] hover:underline"
+                >
+                  In {displayCat}
+                </Link>
+                {item.accepted_solution_id && (
+                  <>
+                    <span aria-hidden="true">•</span>
+                    <span className="inline-flex items-center gap-0.5 font-semibold text-[#0D8259]">
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Solved
+                    </span>
+                  </>
+                )}
               </p>
             </div>
           </div>
 
-          {!isOwnPost && (
-            <button
-              type="button"
-              disabled={followBusy}
-              aria-pressed={following}
-              onClick={() => void handleFollow()}
-              className={cn(
-                'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-medium transition-all cursor-pointer active:scale-95 disabled:opacity-60',
-                following
-                  ? 'border-[var(--color-accent-green-border)] bg-[var(--color-accent-green-soft)] text-[var(--color-accent-green)]'
-                  : 'border-[var(--color-border-subtle)] bg-white/85 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]',
-              )}
-            >
-              {following ? <UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> : <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
-              <span>{following ? 'Following' : 'Follow'}</span>
-            </button>
-          )}
-        </div>
-
-        <div>
-          <Link
-            to={`/problems/${item.id}`}
-            className="text-lg font-semibold leading-snug tracking-[-0.02em] text-[var(--color-text-primary)] transition-colors hover:text-[var(--color-accent-blue)]"
-          >
-            {item.title}
-          </Link>
-          <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-            {item.description}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={likeBusy}
-              aria-pressed={liked}
-              onClick={() => void handleLike()}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-all cursor-pointer active:scale-95 disabled:opacity-60',
-                liked
-                  ? 'border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)]'
-                  : 'border-[var(--color-border-subtle)] bg-white/80 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]',
-              )}
-            >
-              <Heart className={cn('h-3.5 w-3.5', liked && 'fill-current')} aria-hidden="true" />
-              <span>{likesCount}</span>
-            </button>
-
-            <Link
-              to={`/problems/${item.id}#comments`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
-            >
-              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{item.comments_count}</span>
-            </Link>
-
-            <Link
-              to={`/problems/${item.id}#solutions`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
-            >
-              <Lightbulb className="h-3.5 w-3.5 text-[var(--color-accent-green)]" aria-hidden="true" />
-              <span>{item.solutions_count}</span>
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={saveBusy}
-              aria-pressed={saved}
-              aria-label={saved ? 'Remove bookmark' : 'Save bookmark'}
-              onClick={() => void handleSave()}
-              className={cn(
-                'inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer',
-                saved
-                  ? 'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
-                  : 'text-[var(--color-text-muted)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]',
-              )}
-            >
-              <Bookmark className={cn('h-3.5 w-3.5', saved && 'fill-current')} aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              aria-label="Share post"
-              onClick={() => void handleShare()}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)] cursor-pointer"
-            >
-              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-
-            {onDismiss && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isOwnPost && (
               <button
                 type="button"
-                aria-label="Not interested"
-                title="Not interested"
-                onClick={() => void handleNotInterested()}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                onClick={() => void handleToggleFollow()}
+                className={cn(
+                  'cursor-pointer rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors',
+                  following
+                    ? 'bg-[#EAF2FF] text-[#1D6BFF] hover:bg-[#DCE9FF]'
+                    : 'bg-[#F1F5FA] text-[#162940] hover:bg-[#E4ECF6]',
+                )}
               >
-                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                {following ? 'Following' : 'Follow'}
               </button>
             )}
 
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Post options"
+                onClick={() => setMenuOpen((o) => !o)}
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-muted)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
+              >
+                <MoreVertical className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="cs-floating-glass absolute right-0 top-9 z-30 w-48 overflow-hidden rounded-2xl py-1.5 shadow-[0_14px_34px_rgba(15,35,75,0.16)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleToggleSave()}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-text-primary)] hover:bg-[#EEF4FF]"
+                  >
+                    <Bookmark className="h-4 w-4 text-[var(--color-text-muted)]" />
+                    <span>{saved ? 'Unsave post' : 'Save post'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleShare()}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-text-primary)] hover:bg-[#EEF4FF]"
+                  >
+                    <Link2 className="h-4 w-4 text-[var(--color-text-muted)]" />
+                    <span>Copy link</span>
+                  </button>
+                  {!isOwnPost && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void handleNotInterested()}
+                        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-text-primary)] hover:bg-[#EEF4FF]"
+                      >
+                        <ThumbsDown className="h-4 w-4 text-[var(--color-text-muted)]" />
+                        <span>Not interested</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void handleHidePost()}
+                        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-text-primary)] hover:bg-[#EEF4FF]"
+                      >
+                        <EyeOff className="h-4 w-4 text-[var(--color-text-muted)]" />
+                        <span>Hide post</span>
+                      </button>
+                      {following && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void handleToggleFollow()}
+                          className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-text-primary)] hover:bg-[#EEF4FF]"
+                        >
+                          <UserMinus className="h-4 w-4 text-[var(--color-text-muted)]" />
+                          <span>Unfollow creator</span>
+                        </button>
+                      )}
+                      <div className="my-1 border-t border-[var(--color-border-subtle)]" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void handleReport()}
+                        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-rose-600 hover:bg-rose-50"
+                      >
+                        <Flag className="h-4 w-4" />
+                        <span>Report post</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Post Title & Description (clicks navigate to full detail page) */}
+        <Link to={`/problem/${item.id}`} className="block no-underline">
+          <h3 className="text-[16.5px] font-semibold leading-[1.35] tracking-[-0.015em] text-[#0F1E33] hover:text-[#1D6BFF]">
+            {item.title}
+          </h3>
+          {item.description && (
+            <p className="mt-1.5 line-clamp-3 text-[14px] leading-[1.55] text-[#435366]">
+              {item.description}
+            </p>
+          )}
+        </Link>
+
+        {/* Tags */}
+        {item.tags && item.tags.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {item.tags.slice(0, 5).map((tag) => (
+              <Link
+                key={tag}
+                to={`/search?q=${encodeURIComponent(tag)}`}
+                className="rounded-full bg-[#F1F6FC] px-2.5 py-0.5 text-[11.5px] font-medium text-[#1D6BFF] hover:bg-[#E1EDFD]"
+              >
+                #{tag}
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {/* Intelligent Media Rendering: Single Image, Video, or Multi-Image Horizontal Strip with +N overlay */}
+        {visualMedia.length === 1 && (() => {
+          const m = visualMedia[0];
+          if (!m) return null;
+          const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
+          const poster = getPublicMediaUrl(m.storage_bucket, m.thumbnail_path);
+          if (!url) return null;
+          return (
+            <div className="mt-3 overflow-hidden rounded-2xl bg-[var(--color-bg-ice)]">
+              {m.media_type === 'video' ? (
+                <video
+                  src={url}
+                  poster={poster ?? undefined}
+                  controls
+                  preload="metadata"
+                  playsInline
+                  className="max-h-[420px] w-full bg-black object-contain"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLightboxIdx(0)}
+                  className="block w-full cursor-zoom-in overflow-hidden"
+                >
+                  <img
+                    src={url}
+                    alt={m.alt_text ?? item.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="max-h-[420px] w-full object-cover transition-transform duration-300 hover:scale-[1.01]"
+                  />
+                </button>
+              )}
+            </div>
+          );
+        })()}
+
+        {visualMedia.length > 1 && (
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {visualMedia.slice(0, 3).map((m, idx) => {
+              const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
+              const poster = getPublicMediaUrl(m.storage_bucket, m.thumbnail_path);
+              const src = m.media_type === 'video' ? (poster ?? url) : url;
+              const extraCount = visualMedia.length - 3;
+              const showOverlay = idx === 2 && extraCount > 0;
+              if (!src) return null;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setLightboxIdx(idx)}
+                  className="group relative aspect-[4/3] w-full cursor-pointer overflow-hidden rounded-2xl bg-[var(--color-bg-ice)]"
+                >
+                  <img
+                    src={src}
+                    alt={m.alt_text ?? `${item.title} attachment ${idx + 1}`}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                  {m.media_type === 'video' && !showOverlay && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#0F1E33] shadow">
+                        <Play className="ml-0.5 h-4 w-4 fill-current" />
+                      </span>
+                    </span>
+                  )}
+                  {showOverlay && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-slate-950/60 text-lg font-bold text-white">
+                      +{extraCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Poll Widget (matching mockup blue progress bars) */}
+        {item.poll && (
+          <div className="mt-3">
+            <PollWidget initialPoll={item.poll} />
+          </div>
+        )}
+
+        {/* Bottom Action Bar: Like, Comment, Share left; Bookmark right */}
+        <footer className="mt-3.5 flex items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-4">
             <button
               type="button"
-              aria-label="Report post"
-              title="Report post"
-              onClick={() => void handleReport()}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-accent-rose-soft)] hover:text-[var(--color-accent-rose)] cursor-pointer"
+              onClick={() => void handleToggleLike()}
+              aria-pressed={liked}
+              aria-label={liked ? 'Unlike post' : 'Like post'}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 text-[13.5px] font-semibold transition-colors',
+                liked ? 'text-rose-500' : 'text-[#2C3E52] hover:text-rose-500',
+              )}
             >
-              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              <Heart className={cn('h-[19px] w-[19px]', liked && 'fill-current')} strokeWidth={1.85} />
+              <span className="tabular-nums">{likesCount}</span>
+            </button>
+
+            <Link
+              to={`/problem/${item.id}#comments`}
+              aria-label="View comments"
+              className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#2C3E52] transition-colors hover:text-[#1D6BFF]"
+            >
+              <MessageCircle className="h-[19px] w-[19px]" strokeWidth={1.85} />
+              <span className="tabular-nums">{item.comments_count}</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              aria-label="Share post"
+              className="inline-flex cursor-pointer items-center gap-1.5 text-[13.5px] font-semibold text-[#2C3E52] transition-colors hover:text-[#1D6BFF]"
+            >
+              <Share2 className="h-[18px] w-[18px]" strokeWidth={1.85} />
+              <span className="tabular-nums">{sharesCount}</span>
             </button>
           </div>
-        </div>
-      </div>
-    </Card>
+
+          <button
+            type="button"
+            onClick={() => void handleToggleSave()}
+            aria-pressed={saved}
+            aria-label={saved ? 'Remove bookmark' : 'Bookmark post'}
+            className={cn(
+              'inline-flex cursor-pointer items-center justify-center rounded-full p-1.5 transition-colors',
+              saved ? 'text-[#1D6BFF]' : 'text-[#2C3E52] hover:bg-[#EEF4FF] hover:text-[#1D6BFF]',
+            )}
+          >
+            <Bookmark className={cn('h-[19px] w-[19px]', saved && 'fill-current')} strokeWidth={1.85} />
+          </button>
+        </footer>
+      </article>
+
+      <MediaLightbox media={visualMedia} initialIndex={lightboxIdx} onClose={() => setLightboxIdx(null)} />
+    </>
   );
 }

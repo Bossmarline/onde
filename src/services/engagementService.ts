@@ -23,6 +23,7 @@ export interface LeaderboardEntry {
   problems_count: number;
   solutions_count: number;
   accepted_count: number;
+  reputation: number;
 }
 
 type RpcClient = {
@@ -87,9 +88,31 @@ export const engagementService = {
     });
   },
 
+  async listFollowingIds(): Promise<ServiceResult<string[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData } = await client.auth.getUser();
+    if (!userData.user) return ok([]);
+
+    const { data, error } = await (client as unknown as {
+      from: (t: string) => {
+        select: (c: string) => {
+          eq: (k: string, v: string) => Promise<{ data: Array<{ following_id: string }> | null; error: unknown }>;
+        };
+      };
+    })
+      .from('user_follows')
+      .select('following_id')
+      .eq('follower_id', userData.user.id);
+
+    if (error) return ok([]);
+    return ok((data ?? []).map((r) => r.following_id));
+  },
+
   async recordEvent(
     problemId: string,
-    eventType: 'view' | 'share' | 'not_interested',
+    eventType: 'view' | 'share' | 'not_interested' | 'hide_post',
   ): Promise<ServiceResult<null>> {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();
@@ -97,6 +120,13 @@ export const engagementService = {
     const { data: userData } = await client.auth.getUser();
     if (!userData.user) {
       return fail('UNAUTHENTICATED', 'Sign in required to save feedback.', 401);
+    }
+
+    if (eventType === 'view') {
+      const { error: viewErr } = await (client as unknown as RpcClient).rpc('record_problem_view', {
+        p_problem_id: problemId,
+      });
+      if (!viewErr) return ok(null);
     }
 
     const { error } = await (client as unknown as {
@@ -115,6 +145,15 @@ export const engagementService = {
       return { ok: false, error: normalizeServiceError(error, 'Unable to record event.') };
     }
     return ok(null);
+  },
+
+  async recordTopicSignal(categoryId: string, delta = 1.0): Promise<void> {
+    const client = getSupabaseClient();
+    if (!client || !categoryId) return;
+    await (client as unknown as RpcClient).rpc('record_topic_signal', {
+      p_category_id: categoryId,
+      p_delta: delta,
+    });
   },
 
   async getEngagement(problemIds: string[]): Promise<ServiceResult<PostEngagement[]>> {
@@ -192,11 +231,62 @@ export const engagementService = {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();
 
+    const max = Math.min(Math.max(limit, 1), 50);
+
+    // Fetch real points + profiles
+    const { data: ptsData } = await (client as unknown as {
+      from: (t: string) => {
+        select: (c: string) => {
+          order: (col: string, o: { ascending: boolean }) => {
+            limit: (n: number) => Promise<{
+              data: Array<{
+                user_id: string;
+                total_points: number;
+                solutions_submitted: number;
+                solutions_accepted: number;
+                profiles?: {
+                  id: string;
+                  username: string;
+                  display_name: string;
+                  avatar_url: string | null;
+                  bio: string;
+                  created_at: string;
+                } | null;
+              }> | null;
+            }>;
+          };
+        };
+      };
+    })
+      .from('user_points')
+      .select('user_id, total_points, solutions_submitted, solutions_accepted, profiles:user_id(id, username, display_name, avatar_url, bio, created_at)')
+      .order('total_points', { ascending: false })
+      .limit(max);
+
+    if (ptsData && ptsData.length > 0) {
+      return ok(
+        ptsData
+          .filter((r) => r.profiles)
+          .map((r) => ({
+            id: r.profiles?.id ?? r.user_id,
+            username: r.profiles?.username ?? 'member',
+            display_name: r.profiles?.display_name ?? 'Member',
+            avatar_url: r.profiles?.avatar_url ?? null,
+            bio: r.profiles?.bio ?? '',
+            created_at: r.profiles?.created_at ?? new Date().toISOString(),
+            problems_count: 0,
+            solutions_count: Number(r.solutions_submitted ?? 0),
+            accepted_count: Number(r.solutions_accepted ?? 0),
+            reputation: Number(r.total_points ?? 0),
+          })),
+      );
+    }
+
     const { data, error } = await client
       .from('profiles')
       .select('id, username, display_name, avatar_url, bio, created_at')
       .order('created_at', { ascending: false })
-      .limit(Math.min(Math.max(limit, 1), 50));
+      .limit(max);
 
     if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to load contributors.') };
 
@@ -206,6 +296,7 @@ export const engagementService = {
         problems_count: 0,
         solutions_count: 0,
         accepted_count: 0,
+        reputation: 0,
       })),
     );
   },

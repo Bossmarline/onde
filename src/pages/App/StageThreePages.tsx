@@ -1,572 +1,262 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Bookmark,
-  Calendar,
-  Compass,
-  Plus,
-  Sparkles,
-  Trash2,
-  Users,
-} from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Bookmark, CheckCircle2, Trophy } from 'lucide-react';
 import { ROUTES } from '@/constants';
-import { CATEGORIES, FIXTURE_PROBLEMS } from '@/data/fixtures';
-import { mockCrowdSolveRepository } from '@/repositories/crowdSolveRepository';
-import { useAppState } from '@/app/providers/AppStateContext';
 import {
-  Alert,
-  Badge,
-  Breadcrumbs,
-  Button,
-  Card,
-  CategoryBadge,
-  EmptyState,
-  Input,
-  SearchBar,
-  StatusBadge,
-  Tabs,
-  Textarea,
-  useToast,
-} from '@/components/ui';
-import { FixtureNotice, PageReveal } from '@/components/common';
-import { CommunityCard, ProblemCard, SolutionCard } from '@/components/domain';
+  challengeService,
+  problemService,
+  profileService,
+  savedService,
+  type ChallengeRecord,
+} from '@/services';
+import { useAuth } from '@/hooks/useAuth';
+import { Button, EmptyState, Input, Skeleton, Textarea, useToast } from '@/components/ui';
+import { formatRelativeTime } from '@/lib/utilities';
+import { SettingsPage } from './AccountPages';
+import { HomePage } from './HomeExplorePages';
 
 export function DashboardPage() {
-  const [viewMode, setViewMode] = useState<'returning' | 'first_time'>('returning');
-  const { savedProblemIds } = useAppState();
-  const problems = mockCrowdSolveRepository.listProblems();
-  const solutions = mockCrowdSolveRepository.listSolutions();
-  const communities = mockCrowdSolveRepository.listCommunities();
-  const savedProblems = problems.filter((p) => savedProblemIds.includes(p.id));
-
-  return (
-    <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-text-primary)] sm:text-3xl">
-            Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-            Your activity hub for problems, solutions, saved items, and followed communities.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Tabs
-            ariaLabel="Dashboard preview state"
-            value={viewMode}
-            onChange={setViewMode}
-            options={[
-              { value: 'returning', label: 'Returning' },
-              { value: 'first_time', label: 'First-time' },
-            ]}
-          />
-          <Link
-            to={ROUTES.PROBLEMS_CREATE}
-            className="cs-btn-primary inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Ask the Crowd</span>
-          </Link>
-        </div>
-      </div>
-
-      <FixtureNotice />
-
-      {viewMode === 'first_time' ? (
-        <EmptyState
-          icon={<Sparkles className="h-5 w-5" aria-hidden="true" />}
-          title="Welcome to CrowdSolve"
-          description="Your personal feed will fill up as you follow topics, save problems, publish questions, or contribute solutions."
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Link
-                to={ROUTES.EXPLORE}
-                className="inline-flex h-9 items-center rounded-[var(--radius-md)] bg-[var(--color-accent-blue)] px-4 text-sm font-medium text-white"
-              >
-                Explore Problems
-              </Link>
-              <Link
-                to={ROUTES.CATEGORIES}
-                className="inline-flex h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 text-sm font-medium text-[var(--color-text-primary)]"
-              >
-                Browse Categories
-              </Link>
-            </div>
-          }
-        />
-      ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[
-              ['Active Problems', problems.filter((p) => p.status !== 'solved').length, ROUTES.PROBLEMS],
-              ['My Contributions', solutions.length, ROUTES.SOLUTIONS],
-              ['Saved Problems', savedProblems.length, ROUTES.SAVED],
-            ].map(([label, value, to]) => (
-              <Link key={String(label)} to={String(to)}>
-                <Card interactive padding="md" className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-[var(--color-text-muted)]">{label}</span>
-                  <span className="text-2xl font-semibold text-[var(--color-text-primary)]">
-                    {value}
-                  </span>
-                </Card>
-              </Link>
-            ))}
-          </div>
-
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
-                Saved Problems
-              </h2>
-              <Link to={ROUTES.SAVED} className="text-xs font-medium text-[var(--color-accent-blue)] hover:underline">
-                Manage saved
-              </Link>
-            </div>
-            {savedProblems.length > 0 ? (
-              <div className="grid gap-4 lg:grid-cols-2">
-                {savedProblems.map((p) => (
-                  <ProblemCard key={p.id} problem={p} />
-                ))}
-              </div>
-            ) : (
-              <Card padding="md" className="text-sm text-[var(--color-text-secondary)]">
-                No saved problems yet.
-              </Card>
-            )}
-          </section>
-
-          <section className="flex flex-col gap-3">
-            <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
-              Recommended Communities
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {communities.slice(0, 3).map((c) => (
-                <CommunityCard key={c.id} community={c} />
-              ))}
-            </div>
-          </section>
-        </>
-      )}
-    </PageReveal>
-  );
+  return <HomePage />;
 }
 
 export function SavedItemsPage() {
-  const {
-    savedProblemIds,
-    savedSolutionIds,
-    savedDiscussionIds,
-    toggleSaveProblem,
-    toggleSaveSolution,
-    toggleSaveDiscussion,
-  } = useAppState();
-  const [tab, setTab] = useState<'problems' | 'solutions' | 'discussions'>('problems');
-  const [query, setQuery] = useState('');
+  const { user } = useAuth();
+  const [items, setItems] = useState<Array<{ problem_id: string; created_at: string; title: string }>>([]);
+  const [loaded, setLoaded] = useState(false);
 
-  const q = query.trim().toLowerCase();
-  const savedProblems = useMemo(
-    () =>
-      mockCrowdSolveRepository
-        .listProblems()
-        .filter((p) => savedProblemIds.includes(p.id) && (!q || p.title.toLowerCase().includes(q))),
-    [savedProblemIds, q],
-  );
-  const savedSolutions = useMemo(
-    () =>
-      mockCrowdSolveRepository
-        .listSolutions()
-        .filter((s) => savedSolutionIds.includes(s.id) && (!q || s.title.toLowerCase().includes(q))),
-    [savedSolutionIds, q],
-  );
-  const savedDiscussions = useMemo(
-    () =>
-      mockCrowdSolveRepository
-        .listDiscussions()
-        .filter(
-          (d) => savedDiscussionIds.includes(d.id) && (!q || d.title.toLowerCase().includes(q)),
-        ),
-    [savedDiscussionIds, q],
-  );
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    void savedService.listSavedProblems(50).then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setItems(
+          res.data.map((r) => ({
+            problem_id: r.problem_id,
+            created_at: r.created_at,
+            title: `Saved post (${r.problem_id.slice(0, 8)})`,
+          })),
+        );
+      }
+      setLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+  const loading = Boolean(user) && !loaded;
 
   return (
-    <PageReveal className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-semibold text-[var(--color-text-primary)]">Saved Items</h1>
-        <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-          Temporary frontend saved list for reviewing problems, solutions, and discussions later.
-        </p>
+        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Saved Items</h1>
+        <p className="text-sm text-[var(--color-text-secondary)]">Your bookmarked problems and posts.</p>
       </div>
-      <FixtureNotice label="Saved state lives in browser memory during Stage 03 and resets on full page refresh." />
-      <SearchBar value={query} onChange={setQuery} placeholder="Search saved items..." />
-      <Tabs
-        ariaLabel="Saved item types"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'problems', label: 'Problems', count: savedProblems.length },
-          { value: 'solutions', label: 'Solutions', count: savedSolutions.length },
-          { value: 'discussions', label: 'Discussions', count: savedDiscussions.length },
-        ]}
-      />
 
-      {tab === 'problems' &&
-        (savedProblems.length > 0 ? (
-          <div className="flex flex-col gap-4">
-            {savedProblems.map((p) => (
-              <div key={p.id} className="flex flex-col gap-1.5">
-                <ProblemCard problem={p} />
-                <button
-                  type="button"
-                  onClick={() => toggleSaveProblem(p.id)}
-                  className="inline-flex w-fit items-center gap-1 self-end rounded px-2 py-1 text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-accent-rose-soft)] hover:text-[var(--color-accent-rose)] cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Remove from saved
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Bookmark className="h-5 w-5" aria-hidden="true" />}
-            title="No saved problems"
-            description="Bookmark problems while browsing to keep them handy here."
-          />
-        ))}
-
-      {tab === 'solutions' &&
-        (savedSolutions.length > 0 ? (
-          <div className="flex flex-col gap-4">
-            {savedSolutions.map((s) => (
-              <div key={s.id} className="flex flex-col gap-1.5">
-                <SolutionCard solution={s} />
-                <button
-                  type="button"
-                  onClick={() => toggleSaveSolution(s.id)}
-                  className="inline-flex w-fit items-center gap-1 self-end rounded px-2 py-1 text-xs text-[var(--color-text-muted)] hover:bg-[var(--color-accent-rose-soft)] hover:text-[var(--color-accent-rose)] cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Remove from saved
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Bookmark className="h-5 w-5" aria-hidden="true" />}
-            title="No saved solutions"
-            description="Solutions you save will appear here."
-          />
-        ))}
-
-      {tab === 'discussions' &&
-        (savedDiscussions.length > 0 ? (
-          <div className="flex flex-col gap-3">
-            {savedDiscussions.map((d) => (
-              <Card key={d.id} padding="md" className="flex items-start justify-between gap-3">
-                <div>
-                  <Badge tone="blue">{d.topic}</Badge>
-                  <h2 className="mt-2 text-base font-semibold text-[var(--color-text-primary)]">
-                    {d.title}
-                  </h2>
-                  <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{d.excerpt}</p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Remove saved discussion"
-                  onClick={() => toggleSaveDiscussion(d.id)}
-                  className="rounded p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-accent-rose-soft)] hover:text-[var(--color-accent-rose)] cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </Card>
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Bookmark className="h-5 w-5" aria-hidden="true" />}
-            title="No saved discussions"
-            description="Saved discussion threads will appear here."
-          />
-        ))}
-    </PageReveal>
+      {!user ? (
+        <EmptyState
+          icon={<Bookmark className="h-6 w-6" />}
+          title="Sign in to view saved items"
+          description="Bookmarks sync to your account across all devices."
+          action={
+            <Link to={ROUTES.LOGIN}>
+              <Button>Sign In</Button>
+            </Link>
+          }
+        />
+      ) : loading ? (
+        <Skeleton className="h-32 w-full rounded-2xl" />
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Bookmark className="h-6 w-6" />}
+          title="Nothing saved yet"
+          description="Tap the bookmark icon on any post to save it here."
+        />
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {items.map((item) => (
+            <Link
+              key={item.problem_id}
+              to={`/problem/${item.problem_id}`}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-white/85 bg-white/90 p-4 no-underline shadow-sm hover:shadow-md"
+            >
+              <span className="truncate text-sm font-semibold text-[#0F1E33]">{item.title}</span>
+              <span className="shrink-0 text-xs text-[var(--color-text-muted)]">
+                {formatRelativeTime(item.created_at)}
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
 export function EditProblemPage() {
   const { id } = useParams<{ id: string }>();
-  const { showToast } = useToast();
-  const existing = mockCrowdSolveRepository.getProblemById(id ?? '') ?? FIXTURE_PROBLEMS[0];
+  const navigate = useNavigate();
+  const { push } = useToast();
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const [title, setTitle] = useState(existing?.title ?? '');
-  const [description, setDescription] = useState(existing?.description ?? '');
-  const [category, setCategory] = useState(existing?.category ?? 'Technology');
-  const [tags, setTags] = useState(existing?.tags.join(', ') ?? '');
-  const [error, setError] = useState<string | undefined>();
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void problemService.getProblemById(id).then((res) => {
+      if (!active) return;
+      if (res.ok && res.data) {
+        setTitle(res.data.title);
+        setDescription(res.data.description);
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
-  const handleSave = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (title.trim().length < 10) {
-      setError('Problem title must be at least 10 characters.');
+    if (!id) return;
+    setSaving(true);
+    const res = await problemService.updateProblem(id, { title: title.trim(), description: description.trim() });
+    setSaving(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Update failed', description: res.error.message });
       return;
     }
-    setError(undefined);
-    showToast('Edit validated locally. Persistence connects in Stage 04 (Supabase).');
+    push({ variant: 'success', title: 'Post updated' });
+    navigate(`/problem/${id}`);
   };
 
+  if (loading) return <Skeleton className="h-56 w-full rounded-2xl" />;
+
   return (
-    <PageReveal className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <Breadcrumbs
-        items={[
-          { label: 'Problems', to: ROUTES.PROBLEMS },
-          { label: existing?.title ?? 'Problem', to: `/problems/${existing?.id ?? 'prob-1'}` },
-          { label: 'Edit' },
-        ]}
-      />
-      <h1 className="text-2xl font-semibold text-[var(--color-text-primary)]">Edit Problem</h1>
-      <FixtureNotice label="Prefilled with local mock fixture data. Saving validates inputs only in Stage 03." />
-      <Card padding="lg">
-        <form onSubmit={handleSave} className="flex flex-col gap-4">
-          <Input
-            label="Problem Title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            error={error}
-          />
-          <Textarea
-            label="Detailed Description"
-            rows={5}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-cat" className="text-sm font-medium text-[var(--color-text-primary)]">
-                Category
-              </label>
-              <select
-                id="edit-cat"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="h-10 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <Input
-              label="Tags"
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-            />
-          </div>
-          <div className="flex justify-end gap-2 border-t border-[var(--color-border-subtle)] pt-4">
-            <Link
-              to={`/problems/${existing?.id ?? 'prob-1'}`}
-              className="inline-flex h-9 items-center rounded-[var(--radius-md)] px-4 text-sm font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]"
-            >
-              Cancel
-            </Link>
-            <Button type="submit" variant="primary" size="sm">
-              Save Changes
-            </Button>
-          </div>
-        </form>
-      </Card>
-    </PageReveal>
+    <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 rounded-[24px] border border-white/85 bg-white/92 p-5 shadow-sm">
+      <h1 className="text-[22px] font-bold text-[#0F1E33]">Edit Post</h1>
+      <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+      <Textarea label="Description" value={description} onChange={(e) => setDescription(e.target.value)} rows={6} required />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={() => navigate(-1)}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={saving}>
+          Save Changes
+        </Button>
+      </div>
+    </form>
   );
 }
 
 export function ChallengeDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { showToast } = useToast();
-  const challenge =
-    mockCrowdSolveRepository.getChallengeById(id ?? '') ??
-    mockCrowdSolveRepository.listChallenges()[0];
+  const [challenge, setChallenge] = useState<ChallengeRecord | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  if (!challenge) return null;
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void challengeService.listPublic().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setChallenge(res.data.find((c) => c.id === id) ?? null);
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  if (loading) return <Skeleton className="h-48 w-full rounded-2xl" />;
+  if (!challenge) {
+    return (
+      <EmptyState
+        icon={<Trophy className="h-6 w-6" />}
+        title="Challenge not found"
+        description="This challenge may have closed or does not exist."
+        action={
+          <Link to={ROUTES.CHALLENGES}>
+            <Button>Browse Challenges</Button>
+          </Link>
+        }
+      />
+    );
+  }
 
   return (
-    <PageReveal className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-      <Link
-        to={ROUTES.CHALLENGES}
-        className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-accent-blue)]"
-      >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Back to Challenges
-      </Link>
-      <FixtureNotice />
-      <Card padding="lg" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <CategoryBadge category={challenge.category} />
-          <StatusBadge status={challenge.status} />
-        </div>
-        <h1 className="text-2xl font-extrabold text-[var(--color-text-primary)] sm:text-3xl">
-          {challenge.title}
-        </h1>
-        <p className="text-sm text-[var(--color-text-muted)]">Organized by {challenge.organizer}</p>
-        <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
-          {challenge.description}
-        </p>
-        <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--color-text-secondary)]">
-          <span className="inline-flex items-center gap-1.5">
-            <Calendar className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
-            Deadline: {challenge.daysLeftLabel ?? challenge.deadline}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Users className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />
-            {challenge.participantsLabel ?? challenge.participants.toLocaleString()} participants (fixture)
-          </span>
-        </div>
-        <div className="pt-2">
-          <Button
-            variant="primary"
-            onClick={() =>
-              showToast('Challenge participation connects in Stage 05+ backend integration.')
-            }
-          >
-            Join Challenge (Preview)
-          </Button>
-        </div>
-      </Card>
-    </PageReveal>
+    <div className="rounded-[24px] border border-white/85 bg-white/92 p-6 shadow-sm">
+      <h1 className="text-[24px] font-bold text-[#0F1E33]">{challenge.title}</h1>
+      <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text-secondary)]">
+        {challenge.description}
+      </p>
+    </div>
   );
 }
 
 export function EditProfilePage() {
-  const { showToast } = useToast();
-  const [displayName, setDisplayName] = useState('Aarav Mehta');
-  const [username, setUsername] = useState('aarav_mehta');
-  const [bio, setBio] = useState(
-    'Building practical open-source tools for urban mobility, water conservation, and transparent civic systems.',
-  );
-  const [interests, setInterests] = useState('Environment, Technology, Engineering');
-  const [website, setWebsite] = useState('');
-
-  return (
-    <PageReveal className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <Breadcrumbs
-        items={[
-          { label: 'Settings', to: ROUTES.SETTINGS },
-          { label: 'Edit Profile' },
-        ]}
-      />
-      <h1 className="text-2xl font-semibold text-[var(--color-text-primary)]">Edit Profile</h1>
-      <Alert tone="info">
-        Frontend-only profile editor preview. Changes are not saved to a database in Stage 03.
-      </Alert>
-      <Card padding="lg">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            showToast('Profile validated locally. Persistence connects in Stage 04.');
-          }}
-          className="flex flex-col gap-4"
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Display Name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-            <Input
-              label="Username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </div>
-          <Textarea label="Bio" rows={4} value={bio} onChange={(e) => setBio(e.target.value)} />
-          <Input
-            label="Interests"
-            value={interests}
-            onChange={(e) => setInterests(e.target.value)}
-            hint="Comma-separated topics."
-          />
-          <Input
-            label="Website (optional)"
-            type="url"
-            placeholder="https://example.org"
-            value={website}
-            onChange={(e) => setWebsite(e.target.value)}
-          />
-          <div className="flex justify-end gap-2 border-t border-[var(--color-border-subtle)] pt-4">
-            <Link
-              to="/profile/aarav_mehta"
-              className="inline-flex h-9 items-center rounded-[var(--radius-md)] px-4 text-sm font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]"
-            >
-              Cancel
-            </Link>
-            <Button type="submit" variant="primary" size="sm">
-              Save Profile
-            </Button>
-          </div>
-        </form>
-      </Card>
-    </PageReveal>
-  );
+  return <SettingsPage />;
 }
 
 export function ProfileSubPage({
+  tab,
   section,
 }: {
-  section: 'problems' | 'solutions' | 'activity';
+  tab?: 'problems' | 'solutions' | 'activity';
+  section?: 'problems' | 'solutions' | 'activity';
 }) {
+  const activeTab = tab ?? section ?? 'problems';
   const { username } = useParams<{ username: string }>();
-  const user =
-    mockCrowdSolveRepository.getUserByUsername(username ?? '') ??
-    mockCrowdSolveRepository.listUsers()[0];
-  if (!user) return null;
+  const [items, setItems] = useState<Array<{ id: string; title: string; link: string; created_at: string }>>([]);
+  const [loading, setLoading] = useState(true);
 
-  const problems = mockCrowdSolveRepository
-    .listProblems()
-    .filter((p) => p.authorUsername === user.username);
-  const solutions = mockCrowdSolveRepository
-    .listSolutions()
-    .filter((s) => s.authorUsername === user.username);
+  useEffect(() => {
+    if (!username) return;
+    let active = true;
+    void profileService.getByUsername(username).then(async (res) => {
+      if (!active || !res.ok || !res.data) {
+        setLoading(false);
+        return;
+      }
+      if (activeTab === 'solutions') {
+        const sols = await profileService.listUserSolutions(res.data.id, 30);
+        if (active && sols.ok) {
+          setItems(sols.data.map((s) => ({ id: s.id, title: s.title, link: `/problem/${s.problem_id}`, created_at: s.created_at })));
+        }
+      } else {
+        const probs = await profileService.listUserProblems(res.data.id, 30);
+        if (active && probs.ok) {
+          setItems(probs.data.map((p) => ({ id: p.id, title: p.title, link: `/problem/${p.id}`, created_at: p.created_at })));
+        }
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [username, activeTab]);
 
   return (
-    <PageReveal className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-      <Breadcrumbs
-        items={[
-          { label: user.displayName, to: `/profile/${user.username}` },
-          { label: section.charAt(0).toUpperCase() + section.slice(1) },
-        ]}
-      />
-      <h1 className="text-2xl font-semibold text-[var(--color-text-primary)]">
-        {user.displayName} — {section.charAt(0).toUpperCase() + section.slice(1)}
+    <div className="flex flex-col gap-4">
+      <h1 className="text-[22px] font-bold capitalize text-[#0F1E33]">
+        @{username} • {activeTab}
       </h1>
-      <FixtureNotice />
-      {section === 'problems' &&
-        (problems.length > 0 ? (
-          problems.map((p) => <ProblemCard key={p.id} problem={p} />)
-        ) : (
-          <EmptyState
-            icon={<Compass className="h-5 w-5" aria-hidden="true" />}
-            title="No problems published yet"
-            description="Published problems for this profile will appear here."
-          />
-        ))}
-      {section === 'solutions' &&
-        (solutions.length > 0 ? (
-          solutions.map((s) => <SolutionCard key={s.id} solution={s} />)
-        ) : (
-          <EmptyState
-            icon={<Compass className="h-5 w-5" aria-hidden="true" />}
-            title="No solutions submitted yet"
-            description="Submitted solutions for this profile will appear here."
-          />
-        ))}
-      {section === 'activity' && (
-        <Card padding="md" className="text-sm text-[var(--color-text-secondary)]">
-          Recent public activity timeline connects to real event logs in Stage 04. Currently
-          displaying preview counts: {user.problemsCount} problems · {user.solutionsCount} solutions
-          · {user.acceptedCount} accepted.
-        </Card>
+      {loading ? (
+        <Skeleton className="h-32 w-full rounded-2xl" />
+      ) : items.length === 0 ? (
+        <EmptyState icon={<CheckCircle2 className="h-5 w-5" />} title={`No ${activeTab} yet`} description="Real activity will appear here." />
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {items.map((item) => (
+            <Link key={item.id} to={item.link} className="rounded-2xl border border-white/85 bg-white/90 p-4 no-underline shadow-sm hover:shadow-md">
+              <p className="text-sm font-semibold text-[#0F1E33]">{item.title}</p>
+              <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">{formatRelativeTime(item.created_at)}</p>
+            </Link>
+          ))}
+        </div>
       )}
-    </PageReveal>
+    </div>
   );
 }

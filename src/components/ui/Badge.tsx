@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/utilities';
 
-export type BadgeTone = 'blue' | 'green' | 'teal' | 'amber' | 'rose' | 'neutral';
+export type BadgeTone = 'blue' | 'green' | 'teal' | 'amber' | 'rose' | 'neutral' | 'info' | 'success';
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
@@ -10,7 +10,10 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 
 const toneClasses: Record<BadgeTone, string> = {
   blue: 'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)] border-[var(--color-accent-blue-border)]',
+  info: 'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)] border-[var(--color-accent-blue-border)]',
   green:
+    'bg-[var(--color-accent-green-soft)] text-[var(--color-accent-green)] border-[var(--color-accent-green-border)]',
+  success:
     'bg-[var(--color-accent-green-soft)] text-[var(--color-accent-green)] border-[var(--color-accent-green-border)]',
   teal: 'bg-[var(--color-accent-teal-soft)] text-[var(--color-accent-teal)] border-[#b7e4df]',
   amber:

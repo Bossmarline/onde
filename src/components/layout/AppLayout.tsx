@@ -1,352 +1,163 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import {
-  AlertCircle,
-  Bell,
-  Bookmark,
-  Compass,
-  FolderKanban,
-  Handshake,
-  HelpCircle,
-  Home,
-  LayoutDashboard,
-  Lightbulb,
-  Menu,
-  MessageSquare,
-  MessagesSquare,
-  Plus,
-  Search,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Trophy,
-  User,
-  Users,
-  X,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Bell, Compass, Home, Plus, Search, User, Users, Bookmark, Settings, ShieldCheck } from 'lucide-react';
 import { ROUTES } from '@/constants';
 import { useAuth } from '@/hooks/useAuth';
-import {
-  BrandLogo,
-  LIQUID_EASE,
-  LIQUID_SPRING,
-  MagneticWrap,
-  ScrollProgressBar,
-  SupabaseStatusBadge,
-} from '@/components/common';
+import { notificationService } from '@/services';
+import { BrandLogo, ScrollProgressBar } from '@/components/common';
 import { Avatar } from '@/components/ui';
 import { BottomDock } from './BottomDock';
 import { cn } from '@/lib/utilities';
 
-interface SidebarLinkItem {
-  readonly label: string;
-  readonly to: string;
-  readonly icon: typeof Home;
-}
-
-const MAIN_LINKS: readonly SidebarLinkItem[] = [
-  { label: 'Home', to: ROUTES.HOME, icon: Home },
-  { label: 'Explore', to: ROUTES.EXPLORE, icon: Compass },
-  { label: 'Dashboard', to: ROUTES.DASHBOARD, icon: LayoutDashboard },
-  { label: 'Problems', to: ROUTES.PROBLEMS, icon: AlertCircle },
-  { label: 'Solutions', to: ROUTES.SOLUTIONS, icon: Lightbulb },
-  { label: 'Communities', to: ROUTES.COMMUNITIES, icon: Users },
-  { label: 'Discussions', to: ROUTES.DISCUSSIONS, icon: MessagesSquare },
-  { label: 'Challenges', to: ROUTES.CHALLENGES, icon: Sparkles },
-  { label: 'Collaborate', to: ROUTES.COLLABORATE, icon: Handshake },
-  { label: 'Projects', to: ROUTES.PROJECTS, icon: FolderKanban },
-  { label: 'Contributors', to: ROUTES.LEADERBOARD, icon: Trophy },
-];
-
-const EXTRA_LINKS: readonly SidebarLinkItem[] = [
-  { label: 'Saved Posts', to: ROUTES.SAVED, icon: Bookmark },
-  { label: 'Notifications', to: ROUTES.NOTIFICATIONS, icon: Bell },
-  { label: 'Messages', to: ROUTES.MESSAGES, icon: MessageSquare },
-];
-
-function NavSection({
-  items,
-  onNavigate,
-  layoutPrefix,
-}: {
-  items: readonly SidebarLinkItem[];
-  onNavigate?: () => void;
-  layoutPrefix?: string;
-}) {
-  return (
-    <ul className="flex flex-col gap-0.5">
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <li key={item.to}>
-            <NavLink
-              to={item.to}
-              onClick={onNavigate}
-              className={({ isActive }) =>
-                cn(
-                  'relative flex items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-[13.5px] font-medium transition-colors duration-150',
-                  isActive
-                    ? 'text-[var(--color-accent-blue)]'
-                    : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]/70 hover:text-[var(--color-text-primary)]',
-                )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {isActive && layoutPrefix && (
-                    <motion.span
-                      layoutId={`${layoutPrefix}-active`}
-                      transition={LIQUID_SPRING}
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-[var(--radius-sm)] bg-[var(--color-accent-blue-soft)] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] border border-[var(--color-accent-blue-border)]/60"
-                    />
-                  )}
-                  <Icon
-                    className={cn(
-                      'relative z-10 h-4 w-4 shrink-0',
-                      isActive ? 'text-[var(--color-accent-blue)]' : 'text-[var(--color-text-muted)]',
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className="relative z-10">{item.label}</span>
-                </>
-              )}
-            </NavLink>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 export function AppLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [searchValue, setSearchValue] = useState('');
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const { user, profile, isModeratorOrAdmin } = useAuth();
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
+    let active = true;
+    if (!user) {
+      return;
+    }
+    notificationService.getUnreadCount().then((c) => {
+      if (active) setUnreadCount(c);
+    });
+    const timer = window.setInterval(() => {
+      notificationService.getUnreadCount().then((c) => {
+        if (active) setUnreadCount(c);
+      });
+    }, 45000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  const handleSearch = (e: FormEvent) => {
-    e.preventDefault();
-    const q = searchValue.trim();
-    navigate(q ? `${ROUTES.SEARCH}?q=${encodeURIComponent(q)}` : ROUTES.SEARCH);
-    searchInputRef.current?.blur();
-  };
-
-  const extraItems: readonly SidebarLinkItem[] = isModeratorOrAdmin
-    ? [...EXTRA_LINKS, { label: 'Admin Console', to: ROUTES.ADMIN, icon: ShieldCheck }]
-    : EXTRA_LINKS;
+  }, [user, pathname]);
 
   const profilePath = profile?.username
     ? `/profile/${profile.username}`
     : user
       ? ROUTES.SETTINGS
       : ROUTES.LOGIN;
-
   const displayName = profile?.display_name ?? user?.email ?? 'Account';
 
-  const bottomItems: readonly SidebarLinkItem[] = [
-    { label: 'Help Center', to: ROUTES.HELP, icon: HelpCircle },
+  const desktopLinks = [
+    { label: 'Home', to: ROUTES.HOME, icon: Home },
+    { label: 'Explore', to: ROUTES.EXPLORE, icon: Compass },
+    { label: 'Communities', to: ROUTES.COMMUNITIES, icon: Users },
+    { label: 'Saved', to: ROUTES.SAVED, icon: Bookmark },
     { label: 'Settings', to: ROUTES.SETTINGS, icon: Settings },
-    { label: user ? 'Profile' : 'Sign In', to: profilePath, icon: User },
   ];
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col bg-[var(--color-bg-canvas)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
-      {/* Translucent macOS top toolbar */}
+      {/* Compact, translucent macOS top header matching reference mockup */}
       <header className="cs-header sticky top-0 z-40">
-        <div className="flex h-[var(--header-height)] items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              aria-expanded={sidebarOpen}
-              aria-controls="app-mobile-sidebar"
-              aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              onClick={() => setSidebarOpen((prev) => !prev)}
-              className="cs-glass-pill inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-primary)] lg:hidden cursor-pointer"
-            >
-              {sidebarOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
-            </button>
-            <BrandLogo to={ROUTES.HOME} />
+        <div className="mx-auto flex h-[60px] w-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex items-center gap-6">
+            <BrandLogo to={ROUTES.HOME} showVerified />
+
+            {/* Subtle desktop-only nav links */}
+            <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
+              {desktopLinks.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      cn(
+                        'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors',
+                        isActive
+                          ? 'bg-[#EAF2FF] text-[#1D6BFF]'
+                          : 'text-[var(--color-text-secondary)] hover:bg-white/75 hover:text-[var(--color-text-primary)]',
+                      )
+                    }
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+              {isModeratorOrAdmin && (
+                <NavLink
+                  to={ROUTES.ADMIN}
+                  className={({ isActive }) =>
+                    cn(
+                      'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors',
+                      isActive
+                        ? 'bg-[#EAF2FF] text-[#1D6BFF]'
+                        : 'text-[var(--color-text-secondary)] hover:bg-white/75 hover:text-[var(--color-text-primary)]',
+                    )
+                  }
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Admin</span>
+                </NavLink>
+              )}
+            </nav>
           </div>
 
-          <form
-            onSubmit={handleSearch}
-            role="search"
-            className="hidden max-w-md flex-1 items-center gap-2 rounded-full border border-[var(--color-border-subtle)] bg-white/80 px-3.5 transition-all focus-within:border-[var(--color-accent-blue)] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(0,98,245,0.1)] md:flex"
-          >
-            <Search className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
-            <input
-              ref={searchInputRef}
-              type="search"
-              value={searchValue}
-              onChange={(e) => setSearchValue(e.target.value)}
-              placeholder="Search problems, solutions, communities..."
-              aria-label="Global search"
-              className="h-9 w-full bg-transparent text-[13px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none"
-            />
-            <kbd className="shrink-0 rounded bg-[var(--color-bg-ice)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--color-text-muted)]">
-              ⌘K
-            </kbd>
-          </form>
-
           <div className="flex items-center gap-2">
-            <div className="hidden xl:block">
-              <SupabaseStatusBadge />
-            </div>
-            <Link
-              to={ROUTES.SEARCH}
-              aria-label="Search Crowd Solve"
-              className="cs-glass-pill inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-secondary)] md:hidden"
-            >
-              <Search className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <Link
-              to={ROUTES.MESSAGES}
-              aria-label="Messages"
-              className="cs-glass-pill hidden h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] sm:inline-flex"
-            >
-              <MessageSquare className="h-4 w-4" aria-hidden="true" />
-            </Link>
             <Link
               to={ROUTES.NOTIFICATIONS}
-              aria-label="Notifications"
-              className="cs-glass-pill inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              className="cs-glass-pill relative inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95"
             >
-              <Bell className="h-4 w-4" aria-hidden="true" />
+              <Bell className="h-[19px] w-[19px]" strokeWidth={1.9} aria-hidden="true" />
+              {user && unreadCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-[#FF3B30] ring-2 ring-white"
+                />
+              )}
             </Link>
-            <div className="hidden sm:inline-flex">
-              <MagneticWrap strength={0.16}>
-                <Link
-                  to={ROUTES.PROBLEMS_CREATE}
-                  className="cs-btn-primary inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-medium"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Ask the Crowd</span>
-                </Link>
-              </MagneticWrap>
-            </div>
-            {user ? (
-              <Link
-                to={profilePath}
-                aria-label={displayName}
-                className="rounded-full ring-2 ring-white shadow-[var(--shadow-xs)] transition-transform hover:scale-105"
-              >
+
+            <Link
+              to={ROUTES.SEARCH}
+              aria-label="Search CrowdSolve"
+              className="cs-glass-pill inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95"
+            >
+              <Search className="h-[19px] w-[19px]" strokeWidth={2} aria-hidden="true" />
+            </Link>
+
+            <Link
+              to={ROUTES.PROBLEMS_CREATE}
+              aria-label="Create post"
+              className="cs-btn-primary hidden h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#2B82FF] to-[#0D5EFF] px-4 text-[13px] font-semibold text-white shadow-[0_6px_16px_rgba(13,94,255,0.28)] lg:inline-flex"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+              <span>Create</span>
+            </Link>
+
+            <Link
+              to={profilePath}
+              aria-label={user ? displayName : 'Sign in'}
+              className="hidden rounded-full ring-2 ring-white shadow-[var(--shadow-xs)] transition-transform hover:scale-105 lg:inline-flex"
+            >
+              {user ? (
                 <Avatar name={displayName} src={profile?.avatar_url ?? undefined} size="sm" />
-              </Link>
-            ) : (
-              <Link
-                to={ROUTES.LOGIN}
-                className="cs-glass-pill inline-flex h-9 items-center rounded-full px-3.5 text-xs font-medium text-[var(--color-text-primary)]"
-              >
-                Sign In
-              </Link>
-            )}
+              ) : (
+                <span className="cs-glass-pill inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-primary)]">
+                  <User className="h-4 w-4" aria-hidden="true" />
+                </span>
+              )}
+            </Link>
           </div>
         </div>
         <ScrollProgressBar />
       </header>
 
-      <div className="mx-auto flex w-full max-w-[1440px] flex-1 gap-0 lg:gap-4 lg:px-4 lg:py-4">
-        {/* Floating macOS / Arc-inspired Sidebar */}
-        <aside
-          aria-label="Application navigation"
-          className="cs-floating-glass sticky top-[calc(var(--header-height)+16px)] hidden h-[calc(100dvh-var(--header-height)-32px)] w-[var(--sidebar-width)] shrink-0 flex-col justify-between overflow-y-auto rounded-[var(--radius-xl)] p-3 lg:flex"
-        >
-          <div className="flex flex-col gap-4">
-            <div>
-              <p className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[0.06em] text-[var(--color-text-muted)] uppercase">
-                Discover
-              </p>
-              <NavSection items={MAIN_LINKS} layoutPrefix="desktop-sidebar" />
-            </div>
-            <div className="border-t border-[var(--color-border-subtle)] pt-3">
-              <p className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[0.06em] text-[var(--color-text-muted)] uppercase">
-                Workspace
-              </p>
-              <NavSection items={extraItems} layoutPrefix="desktop-sidebar" />
-            </div>
-          </div>
-
-          <div className="mt-5 border-t border-[var(--color-border-subtle)] pt-3">
-            <NavSection items={bottomItems} layoutPrefix="desktop-sidebar" />
-          </div>
-        </aside>
-
-        {/* Mobile Slide-Over Drawer */}
-        <AnimatePresence>
-          {sidebarOpen && (
-            <div className="fixed inset-0 z-50 flex lg:hidden">
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                aria-hidden="true"
-                onClick={() => setSidebarOpen(false)}
-                className="fixed inset-0 bg-slate-900/28 backdrop-blur-sm"
-              />
-              <motion.aside
-                id="app-mobile-sidebar"
-                aria-label="Mobile application navigation"
-                initial={{ x: '-100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '-100%' }}
-                transition={{ duration: 0.26, ease: LIQUID_EASE }}
-                className="cs-floating-glass relative z-10 flex w-[min(84dvw,19rem)] flex-col justify-between overflow-y-auto rounded-r-[var(--radius-xl)] px-3 py-4 shadow-[var(--shadow-lg)]"
-              >
-                <div className="flex flex-col gap-4">
-                  <div className="flex items-center justify-between px-2 pb-1">
-                    <BrandLogo to={ROUTES.HOME} />
-                    <button
-                      type="button"
-                      onClick={() => setSidebarOpen(false)}
-                      aria-label="Close navigation menu"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-bg-ice)] text-[var(--color-text-secondary)] cursor-pointer"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <NavSection items={MAIN_LINKS} onNavigate={() => setSidebarOpen(false)} />
-                  <div className="border-t border-[var(--color-border-subtle)] pt-3">
-                    <NavSection items={extraItems} onNavigate={() => setSidebarOpen(false)} />
-                  </div>
-                </div>
-
-                <div className="mt-5 flex flex-col gap-3 border-t border-[var(--color-border-subtle)] pt-3">
-                  <NavSection items={bottomItems} onNavigate={() => setSidebarOpen(false)} />
-                  <div className="px-2">
-                    <SupabaseStatusBadge />
-                  </div>
-                </div>
-              </motion.aside>
-            </div>
-          )}
-        </AnimatePresence>
-
-        {/* Main Content */}
-        <main
-          id="main-content"
-          className="min-w-0 flex-1 px-4 py-5 pb-28 sm:px-6 lg:px-3 lg:py-2 lg:pb-12"
-        >
-          <Outlet />
-        </main>
-      </div>
+      {/* Focused, comfortable reading width social canvas */}
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-[760px] flex-1 px-3 py-3 pb-28 sm:px-5 sm:py-5 lg:max-w-[780px] lg:pb-14"
+      >
+        <Outlet />
+      </main>
 
       <div className="lg:hidden">
         <BottomDock />

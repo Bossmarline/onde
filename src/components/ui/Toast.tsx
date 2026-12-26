@@ -9,8 +9,15 @@ interface ToastItem {
   tone: 'info' | 'success';
 }
 
+export interface PushToastInput {
+  variant?: 'info' | 'success' | 'error';
+  title: string;
+  description?: string;
+}
+
 interface ToastContextValue {
   showToast: (message: string, tone?: 'info' | 'success') => void;
+  push: (input: PushToastInput) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -31,8 +38,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
 
+  const push = useCallback(
+    (input: PushToastInput) => {
+      const message = input.description ? `${input.title}: ${input.description}` : input.title;
+      showToast(message, input.variant === 'success' ? 'success' : 'info');
+    },
+    [showToast],
+  );
+
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={{ showToast, push }}>
       {children}
       <div
         aria-live="polite"
@@ -81,7 +96,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export function useToast(): ToastContextValue {
   const ctx = useContext(ToastContext);
   if (!ctx) {
-    return { showToast: () => undefined };
+    return { showToast: () => undefined, push: () => undefined };
   }
   return ctx;
 }

@@ -61,6 +61,21 @@ test('All ordered Supabase migrations exist and enable RLS on all 23 tables', ()
     'rewards',
     'user_points',
     'activity_logs',
+    'post_likes',
+    'comment_likes',
+    'user_follows',
+    'user_interests',
+    'engagement_events',
+    'feed_ranking_config',
+    'post_media',
+    'polls',
+    'poll_options',
+    'poll_votes',
+    'stories',
+    'story_views',
+    'story_reactions',
+    'user_topic_signals',
+    'search_history',
   ];
 
   for (const table of requiredTables) {
@@ -77,6 +92,12 @@ test('All ordered Supabase migrations exist and enable RLS on all 23 tables', ()
   assert.match(combined, /FUNCTION public\.assign_user_role\(/);
   assert.match(combined, /FUNCTION public\.set_user_suspension\(/);
   assert.match(combined, /FUNCTION public\.get_my_role\(/);
+  assert.match(combined, /FUNCTION public\.get_feed_v2\(/);
+  assert.match(combined, /FUNCTION public\.vote_poll\(/);
+  assert.match(combined, /FUNCTION public\.search_all\(/);
+  assert.match(combined, /FUNCTION public\.get_profile_stats\(/);
+  assert.match(combined, /FUNCTION public\.get_comments_with_meta\(/);
+  assert.match(combined, /FUNCTION public\.get_personalized_categories\(/);
   assert.doesNotMatch(combined, /service_role/i);
 });
 

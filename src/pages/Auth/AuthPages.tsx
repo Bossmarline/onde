@@ -10,7 +10,7 @@ function getSafeRedirectPath(raw: unknown): string {
   if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) {
     return raw;
   }
-  return ROUTES.DASHBOARD;
+  return ROUTES.HOME;
 }
 
 function GoogleIcon() {
@@ -248,7 +248,7 @@ export function RegisterPage() {
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
     setStatus(null);
-    const result = await authService.signInWithGoogle(`${window.location.origin}${ROUTES.DASHBOARD}`);
+    const result = await authService.signInWithGoogle(`${window.location.origin}${ROUTES.HOME}`);
     setGoogleLoading(false);
     if (!result.ok) {
       setStatus({

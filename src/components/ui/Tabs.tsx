@@ -10,7 +10,8 @@ export interface TabOption<T extends string = string> {
 }
 
 export interface TabsProps<T extends string = string> {
-  options: readonly TabOption<T>[];
+  options?: readonly TabOption<T>[];
+  items?: readonly TabOption<T>[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel?: string;
@@ -19,12 +20,14 @@ export interface TabsProps<T extends string = string> {
 
 export function Tabs<T extends string = string>({
   options,
+  items,
   value,
   onChange,
   ariaLabel = 'Filter tabs',
   className,
 }: TabsProps<T>) {
   const layoutGroupId = useId();
+  const list = options ?? items ?? [];
 
   return (
     <div
@@ -35,7 +38,7 @@ export function Tabs<T extends string = string>({
         className,
       )}
     >
-      {options.map((option) => {
+      {list.map((option) => {
         const isActive = option.value === value;
         return (
           <button

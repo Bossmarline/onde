@@ -1,584 +1,702 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Clock, Search, Sparkles, Trash2, Users } from 'lucide-react';
+import { ROUTES } from '@/constants';
 import {
-  ArrowRight,
-  Compass,
-  Lightbulb,
-  Plus,
-  Search,
-  Sparkles,
-  TrendingUp,
-  Users,
-} from 'lucide-react';
-import {
-  EDITORIAL_IMAGES,
-  ROUTES,
-  TOPIC_COLLECTIONS,
-  getTopicImage,
-} from '@/constants';
-import { envConfig } from '@/lib/supabase';
-import {
-  categoryService,
   engagementService,
   recommendationService,
   searchService,
+  storyService,
   type FeedItem,
   type FeedMode,
-  type LeaderboardEntry,
+  type PersonalizedCategory,
+  type StoryGroup,
+  type UnifiedSearchResult,
 } from '@/services';
-import type { CategoryRow } from '@/services/categoryService';
-import {
-  Avatar,
-  Badge,
-  Card,
-  EmptyState,
-  SearchBar,
-  Skeleton,
-  Tabs,
-} from '@/components/ui';
+import { useAuth } from '@/hooks/useAuth';
 import { LiveFeedCard } from '@/components/domain';
-import { MagneticWrap, PageReveal } from '@/components/common';
-import { cn } from '@/lib/utilities';
+import {
+  FollowingCarousel,
+  InterestCategoryRail,
+  StoriesRow,
+  StoryViewerModal,
+  VerifiedBadge,
+} from '@/components/social';
+import { Alert, Avatar, Button, EmptyState, Skeleton, Tabs, useToast } from '@/components/ui';
+import { formatRelativeTime } from '@/lib/utilities';
 
-const FEED_TABS: readonly { value: FeedMode; label: string }[] = [
-  { value: 'for_you', label: 'For You' },
-  { value: 'following', label: 'Following' },
-  { value: 'latest', label: 'Latest' },
-  { value: 'trending', label: 'Trending' },
-  { value: 'most_helpful', label: 'Most Helpful' },
-  { value: 'unanswered', label: 'Unanswered' },
-  { value: 'recommended', label: 'Recommended' },
-];
+const PAGE_SIZE = 12;
 
 export function HomePage() {
-  const configured = envConfig.isSupabaseConfigured;
-  const [mode, setMode] = useState<FeedMode>('for_you');
-  const [query, setQuery] = useState('');
+  const { user } = useAuth();
+  const { push } = useToast();
+
+  const [categories, setCategories] = useState<PersonalizedCategory[]>([]);
+  const [activeCategorySlug, setActiveCategorySlug] = useState<string | null>(null);
+
+  const [storyGroups, setStoryGroups] = useState<StoryGroup[]>([]);
+  const [activeStoryGroupIdx, setActiveStoryGroupIdx] = useState<number | null>(null);
+
+  const [followingPosts, setFollowingPosts] = useState<FeedItem[]>([]);
+
   const [items, setItems] = useState<FeedItem[]>([]);
-  const [contributors, setContributors] = useState<LeaderboardEntry[]>([]);
-  const [loading, setLoading] = useState(configured);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const itemsRef = useRef<FeedItem[]>([]);
   useEffect(() => {
-    if (!configured) return;
-    let active = true;
-    void recommendationService.getFeed({ mode, limit: 20 }).then((res) => {
-      if (!active) return;
-      if (!res.ok) {
-        setError(res.error.message);
-        setItems([]);
+    itemsRef.current = items;
+  }, [items]);
+
+  const loadCategories = useCallback(async () => {
+    const res = await recommendationService.getPersonalizedCategories();
+    if (res.ok) setCategories(res.data);
+  }, []);
+
+  const loadStories = useCallback(async () => {
+    if (!user) {
+      setStoryGroups([]);
+      return;
+    }
+    const res = await storyService.listActiveStories();
+    if (res.ok) setStoryGroups(res.data);
+  }, [user]);
+
+  const loadFollowingCarousel = useCallback(async () => {
+    if (!user) {
+      setFollowingPosts([]);
+      return;
+    }
+    const res = await recommendationService.getFeed({ mode: 'following', limit: 6, offset: 0 });
+    if (res.ok) setFollowingPosts(res.data);
+  }, [user]);
+
+  const fetchFeedPage = useCallback(
+    async (slug: string | null, append: boolean) => {
+      if (append) {
+        setLoadingMore(true);
       } else {
-        setItems(res.data);
+        setLoading(true);
+        setError(null);
       }
+
+      const excludeIds = append ? itemsRef.current.map((i) => i.id) : [];
+      const res = await recommendationService.getFeed({
+        mode: slug ? 'recommended' : 'for_you',
+        categorySlug: slug,
+        limit: PAGE_SIZE,
+        offset: append ? excludeIds.length : 0,
+        excludeIds,
+      });
+
+      if (!res.ok) {
+        if (!append) {
+          setItems([]);
+          setError(res.error.message);
+        }
+        setHasMore(false);
+      } else {
+        const nextRows = res.data;
+        setHasMore(nextRows.length >= PAGE_SIZE);
+        setItems((prev) => {
+          if (!append) return nextRows;
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...nextRows.filter((n) => !seen.has(n.id))];
+        });
+      }
+
       setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [configured, mode]);
+      setLoadingMore(false);
+    },
+    [],
+  );
 
+  // Initial metadata loads
   useEffect(() => {
-    if (!configured) return;
-    let active = true;
-    void engagementService.listRealContributors(5).then((res) => {
-      if (!active) return;
-      if (res.ok) setContributors(res.data);
-    });
-    return () => {
-      active = false;
-    };
-  }, [configured]);
+    const t = window.setTimeout(() => {
+      void loadCategories();
+      void loadStories();
+      void loadFollowingCarousel();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [loadCategories, loadStories, loadFollowingCarousel]);
 
-  const visibleItems = query.trim()
-    ? items.filter((item) => {
-        const q = query.trim().toLowerCase();
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q) ||
-          item.category_name.toLowerCase().includes(q)
-        );
-      })
-    : items;
+  // Feed load on category change
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void fetchFeedPage(activeCategorySlug, false);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [activeCategorySlug, fetchFeedPage]);
 
-  const handleDismiss = (problemId: string) => {
-    setItems((prev) => prev.filter((item) => item.id !== problemId));
+  // Infinite scroll IntersectionObserver
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !hasMore || loading || loadingMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void fetchFeedPage(activeCategorySlug, true);
+        }
+      },
+      { rootMargin: '420px 0px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, activeCategorySlug, fetchFeedPage]);
+
+  const handleToggleInterest = async (categoryId: string, nextFollowed: boolean) => {
+    const res = await engagementService.setUserInterest(categoryId, nextFollowed);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Could not update interest', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: nextFollowed ? 'Topic followed' : 'Topic unfollowed' });
+    await loadCategories();
+  };
+
+  const handleCategorySelect = (slug: string | null) => {
+    setActiveCategorySlug(slug);
+    if (slug) {
+      const cat = categories.find((c) => c.slug === slug);
+      if (cat && user) void engagementService.recordTopicSignal(cat.id, 0.3);
+    }
+  };
+
+  const handleFollowChanged = (authorId: string, following: boolean) => {
+    setItems((prev) =>
+      prev.map((i) => (i.author_id === authorId ? { ...i, is_following_author: following } : i)),
+    );
+    void loadFollowingCarousel();
+    void loadStories();
+  };
+
+  const handleLikeChanged = (problemId: string, liked: boolean, count: number) => {
+    setItems((prev) =>
+      prev.map((i) => (i.id === problemId ? { ...i, liked_by_me: liked, likes_count: count } : i)),
+    );
+    setFollowingPosts((prev) =>
+      prev.map((i) => (i.id === problemId ? { ...i, liked_by_me: liked, likes_count: count } : i)),
+    );
+  };
+
+  const handleCarouselLike = async (item: FeedItem) => {
+    if (!user) {
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to like posts.' });
+      return;
+    }
+    const res = await engagementService.togglePostLike(item.id);
+    if (res.ok) {
+      handleLikeChanged(item.id, res.data.liked, res.data.count);
+    }
+  };
+
+  const handleCarouselShare = async (item: FeedItem) => {
+    const url = `${window.location.origin}/problem/${item.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: item.title, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        push({ variant: 'success', title: 'Link copied' });
+      }
+      if (user) void engagementService.recordEvent(item.id, 'share');
+    } catch {
+      // cancelled
+    }
   };
 
   return (
-    <PageReveal className="mx-auto grid w-full max-w-[1260px] gap-6 xl:grid-cols-[minmax(0,1fr)_316px]">
-      <div className="flex min-w-0 flex-col gap-5">
-        {/* Editorial Welcome Header */}
-        <div className="relative overflow-hidden rounded-[var(--radius-2xl)] border border-white/90 bg-white shadow-[var(--shadow-sm)]">
-          <div className="grid items-center gap-4 sm:grid-cols-[1.15fr_0.85fr]">
-            <div className="p-6 sm:p-7">
-              <Badge tone="blue" className="mb-3">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                Live Feed
-              </Badge>
-              <h1 className="text-2xl font-semibold tracking-[-0.028em] text-[var(--color-text-primary)] sm:text-[28px]">
-                Good to see you.
-              </h1>
-              <p className="mt-1.5 max-w-md text-sm leading-relaxed text-[var(--color-text-secondary)]">
-                Discover real questions ranked by relevance, freshness, and helpful community solutions.
-              </p>
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                <MagneticWrap strength={0.16}>
-                  <Link
-                    to={ROUTES.PROBLEMS_CREATE}
-                    className="cs-btn-primary inline-flex h-9.5 items-center gap-1.5 rounded-full px-4 text-sm font-medium"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>Ask the Crowd</span>
-                  </Link>
-                </MagneticWrap>
-                <Link
-                  to={ROUTES.EXPLORE}
-                  className="cs-glass-pill inline-flex h-9.5 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-[var(--color-text-primary)]"
-                >
-                  <Compass className="h-4 w-4" aria-hidden="true" />
-                  <span>Explore Topics</span>
-                </Link>
-              </div>
-            </div>
-            <div className="hidden h-full min-h-[210px] overflow-hidden sm:block">
-              <img
-                src={EDITORIAL_IMAGES.editorialCollab}
-                alt="Sunlit collaborative studio table"
-                fetchPriority="high"
-                className="h-full w-full object-cover"
-              />
-            </div>
-          </div>
-        </div>
+    <div className="flex flex-col gap-4 sm:gap-5">
+      {/* 1. Dynamic Interest Category Pill Rail */}
+      <InterestCategoryRail
+        categories={categories}
+        activeSlug={activeCategorySlug}
+        onSelect={handleCategorySelect}
+        onToggleInterest={handleToggleInterest}
+        isAuthenticated={Boolean(user)}
+      />
 
-        {/* Feed Mode Tabs + Search */}
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <Tabs
-            options={FEED_TABS}
-            value={mode}
-            onChange={setMode}
-            ariaLabel="Feed ranking modes"
-            className="min-w-0 max-w-full"
-          />
-          <SearchBar
-            value={query}
-            onChange={setQuery}
-            placeholder="Filter feed..."
-            className="shrink-0 md:w-52"
-          />
-        </div>
+      {/* 2. Stories Section (Create Post tile + Add Story + real followed-user stories) */}
+      <StoriesRow
+        groups={storyGroups}
+        isAuthenticated={Boolean(user)}
+        onSelectGroup={(idx) => setActiveStoryGroupIdx(idx)}
+        onStoryCreated={() => void loadStories()}
+      />
 
+      {/* 3. Following Horizontal Post Carousel */}
+      {followingPosts.length > 0 && activeCategorySlug === null && (
+        <FollowingCarousel
+          items={followingPosts}
+          onLike={(item) => void handleCarouselLike(item)}
+          onShare={(item) => void handleCarouselShare(item)}
+        />
+      )}
+
+      {/* 4. Main Infinite Feed */}
+      <section aria-label="Main feed" className="flex flex-col gap-3.5 sm:gap-4">
         {error && (
-          <Card padding="md" className="border-[var(--color-accent-amber-border)] bg-[var(--color-accent-amber-soft)] text-sm text-[var(--color-accent-amber)]">
+          <Alert variant="warning" title="Feed setup needed">
             {error}
-          </Card>
+          </Alert>
         )}
 
         {loading ? (
-          <div className="flex flex-col gap-4">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-56 rounded-[var(--radius-xl)]" />
-            ))}
+          <div className="flex flex-col gap-3.5">
+            <Skeleton className="h-52 w-full rounded-[24px]" />
+            <Skeleton className="h-64 w-full rounded-[24px]" />
+            <Skeleton className="h-44 w-full rounded-[24px]" />
           </div>
-        ) : visibleItems.length === 0 ? (
+        ) : items.length === 0 ? (
           <EmptyState
-            image={EDITORIAL_IMAGES.heroStudio}
-            icon={<Compass className="h-5 w-5" aria-hidden="true" />}
-            title="No posts yet. Be the first to start a discussion."
+            icon={<Sparkles className="h-6 w-6" />}
+            title={
+              activeCategorySlug
+                ? 'No posts in this topic yet'
+                : 'No posts yet — be the first to ask'
+            }
             description={
-              configured
-                ? mode === 'following'
-                  ? 'Follow contributors to see their latest posts here, or explore all public discussions.'
-                  : 'No real posts matched this feed yet. Publish a question or proposal to get the conversation started.'
-                : 'Connect Supabase (VITE_SUPABASE_URL & VITE_SUPABASE_PUBLISHABLE_KEY) to load real posts and rankings.'
+              activeCategorySlug
+                ? 'Try switching back to For You or publish the first problem in this category.'
+                : 'Publish a real problem, question, photo, video, or poll for the community to solve together.'
             }
             action={
-              <Link
-                to={ROUTES.PROBLEMS_CREATE}
-                className="cs-btn-primary inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-medium"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Ask the Crowd</span>
-              </Link>
+              <div className="flex flex-wrap justify-center gap-2">
+                {activeCategorySlug && (
+                  <Button variant="secondary" onClick={() => setActiveCategorySlug(null)}>
+                    Show For You
+                  </Button>
+                )}
+                <Link to={ROUTES.PROBLEMS_CREATE}>
+                  <Button>Create Post</Button>
+                </Link>
+              </div>
             }
           />
         ) : (
-          <div className="flex flex-col gap-5">
-            {visibleItems.map((item) => (
-              <LiveFeedCard key={item.id} item={item} onDismiss={handleDismiss} />
+          <>
+            {items.map((item) => (
+              <LiveFeedCard
+                key={item.id}
+                item={item}
+                onDismiss={(id) => setItems((prev) => prev.filter((x) => x.id !== id))}
+                onFollowChanged={handleFollowChanged}
+                onLikeChanged={handleLikeChanged}
+              />
             ))}
-          </div>
-        )}
-      </div>
 
-      {/* Contextual Right Rail (Real Data Only) */}
-      <aside aria-label="Community highlights" className="hidden flex-col gap-4 xl:flex">
-        <Card glass padding="md" className="flex flex-col gap-3">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-primary)]">
-            <TrendingUp className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
-            Topic Collections
-          </h2>
-          <div className="flex flex-col gap-1.5">
-            {TOPIC_COLLECTIONS.slice(0, 5).map((t) => (
-              <Link
-                key={t.slug}
-                to={`/categories/${t.slug}`}
-                className="flex items-center gap-2.5 rounded-[var(--radius-sm)] p-1.5 transition-colors hover:bg-white/80"
-              >
-                <img
-                  src={t.image}
-                  alt=""
-                  aria-hidden="true"
-                  className="h-8 w-8 rounded-[8px] object-cover"
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium text-[var(--color-text-primary)]">
-                    {t.name}
-                  </p>
-                  <p className="truncate text-[11px] text-[var(--color-text-muted)]">{t.subtitle}</p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </Card>
-
-        <Card glass padding="md" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-primary)]">
-              <Users className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />
-              Recent Members
-            </h2>
-            <Link
-              to={ROUTES.LEADERBOARD}
-              className="text-xs font-medium text-[var(--color-accent-blue)] hover:underline"
-            >
-              View
-            </Link>
-          </div>
-          {contributors.length === 0 ? (
-            <p className="text-xs text-[var(--color-text-muted)]">
-              Nothing here yet. Check back later.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {contributors.map((member) => (
-                <Link
-                  key={member.id}
-                  to={`/profile/${member.username}`}
-                  className="flex items-center gap-2.5 rounded-[var(--radius-sm)] p-1.5 transition-colors hover:bg-white/80"
-                >
-                  <Avatar
-                    name={member.display_name || member.username}
-                    src={member.avatar_url ?? undefined}
-                    size="sm"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-medium text-[var(--color-text-primary)]">
-                      {member.display_name || member.username}
-                    </p>
-                    <p className="truncate text-[11px] text-[var(--color-text-muted)]">
-                      @{member.username}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+            <div ref={sentinelRef} className="flex min-h-[24px] items-center justify-center py-2">
+              {loadingMore && <Skeleton className="h-32 w-full rounded-[24px]" />}
+              {!hasMore && items.length > 0 && (
+                <p className="text-xs font-medium text-[var(--color-text-muted)]">
+                  You&apos;re all caught up.
+                </p>
+              )}
             </div>
-          )}
-        </Card>
-      </aside>
-    </PageReveal>
+          </>
+        )}
+      </section>
+
+      <StoryViewerModal
+        groups={storyGroups}
+        initialGroupIndex={activeStoryGroupIdx}
+        onClose={() => setActiveStoryGroupIdx(null)}
+      />
+    </div>
   );
 }
 
-const EXPLORE_SORTS: readonly { value: FeedMode; label: string }[] = [
-  { value: 'recommended', label: 'Recommended' },
+const EXPLORE_MODES: Array<{ value: FeedMode; label: string }> = [
   { value: 'trending', label: 'Trending' },
+  { value: 'latest', label: 'Latest' },
   { value: 'most_helpful', label: 'Most Helpful' },
   { value: 'unanswered', label: 'Unanswered' },
-  { value: 'latest', label: 'Latest' },
+  { value: 'recommended', label: 'Recommended' },
 ];
 
 export function ExplorePage() {
-  const configured = envConfig.isSupabaseConfigured;
-  const [query, setQuery] = useState('');
+  const { user } = useAuth();
+  const { push } = useToast();
+  const [mode, setMode] = useState<FeedMode>('trending');
+  const [categories, setCategories] = useState<PersonalizedCategory[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
-  const [sort, setSort] = useState<FeedMode>('recommended');
-  const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [items, setItems] = useState<FeedItem[]>([]);
-  const [loading, setLoading] = useState(configured);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadCats = useCallback(async () => {
+    const res = await recommendationService.getPersonalizedCategories();
+    if (res.ok) setCategories(res.data);
+  }, []);
 
   useEffect(() => {
-    if (!configured) return;
+    const t = window.setTimeout(() => {
+      void loadCats();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [loadCats]);
+
+  useEffect(() => {
     let active = true;
-    void categoryService.listActive().then((res) => {
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      const res = await recommendationService.getFeed({
+        mode,
+        categorySlug: selectedSlug,
+        limit: 24,
+      });
       if (!active) return;
-      if (res.ok) setCategories(res.data);
-    });
+      if (res.ok) {
+        setItems(res.data);
+      } else {
+        setItems([]);
+        setError(res.error.message);
+      }
+      setLoading(false);
+    };
+    void load();
     return () => {
       active = false;
     };
-  }, [configured]);
+  }, [mode, selectedSlug]);
 
-  useEffect(() => {
-    if (!configured) return;
-    let active = true;
-    void recommendationService
-      .getFeed({ mode: sort, categorySlug: selectedSlug, limit: 24 })
-      .then((res) => {
-        if (!active) return;
-        setItems(res.ok ? res.data : []);
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [configured, sort, selectedSlug]);
-
-  const filtered = query.trim()
-    ? items.filter((p) => {
-        const q = query.trim().toLowerCase();
-        return (
-          p.title.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          p.category_name.toLowerCase().includes(q)
-        );
-      })
-    : items;
+  const handleToggleInterest = async (categoryId: string, nextFollowed: boolean) => {
+    const res = await engagementService.setUserInterest(categoryId, nextFollowed);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Could not update interest', description: res.error.message });
+      return;
+    }
+    await loadCats();
+  };
 
   return (
-    <PageReveal className="mx-auto flex w-full max-w-[1260px] flex-col gap-8">
-      <div className="relative overflow-hidden rounded-[var(--radius-2xl)] border border-white/90 bg-white shadow-[var(--shadow-md)]">
-        <div className="grid items-center md:grid-cols-[1.1fr_0.9fr]">
-          <div className="p-6 sm:p-8 lg:p-10">
-            <p className="text-xs font-semibold tracking-[0.06em] text-[var(--color-accent-blue)] uppercase">
-              Explore
-            </p>
-            <h1 className="cs-page-title mt-1.5 text-[var(--color-text-primary)]">
-              Discover real problems &amp; solutions.
-            </h1>
-            <p className="mt-2 max-w-lg text-sm leading-relaxed text-[var(--color-text-secondary)]">
-              Browse active categories powered by your live database and rank results using real community signals.
-            </p>
-            <div className="mt-5 max-w-md">
-              <SearchBar
-                value={query}
-                onChange={setQuery}
-                placeholder="Filter visible discussions..."
-              />
-            </div>
-          </div>
-          <div className="hidden aspect-[16/10] overflow-hidden md:block md:h-full md:aspect-auto">
-            <img
-              src={EDITORIAL_IMAGES.science}
-              alt="Optical prisms and research notebooks on a sunlit workbench"
-              fetchPriority="high"
-              className="h-full w-full object-cover"
-            />
-          </div>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Explore</h1>
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Discover trending problems, helpful solutions, and active topics.
+          </p>
         </div>
+        <Link to={ROUTES.SEARCH}>
+          <Button variant="secondary" size="sm">
+            <Search className="h-4 w-4" aria-hidden="true" /> Search All
+          </Button>
+        </Link>
       </div>
 
-      <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
-            Categories
-          </h2>
-          {selectedSlug && (
-            <button
-              type="button"
-              onClick={() => setSelectedSlug(null)}
-              className="text-xs font-medium text-[var(--color-accent-blue)] hover:underline cursor-pointer"
-            >
-              Clear filter
-            </button>
-          )}
-        </div>
+      <InterestCategoryRail
+        categories={categories}
+        activeSlug={selectedSlug}
+        onSelect={setSelectedSlug}
+        onToggleInterest={handleToggleInterest}
+        isAuthenticated={Boolean(user)}
+      />
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {(categories.length > 0
-            ? categories.map((c) => ({ slug: c.slug, name: c.name, image: getTopicImage(c.slug) }))
-            : TOPIC_COLLECTIONS.map((t) => ({ slug: t.slug, name: t.name, image: t.image }))
-          ).map((topic) => {
-            const active = selectedSlug === topic.slug;
-            return (
-              <button
-                key={topic.slug}
-                type="button"
-                onClick={() => setSelectedSlug(active ? null : topic.slug)}
-                aria-pressed={active}
-                className={cn(
-                  'group relative overflow-hidden rounded-[var(--radius-lg)] border text-left transition-all cursor-pointer active:scale-[0.98]',
-                  active
-                    ? 'border-[var(--color-accent-blue)] ring-2 ring-[var(--color-accent-blue)]/20 shadow-[var(--shadow-md)]'
-                    : 'border-white/90 shadow-[var(--shadow-xs)] hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)]',
-                )}
-              >
-                <div className="relative aspect-[16/10] overflow-hidden bg-[var(--color-bg-ice)]">
-                  <img
-                    src={topic.image}
-                    alt={topic.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/72 via-[#0d1526]/12 to-transparent" />
-                  <span className="absolute bottom-2.5 left-3 text-sm font-semibold text-white">
-                    {topic.name}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      <Tabs
+        items={EXPLORE_MODES.map((m) => ({ value: m.value, label: m.label }))}
+        value={mode}
+        onChange={(v) => setMode(v as FeedMode)}
+      />
 
-      <section className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Tabs
-            options={EXPLORE_SORTS}
-            value={sort}
-            onChange={setSort}
-            ariaLabel="Explore ranking modes"
-          />
-          <Link
-            to={ROUTES.PROBLEMS_CREATE}
-            className="cs-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Ask the Crowd</span>
-          </Link>
-        </div>
-
-        {loading ? (
-          <div className="grid gap-5 md:grid-cols-2">
-            {[1, 2].map((i) => (
-              <Skeleton key={i} className="h-56 rounded-[var(--radius-xl)]" />
-            ))}
-          </div>
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            image={EDITORIAL_IMAGES.urban}
-            icon={<Compass className="h-5 w-5" aria-hidden="true" />}
-            title="Nothing here yet. Check back later."
-            description="No posts exist in this category yet. Start the first discussion to help the community."
-            action={
-              <Link
-                to={ROUTES.PROBLEMS_CREATE}
-                className="cs-btn-primary inline-flex h-10 items-center rounded-full px-5 text-sm font-medium"
-              >
-                Ask the Crowd
-              </Link>
-            }
-          />
-        ) : (
-          <div className="grid gap-5 md:grid-cols-2">
-            {filtered.map((item) => (
-              <LiveFeedCard key={item.id} item={item} />
-            ))}
-          </div>
-        )}
-      </section>
-    </PageReveal>
-  );
-}
-
-export function SearchPage() {
-  const configured = envConfig.isSupabaseConfigured;
-  const [params, setParams] = useSearchParams();
-  const [query, setQuery] = useState(params.get('q') ?? '');
-  const [results, setResults] = useState<Array<{ id: string; title: string; description: string; status: string; created_at: string }>>([]);
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-
-  useEffect(() => {
-    const q = query.trim();
-    if (!configured || !q) return;
-    let active = true;
-    const timer = window.setTimeout(() => {
-      void searchService.searchProblems({ query: q, limit: 25 }).then((res) => {
-        if (!active) return;
-        setResults(res.ok ? res.data : []);
-        setLoading(false);
-        setSearched(true);
-      });
-    }, 220);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [configured, query]);
-
-  return (
-    <PageReveal className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <div>
-        <h1 className="cs-page-title text-[var(--color-text-primary)]">Search Crowd Solve</h1>
-        <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-          Full-text database search across published problems and discussions.
-        </p>
-      </div>
-
-      <Card glass padding="md">
-        <SearchBar
-          value={query}
-          onChange={(v) => {
-            setQuery(v);
-            setParams(v ? { q: v } : {});
-          }}
-          placeholder="Search published problems..."
-        />
-      </Card>
+      {error && (
+        <Alert variant="warning" title="Feed unavailable">
+          {error}
+        </Alert>
+      )}
 
       {loading ? (
-        <div className="flex flex-col gap-3">
-          {[1, 2].map((i) => (
-            <Skeleton key={i} className="h-20 rounded-[var(--radius-lg)]" />
-          ))}
+        <div className="flex flex-col gap-3.5">
+          <Skeleton className="h-48 w-full rounded-[24px]" />
+          <Skeleton className="h-48 w-full rounded-[24px]" />
         </div>
-      ) : !query.trim() ? (
+      ) : items.length === 0 ? (
         <EmptyState
-          image={EDITORIAL_IMAGES.design}
-          icon={<Search className="h-5 w-5" aria-hidden="true" />}
-          title="Search real community posts"
-          description="Type a keyword above to search live problems stored in Supabase."
-        />
-      ) : searched && results.length === 0 ? (
-        <EmptyState
-          image={EDITORIAL_IMAGES.design}
-          icon={<Lightbulb className="h-5 w-5" aria-hidden="true" />}
-          title="Nothing here yet. Check back later."
-          description={`No published problems matched "${query.trim()}".`}
+          title="No matching posts"
+          description="Try another filter or publish the first post in this topic."
           action={
-            <Link
-              to={ROUTES.PROBLEMS_CREATE}
-              className="cs-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium"
-            >
-              Ask the Crowd <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <Link to={ROUTES.PROBLEMS_CREATE}>
+              <Button>Create Post</Button>
             </Link>
           }
         />
       ) : (
-        <div className="flex flex-col gap-3">
-          {results.map((item) => (
-            <Card key={item.id} interactive padding="md">
-              <Link to={`/problems/${item.id}`} className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-base font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-blue)]">
-                    {item.title}
-                  </p>
-                  <p className="mt-1 line-clamp-2 text-sm text-[var(--color-text-secondary)]">
-                    {item.description}
-                  </p>
-                  <p className="mt-2 text-xs text-[var(--color-text-muted)]">
-                    {new Date(item.created_at).toLocaleDateString()}
-                  </p>
-                </div>
-                <Badge tone={item.status === 'solved' ? 'green' : 'blue'} className="shrink-0 capitalize">
-                  {item.status.replace('_', ' ')}
-                </Badge>
-              </Link>
-            </Card>
+        <div className="flex flex-col gap-4">
+          {items.map((item) => (
+            <LiveFeedCard
+              key={item.id}
+              item={item}
+              onDismiss={(id) => setItems((prev) => prev.filter((x) => x.id !== id))}
+              onFollowChanged={(authorId, following) =>
+                setItems((prev) =>
+                  prev.map((i) => (i.author_id === authorId ? { ...i, is_following_author: following } : i)),
+                )
+              }
+            />
           ))}
         </div>
       )}
-    </PageReveal>
+    </div>
+  );
+}
+
+type SearchTab = 'all' | 'problems' | 'users' | 'solutions' | 'topics';
+
+export function SearchPage() {
+  const [params, setParams] = useSearchParams();
+  const initialQuery = params.get('q') ?? '';
+  const [inputValue, setInputValue] = useState(initialQuery);
+  const [activeTab, setActiveTab] = useState<SearchTab>('all');
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [results, setResults] = useState<UnifiedSearchResult>({
+    problems: [],
+    users: [],
+    solutions: [],
+    topics: [],
+  });
+  const [loading, setLoading] = useState(false);
+  const [hasSearched, setHasSearched] = useState(Boolean(initialQuery));
+  const { user } = useAuth();
+
+  useEffect(() => {
+    void searchService.listRecentSearches().then(setRecentSearches);
+  }, [user]);
+
+  const executeSearch = useCallback(async (raw: string) => {
+    const clean = raw.trim();
+    if (!clean) {
+      setResults({ problems: [], users: [], solutions: [], topics: [] });
+      setHasSearched(false);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setHasSearched(true);
+    const res = await searchService.searchAll(clean, 20);
+    if (res.ok) {
+      setResults(res.data);
+      // Record topic signal if search matches a category
+      const matchedTopic = res.data.topics[0];
+      if (matchedTopic && user) {
+        void engagementService.recordTopicSignal(matchedTopic.id, 0.4);
+      }
+    }
+    setLoading(false);
+  }, [user]);
+
+  // Debounced live search when query changes
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void executeSearch(inputValue);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [inputValue, executeSearch]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = inputValue.trim();
+    setParams(clean ? { q: clean } : {});
+    if (clean) {
+      await searchService.addRecentSearch(clean);
+      setRecentSearches(await searchService.listRecentSearches());
+      await executeSearch(clean);
+    }
+  };
+
+  const handlePickRecent = (term: string) => {
+    setInputValue(term);
+    setParams({ q: term });
+    void executeSearch(term);
+  };
+
+  const handleClearHistory = async () => {
+    await searchService.clearRecentSearches();
+    setRecentSearches([]);
+  };
+
+  const totalCount =
+    results.problems.length +
+    results.users.length +
+    results.solutions.length +
+    results.topics.length;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Search CrowdSolve</h1>
+        <p className="text-sm text-[var(--color-text-secondary)]">
+          Find problems, solutions, people, usernames, and topics.
+        </p>
+      </div>
+
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="flex items-center gap-2 rounded-full border border-[var(--color-border-subtle)] bg-white px-4 py-1.5 shadow-[0_6px_18px_rgba(15,35,75,0.06)] focus-within:border-[#1D6BFF]"
+      >
+        <Search className="h-4.5 w-4.5 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
+        <input
+          type="search"
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          placeholder="Search problems, @users, solutions, or topics..."
+          aria-label="Search CrowdSolve"
+          autoFocus
+          className="h-10 flex-1 bg-transparent text-[15px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none"
+        />
+        <Button type="submit" size="sm">
+          Search
+        </Button>
+      </form>
+
+      {/* Recent Searches */}
+      {!hasSearched && recentSearches.length > 0 && (
+        <section className="rounded-2xl border border-white/80 bg-white/80 p-4 shadow-sm">
+          <div className="mb-2.5 flex items-center justify-between">
+            <h2 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[var(--color-text-muted)] uppercase">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Recent searches
+            </h2>
+            <button
+              type="button"
+              onClick={() => void handleClearHistory()}
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-rose-600 hover:underline"
+            >
+              <Trash2 className="h-3 w-3" aria-hidden="true" /> Clear history
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {recentSearches.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => handlePickRecent(term)}
+                className="cursor-pointer rounded-full bg-[var(--color-bg-ice)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--color-text-primary)] hover:bg-[#DCEBFF]"
+              >
+                {term}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {hasSearched && (
+        <>
+          <Tabs
+            items={[
+              { value: 'all', label: `All (${totalCount})` },
+              { value: 'problems', label: `Problems (${results.problems.length})` },
+              { value: 'users', label: `People (${results.users.length})` },
+              { value: 'solutions', label: `Solutions (${results.solutions.length})` },
+              { value: 'topics', label: `Topics (${results.topics.length})` },
+            ]}
+            value={activeTab}
+            onChange={(v) => setActiveTab(v as SearchTab)}
+          />
+
+          {loading ? (
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-24 w-full rounded-2xl" />
+              <Skeleton className="h-24 w-full rounded-2xl" />
+            </div>
+          ) : totalCount === 0 ? (
+            <EmptyState
+              icon={<Search className="h-5 w-5" />}
+              title={`No results for "${inputValue.trim()}"`}
+              description="Try broader keywords, a username, or explore popular topics."
+            />
+          ) : (
+            <div className="flex flex-col gap-5">
+              {(activeTab === 'all' || activeTab === 'topics') && results.topics.length > 0 && (
+                <section className="flex flex-col gap-2">
+                  <h2 className="text-sm font-semibold text-[var(--color-text-secondary)]">Topics</h2>
+                  <div className="flex flex-wrap gap-2">
+                    {results.topics.map((t) => (
+                      <Link
+                        key={t.id}
+                        to={`/categories/${t.slug}`}
+                        className="rounded-full border border-[var(--color-border-subtle)] bg-white px-4 py-2 text-sm font-medium text-[#1D6BFF] hover:bg-[#EEF4FF]"
+                      >
+                        {t.slug === 'programming' ? 'Coding' : t.name}
+                        {t.problems_count > 0 && (
+                          <span className="ml-1.5 text-xs text-[var(--color-text-muted)]">{t.problems_count}</span>
+                        )}
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {(activeTab === 'all' || activeTab === 'users') && results.users.length > 0 && (
+                <section className="flex flex-col gap-2">
+                  <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-secondary)]">
+                    <Users className="h-4 w-4" aria-hidden="true" /> People
+                  </h2>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {results.users.map((u) => (
+                      <Link
+                        key={u.id}
+                        to={`/profile/${u.username}`}
+                        className="flex items-center gap-3 rounded-2xl border border-[var(--color-border-subtle)] bg-white/90 p-3 no-underline hover:bg-white"
+                      >
+                        <Avatar name={u.display_name} src={u.avatar_url ?? undefined} size="md" />
+                        <div className="min-w-0 flex-1">
+                          <p className="flex items-center gap-1 truncate text-sm font-semibold text-[#0F1E33]">
+                            {u.display_name}
+                            {u.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
+                          </p>
+                          <p className="truncate text-xs text-[var(--color-text-muted)]">@{u.username}</p>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {(activeTab === 'all' || activeTab === 'problems') && results.problems.length > 0 && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-sm font-semibold text-[var(--color-text-secondary)]">Problems & Posts</h2>
+                  {results.problems.map((p) => (
+                    <Link
+                      key={p.id}
+                      to={`/problem/${p.id}`}
+                      className="rounded-2xl border border-[var(--color-border-subtle)] bg-white/90 p-4 no-underline transition-shadow hover:shadow-md"
+                    >
+                      <p className="text-xs font-medium text-[#1D6BFF]">
+                        @{p.author_username} • {formatRelativeTime(p.created_at)} • In {p.category_name}
+                      </p>
+                      <h3 className="mt-1 text-[15.5px] font-semibold text-[#0F1E33]">{p.title}</h3>
+                      <p className="mt-1 line-clamp-2 text-sm text-[var(--color-text-secondary)]">{p.description}</p>
+                    </Link>
+                  ))}
+                </section>
+              )}
+
+              {(activeTab === 'all' || activeTab === 'solutions') && results.solutions.length > 0 && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-sm font-semibold text-[var(--color-text-secondary)]">Solutions</h2>
+                  {results.solutions.map((s) => (
+                    <Link
+                      key={s.id}
+                      to={`/problem/${s.problem_id}`}
+                      className="rounded-2xl border border-[var(--color-border-subtle)] bg-white/90 p-4 no-underline hover:shadow-md"
+                    >
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        Solution to <strong className="text-[#0F1E33]">{s.problem_title}</strong> • by @{s.author_username}
+                      </p>
+                      <h3 className="mt-1 text-[15px] font-semibold text-[#0F1E33]">{s.title}</h3>
+                      <p className="mt-1 line-clamp-2 text-sm text-[var(--color-text-secondary)]">{s.content}</p>
+                    </Link>
+                  ))}
+                </section>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }

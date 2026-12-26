@@ -1,348 +1,412 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Heart, MessageSquare, Pencil, Reply, Send, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronDown, ChevronUp, Heart, MessageSquare, Pencil, Reply, Send, Trash2 } from 'lucide-react';
 import { commentService, engagementService } from '@/services';
-import type { CommentRow } from '@/services/commentService';
+import { getSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
-import { Button, Card, EmptyState, Skeleton, Textarea, useToast } from '@/components/ui';
-import { cn } from '@/lib/utilities';
+import { Avatar, Button, Skeleton, Textarea, useToast } from '@/components/ui';
+import { VerifiedBadge } from '@/components/social';
+import { cn, formatRelativeTime } from '@/lib/utilities';
 
-const MAX_COMMENT_LENGTH = 2000;
+interface HydratedComment {
+  id: string;
+  problem_id: string | null;
+  solution_id: string | null;
+  parent_id: string | null;
+  author_id: string;
+  author_username: string;
+  author_display_name: string;
+  author_avatar_url: string | null;
+  author_is_verified: boolean;
+  content: string;
+  created_at: string;
+  updated_at: string;
+  likes_count: number;
+  liked_by_me: boolean;
+  reply_count: number;
+}
 
-export function RealCommentsSection({
-  problemId,
-  onCountChange,
-}: {
-  problemId: string;
-  onCountChange?: (count: number) => void;
-}) {
+const PAGE_SIZE = 25;
+
+export function RealCommentsSection({ problemId }: { problemId: string }) {
   const { user } = useAuth();
-  const { showToast } = useToast();
-  const [comments, setComments] = useState<CommentRow[]>([]);
+  const { push } = useToast();
+  const [comments, setComments] = useState<HydratedComment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [newContent, setNewContent] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
-  const [replyContent, setReplyContent] = useState('');
-
+  const [replyDraft, setReplyDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editContent, setEditContent] = useState('');
+  const [editDraft, setEditDraft] = useState('');
+  const [expandedThreads, setExpandedThreads] = useState<Record<string, boolean>>({});
 
-  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
-  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
-
-
-  useEffect(() => {
-    let active = true;
-    void commentService.listByProblem(problemId, 100, 0).then((res) => {
-      if (!active) return;
-      if (!res.ok) {
-        setError(res.error.message);
-        setComments([]);
+  const fetchPage = useCallback(
+    async (offset: number, append: boolean) => {
+      const client = getSupabaseClient();
+      if (!client) {
         setLoading(false);
         return;
       }
-      const activeRows = res.data.filter((c) => !c.deleted_at);
-      setComments(activeRows);
-      onCountChange?.(activeRows.length);
+
+      // 1. Prefer hydrated RPC from Migration 007
+      const { data: rpcData, error: rpcErr } = await (client as unknown as {
+        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: HydratedComment[] | null; error: unknown }>;
+      }).rpc('get_comments_with_meta', {
+        p_problem_id: problemId,
+        p_limit: PAGE_SIZE,
+        p_offset: offset,
+      });
+
+      if (!rpcErr && Array.isArray(rpcData)) {
+        const normalized = rpcData.map((c) => ({
+          ...c,
+          author_is_verified: Boolean(c.author_is_verified),
+          likes_count: Number(c.likes_count ?? 0),
+          liked_by_me: Boolean(c.liked_by_me),
+          reply_count: Number(c.reply_count ?? 0),
+        }));
+        setHasMore(normalized.length >= PAGE_SIZE);
+        setComments((prev) => {
+          if (!append) return normalized;
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...normalized.filter((n) => !seen.has(n.id))];
+        });
+        setLoading(false);
+        setLoadingMore(false);
+        return;
+      }
+
+      // 2. Fallback to commentService.listByProblem (M001–M006)
+      const res = await commentService.listByProblem(problemId, PAGE_SIZE, offset);
+      if (res.ok) {
+        const mapped: HydratedComment[] = res.data.map((c) => ({
+          id: c.id,
+          problem_id: c.problem_id,
+          solution_id: c.solution_id,
+          parent_id: c.parent_id,
+          author_id: c.author_id,
+          author_username: `member_${c.author_id.slice(0, 6)}`,
+          author_display_name: `Member ${c.author_id.slice(0, 6)}`,
+          author_avatar_url: null,
+          author_is_verified: false,
+          content: c.content,
+          created_at: c.created_at,
+          updated_at: c.updated_at,
+          likes_count: 0,
+          liked_by_me: false,
+          reply_count: 0,
+        }));
+        setHasMore(mapped.length >= PAGE_SIZE);
+        setComments((prev) => (append ? [...prev, ...mapped] : mapped));
+      }
       setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [problemId, onCountChange]);
+      setLoadingMore(false);
+    },
+    [problemId],
+  );
 
-  const topLevel = useMemo(() => comments.filter((c) => !c.parent_id), [comments]);
-  const repliesByParent = useMemo(() => {
-    const map = new Map<string, CommentRow[]>();
-    for (const c of comments) {
-      if (!c.parent_id) continue;
-      const list = map.get(c.parent_id) ?? [];
-      list.push(c);
-      map.set(c.parent_id, list);
-    }
-    return map;
-  }, [comments]);
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void fetchPage(0, false);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [fetchPage]);
 
-  const handleCreate = async (e: FormEvent, parentId?: string) => {
+  const handleLoadMore = () => {
+    setLoadingMore(true);
+    void fetchPage(comments.length, true);
+  };
+
+  const handleCreateComment = async (e: FormEvent) => {
     e.preventDefault();
     if (!user) {
-      showToast('Please sign in to post a comment.', 'info');
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to post a comment.' });
       return;
     }
-    const text = (parentId ? replyContent : newContent).trim();
-    if (text.length === 0) {
-      showToast('Comment cannot be empty.', 'info');
-      return;
-    }
-    if (text.length > MAX_COMMENT_LENGTH) {
-      showToast(`Comments must be ${MAX_COMMENT_LENGTH} characters or fewer.`, 'info');
-      return;
-    }
-
+    const clean = draft.trim();
+    if (!clean) return;
     setSubmitting(true);
-    const res = await commentService.createComment({
-      problemId,
-      parentId,
-      content: text,
-    });
+    const res = await commentService.createComment({ problemId, content: clean });
     setSubmitting(false);
-
     if (!res.ok) {
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Could not post comment', description: res.error.message });
       return;
     }
-
-    setComments((prev) => {
-      const next = [...prev, res.data];
-      onCountChange?.(next.length);
-      return next;
-    });
-    if (parentId) {
-      setReplyingTo(null);
-      setReplyContent('');
-    } else {
-      setNewContent('');
-    }
-    showToast(parentId ? 'Reply posted.' : 'Comment posted.', 'success');
+    setDraft('');
+    await fetchPage(0, false);
+    push({ variant: 'success', title: 'Comment added' });
   };
 
-  const handleSaveEdit = async (id: string) => {
-    const text = editContent.trim();
-    if (!text) return;
-    if (text.length > MAX_COMMENT_LENGTH) {
-      showToast(`Comments must be ${MAX_COMMENT_LENGTH} characters or fewer.`, 'info');
-      return;
-    }
-    const res = await commentService.updateComment(id, text);
-    if (!res.ok) {
-      showToast(res.error.message, 'info');
-      return;
-    }
-    setComments((prev) => prev.map((c) => (c.id === id ? res.data : c)));
-    setEditingId(null);
-    setEditContent('');
-    showToast('Comment updated.', 'success');
-  };
-
-  const handleDelete = async (id: string) => {
-    const res = await commentService.softDeleteComment(id);
-    if (!res.ok) {
-      showToast(res.error.message, 'info');
-      return;
-    }
-    setComments((prev) => {
-      const next = prev.filter((c) => c.id !== id && c.parent_id !== id);
-      onCountChange?.(next.length);
-      return next;
-    });
-    showToast('Comment deleted.', 'success');
-  };
-
-  const handleCommentLike = async (commentId: string) => {
+  const handleReply = async (parentId: string) => {
     if (!user) {
-      showToast('Please sign in to like comments.', 'info');
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to reply.' });
       return;
     }
-    const prevLiked = Boolean(likedIds[commentId]);
-    const prevCount = likeCounts[commentId] ?? 0;
-    setLikedIds((p) => ({ ...p, [commentId]: !prevLiked }));
-    setLikeCounts((p) => ({ ...p, [commentId]: Math.max(prevCount + (prevLiked ? -1 : 1), 0) }));
-
-    const res = await engagementService.toggleCommentLike(commentId);
+    const clean = replyDraft.trim();
+    if (!clean) return;
+    setSubmitting(true);
+    const res = await commentService.createComment({ problemId, parentId, content: clean });
+    setSubmitting(false);
     if (!res.ok) {
-      setLikedIds((p) => ({ ...p, [commentId]: prevLiked }));
-      setLikeCounts((p) => ({ ...p, [commentId]: prevCount }));
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Reply failed', description: res.error.message });
       return;
     }
-    setLikedIds((p) => ({ ...p, [commentId]: res.data.liked }));
-    setLikeCounts((p) => ({ ...p, [commentId]: res.data.count }));
+    setReplyDraft('');
+    setReplyingTo(null);
+    setExpandedThreads((prev) => ({ ...prev, [parentId]: true }));
+    await fetchPage(0, false);
+    push({ variant: 'success', title: 'Reply posted' });
   };
 
-  const renderComment = (comment: CommentRow, isReply = false) => {
-    const isOwner = Boolean(user && user.id === comment.author_id);
-    const liked = Boolean(likedIds[comment.id]);
-    const count = likeCounts[comment.id] ?? 0;
+  const handleSaveEdit = async (commentId: string) => {
+    const clean = editDraft.trim();
+    if (!clean) return;
+    const res = await commentService.updateComment(commentId, clean);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Update failed', description: res.error.message });
+      return;
+    }
+    setComments((prev) => prev.map((c) => (c.id === commentId ? { ...c, content: clean, updated_at: new Date().toISOString() } : c)));
+    setEditingId(null);
+    setEditDraft('');
+    push({ variant: 'success', title: 'Comment updated' });
+  };
+
+  const handleDelete = async (commentId: string) => {
+    const res = await commentService.softDeleteComment(commentId);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Delete failed', description: res.error.message });
+      return;
+    }
+    setComments((prev) => prev.filter((c) => c.id !== commentId && c.parent_id !== commentId));
+    push({ variant: 'success', title: 'Comment removed' });
+  };
+
+  const handleToggleLike = async (comment: HydratedComment) => {
+    if (!user) {
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to like comments.' });
+      return;
+    }
+    const prevLiked = comment.liked_by_me;
+    const prevCount = comment.likes_count;
+    setComments((prev) =>
+      prev.map((c) =>
+        c.id === comment.id
+          ? { ...c, liked_by_me: !prevLiked, likes_count: Math.max(0, prevCount + (prevLiked ? -1 : 1)) }
+          : c,
+      ),
+    );
+    const res = await engagementService.toggleCommentLike(comment.id);
+    if (!res.ok) {
+      setComments((prev) =>
+        prev.map((c) => (c.id === comment.id ? { ...c, liked_by_me: prevLiked, likes_count: prevCount } : c)),
+      );
+      push({ variant: 'error', title: 'Like failed', description: res.error.message });
+      return;
+    }
+    setComments((prev) =>
+      prev.map((c) => (c.id === comment.id ? { ...c, liked_by_me: res.data.liked, likes_count: res.data.count } : c)),
+    );
+  };
+
+  const topLevel = comments.filter((c) => !c.parent_id);
+  const repliesByParent = new Map<string, HydratedComment[]>();
+  for (const c of comments) {
+    if (c.parent_id) {
+      const list = repliesByParent.get(c.parent_id) ?? [];
+      list.push(c);
+      repliesByParent.set(c.parent_id, list);
+    }
+  }
+
+  const renderComment = (comment: HydratedComment, isReply = false) => {
+    const isOwner = user?.id === comment.author_id;
+    const replies = repliesByParent.get(comment.id) ?? [];
+    const replyTotal = Math.max(replies.length, comment.reply_count);
+    const isExpanded = expandedThreads[comment.id] ?? true;
 
     return (
       <div
         key={comment.id}
         className={cn(
-          'rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-white/85 p-4',
-          isReply && 'ml-6 sm:ml-10 bg-[var(--color-bg-canvas)]/70',
+          'rounded-2xl border border-[var(--color-border-subtle)] bg-white/85 p-3.5',
+          isReply && 'ml-7 mt-2 bg-[#F7FAFF] sm:ml-10',
         )}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
-          <span className="font-medium text-[var(--color-text-primary)]">
-            {isOwner ? 'You' : `Member ${comment.author_id.slice(0, 6)}`}
-          </span>
-          <span>
-            {new Date(comment.created_at).toLocaleString()}
-            {comment.updated_at !== comment.created_at ? ' · edited' : ''}
-          </span>
-        </div>
-
-        {editingId === comment.id ? (
-          <div className="mt-2 flex flex-col gap-2">
-            <Textarea
-              rows={3}
-              value={editContent}
-              onChange={(e) => setEditContent(e.target.value)}
-              aria-label="Edit comment"
+        <div className="flex items-start gap-2.5">
+          <Link to={`/profile/${comment.author_username}`} className="shrink-0">
+            <Avatar
+              name={comment.author_display_name}
+              src={comment.author_avatar_url ?? undefined}
+              size="sm"
             />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>
-                Cancel
-              </Button>
-              <Button size="sm" variant="primary" onClick={() => void handleSaveEdit(comment.id)}>
-                Save
-              </Button>
+          </Link>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <Link
+                to={`/profile/${comment.author_username}`}
+                className="inline-flex items-center gap-1 font-semibold text-[#0F1E33] hover:text-[#1D6BFF]"
+              >
+                {comment.author_username}
+                {comment.author_is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
+              </Link>
+              <span className="text-[var(--color-text-muted)]">•</span>
+              <span className="text-[var(--color-text-muted)]">{formatRelativeTime(comment.created_at)}</span>
             </div>
-          </div>
-        ) : (
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text-secondary)]">
-            {comment.content}
-          </p>
-        )}
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={liked}
-            onClick={() => void handleCommentLike(comment.id)}
-            className={cn(
-              'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-medium cursor-pointer',
-              liked
-                ? 'border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)]'
-                : 'border-[var(--color-border-subtle)] bg-white text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]',
+            {editingId === comment.id ? (
+              <div className="mt-2 flex flex-col gap-2">
+                <Textarea
+                  value={editDraft}
+                  onChange={(e) => setEditDraft(e.target.value)}
+                  rows={2}
+                />
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => void handleSaveEdit(comment.id)}>
+                    Save
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setEditingId(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-[#2C3E52]">
+                {comment.content}
+              </p>
             )}
-          >
-            <Heart className={cn('h-3 w-3', liked && 'fill-current')} aria-hidden="true" />
-            <span>{count}</span>
-          </button>
 
-          {!isReply && (
-            <button
-              type="button"
-              onClick={() => setReplyingTo(replyingTo === comment.id ? null : comment.id)}
-              className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)] cursor-pointer"
-            >
-              <Reply className="h-3 w-3" aria-hidden="true" />
-              <span>Reply</span>
-            </button>
-          )}
-
-          {isOwner && editingId !== comment.id && (
-            <>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-medium text-[var(--color-text-muted)]">
               <button
                 type="button"
-                onClick={() => {
-                  setEditingId(comment.id);
-                  setEditContent(comment.content);
-                }}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                onClick={() => void handleToggleLike(comment)}
+                className={cn(
+                  'inline-flex cursor-pointer items-center gap-1 transition-colors',
+                  comment.liked_by_me ? 'text-rose-500' : 'hover:text-rose-500',
+                )}
               >
-                <Pencil className="h-3 w-3" aria-hidden="true" />
-                <span>Edit</span>
+                <Heart className={cn('h-3.5 w-3.5', comment.liked_by_me && 'fill-current')} />
+                <span className="tabular-nums">{comment.likes_count}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => void handleDelete(comment.id)}
-                className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)] cursor-pointer"
-              >
-                <Trash2 className="h-3 w-3" aria-hidden="true" />
-                <span>Delete</span>
-              </button>
-            </>
-          )}
+
+              {!isReply && (
+                <button
+                  type="button"
+                  onClick={() => setReplyingTo((prev) => (prev === comment.id ? null : comment.id))}
+                  className="inline-flex cursor-pointer items-center gap-1 hover:text-[#1D6BFF]"
+                >
+                  <Reply className="h-3.5 w-3.5" />
+                  <span>Reply</span>
+                </button>
+              )}
+
+              {!isReply && replyTotal > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setExpandedThreads((prev) => ({ ...prev, [comment.id]: !isExpanded }))}
+                  className="inline-flex cursor-pointer items-center gap-1 text-[#1D6BFF]"
+                >
+                  {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  <span>
+                    {replyTotal} {replyTotal === 1 ? 'reply' : 'replies'}
+                  </span>
+                </button>
+              )}
+
+              {isOwner && editingId !== comment.id && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(comment.id);
+                      setEditDraft(comment.content);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 hover:text-[#1D6BFF]"
+                  >
+                    <Pencil className="h-3 w-3" /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(comment.id)}
+                    className="inline-flex cursor-pointer items-center gap-1 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete
+                  </button>
+                </>
+              )}
+            </div>
+
+            {replyingTo === comment.id && (
+              <div className="mt-2.5 flex gap-2">
+                <input
+                  type="text"
+                  value={replyDraft}
+                  onChange={(e) => setReplyDraft(e.target.value)}
+                  placeholder={`Reply to @${comment.author_username}...`}
+                  className="h-9 flex-1 rounded-full border border-[var(--color-border-subtle)] bg-white px-3.5 text-sm focus:border-[#1D6BFF] focus:outline-none"
+                />
+                <Button size="sm" loading={submitting} onClick={() => void handleReply(comment.id)}>
+                  Send
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
 
-        {replyingTo === comment.id && (
-          <form onSubmit={(e) => void handleCreate(e, comment.id)} className="mt-3 flex flex-col gap-2">
-            <Textarea
-              rows={2}
-              value={replyContent}
-              onChange={(e) => setReplyContent(e.target.value)}
-              placeholder="Write a reply..."
-              aria-label="Reply text"
-            />
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setReplyingTo(null)}>
-                Cancel
-              </Button>
-              <Button size="sm" type="submit" variant="primary" isLoading={submitting}>
-                Post Reply
-              </Button>
-            </div>
-          </form>
-        )}
-
-        {(repliesByParent.get(comment.id) ?? []).length > 0 && (
-          <div className="mt-3 flex flex-col gap-2">
-            {(repliesByParent.get(comment.id) ?? []).map((reply) => renderComment(reply, true))}
-          </div>
-        )}
+        {!isReply && isExpanded && replies.map((r) => renderComment(r, true))}
       </div>
     );
   };
 
   return (
-    <section id="comments" className="flex flex-col gap-4">
-      <h2 className="flex items-center gap-2 text-lg font-semibold text-[var(--color-text-primary)]">
-        <MessageSquare className="h-4.5 w-4.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
-        Comments ({comments.length})
-      </h2>
+    <section id="comments" aria-label="Comments" className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <MessageSquare className="h-4.5 w-4.5 text-[#1D6BFF]" aria-hidden="true" />
+        <h2 className="text-[17px] font-bold text-[#0F1E33]">
+          Discussion ({comments.length})
+        </h2>
+      </div>
 
-      <Card glass padding="md" className="flex flex-col gap-4">
-        <form onSubmit={(e) => void handleCreate(e)} className="flex flex-col gap-2.5">
-          <Textarea
-            rows={3}
-            value={newContent}
-            onChange={(e) => setNewContent(e.target.value)}
-            placeholder={
-              user ? 'Share a thoughtful comment or clarifying question...' : 'Sign in to join the conversation...'
-            }
-            aria-label="Write a comment"
-          />
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-[var(--color-text-muted)]">
-              {newContent.length}/{MAX_COMMENT_LENGTH}
-            </span>
-            <Button
-              type="submit"
-              variant="primary"
-              isLoading={submitting}
-              leftIcon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
-              className="rounded-full"
-            >
-              Post Comment
-            </Button>
-          </div>
-        </form>
+      <form onSubmit={(e) => void handleCreateComment(e)} className="flex flex-col gap-2">
+        <Textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={user ? 'Share a comment, suggestion, or mention someone with @username...' : 'Sign in to join the discussion...'}
+          rows={2}
+          disabled={!user}
+        />
+        <div className="flex justify-end">
+          <Button type="submit" size="sm" loading={submitting} disabled={!user || !draft.trim()}>
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Post Comment</span>
+          </Button>
+        </div>
+      </form>
 
-        {error && (
-          <p className="text-xs text-[var(--color-accent-amber)]">{error}</p>
-        )}
-
-        {loading ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-20 rounded-[var(--radius-md)]" />
-            <Skeleton className="h-20 rounded-[var(--radius-md)]" />
-          </div>
-        ) : topLevel.length === 0 ? (
-          <EmptyState
-            icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
-            title="No comments yet. Start the conversation."
-            description="Ask clarifying questions or share observations about this problem."
-          />
-        ) : (
-          <div className="flex flex-col gap-3">
-            {topLevel.map((comment) => renderComment(comment))}
-          </div>
-        )}
-      </Card>
+      {loading ? (
+        <div className="flex flex-col gap-2.5">
+          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-2xl" />
+        </div>
+      ) : topLevel.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-[var(--color-border-subtle)] bg-white/60 py-8 text-center text-sm text-[var(--color-text-muted)]">
+          No comments yet. Start the discussion!
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {topLevel.map((c) => renderComment(c, false))}
+          {hasMore && (
+            <div className="flex justify-center pt-1">
+              <Button variant="secondary" size="sm" loading={loadingMore} onClick={handleLoadMore}>
+                Load more comments
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

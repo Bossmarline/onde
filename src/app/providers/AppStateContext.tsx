@@ -1,9 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 
-/**
- * Temporary frontend-only UI state for Stage 03 demonstrations.
- * Clearly separated from future Stage 04 Supabase Auth & persistence.
- */
 interface AppStateContextValue {
   savedProblemIds: string[];
   savedSolutionIds: string[];
@@ -21,14 +17,10 @@ interface AppStateContextValue {
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [savedProblemIds, setSavedProblemIds] = useState<string[]>(['prob-1', 'prob-3']);
-  const [savedSolutionIds, setSavedSolutionIds] = useState<string[]>(['sol-1']);
-  const [savedDiscussionIds, setSavedDiscussionIds] = useState<string[]>(['disc-1']);
-  const [recentSearches, setRecentSearches] = useState<string[]>([
-    'rainwater',
-    'bus signage',
-    'code review',
-  ]);
+  const [savedProblemIds, setSavedProblemIds] = useState<string[]>([]);
+  const [savedSolutionIds, setSavedSolutionIds] = useState<string[]>([]);
+  const [savedDiscussionIds, setSavedDiscussionIds] = useState<string[]>([]);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
 
   const toggleId = (setter: React.Dispatch<React.SetStateAction<string[]>>, id: string) => {
     setter((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));

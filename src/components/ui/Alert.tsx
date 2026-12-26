@@ -24,17 +24,19 @@ const toneStyles: Record<AlertTone, { wrap: string; icon: typeof Info }> = {
 };
 
 export function Alert({
-  tone = 'info',
+  tone,
+  variant,
   title,
   children,
   className,
 }: {
   tone?: AlertTone;
+  variant?: AlertTone;
   title?: string;
   children: ReactNode;
   className?: string;
 }) {
-  const cfg = toneStyles[tone];
+  const cfg = toneStyles[tone ?? variant ?? 'info'];
   const Icon = cfg.icon;
   return (
     <div

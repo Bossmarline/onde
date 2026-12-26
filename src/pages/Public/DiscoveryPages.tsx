@@ -1,23 +1,34 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, ChevronDown, Compass, HelpCircle, ShieldCheck } from 'lucide-react';
 import { EDITORIAL_IMAGES, ROUTES, getTopicImage } from '@/constants';
-import { CATEGORIES, FIXTURE_PROBLEMS } from '@/data/fixtures';
-import { Alert, Badge, Breadcrumbs, Card, EmptyState, SearchBar } from '@/components/ui';
-import { FixtureNotice, PageReveal } from '@/components/common';
-import { ProblemCard } from '@/components/domain';
+import { recommendationService, type FeedItem, type PersonalizedCategory } from '@/services';
+import { Alert, Badge, Breadcrumbs, Card, EmptyState, SearchBar, Skeleton } from '@/components/ui';
+import { PageReveal } from '@/components/common';
+import { LiveFeedCard } from '@/components/domain';
 import { cn } from '@/lib/utilities';
-
-function toSlug(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-}
 
 export function CategoriesPage() {
   const [query, setQuery] = useState('');
+  const [categories, setCategories] = useState<PersonalizedCategory[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    void recommendationService.getPersonalizedCategories().then((res) => {
+      if (!active) return;
+      if (res.ok) setCategories(res.data);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return CATEGORIES.filter((c) => !q || c.name.toLowerCase().includes(q));
-  }, [query]);
+    return categories.filter((c) => !q || c.name.toLowerCase().includes(q) || c.slug.includes(q));
+  }, [categories, query]);
 
   return (
     <PageReveal className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -29,7 +40,7 @@ export function CategoriesPage() {
           </p>
           <h1 className="cs-page-title mt-1 text-[var(--color-text-primary)]">Categories</h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--color-text-secondary)]">
-            Explore real-world problem domains backed by visual collections and structured community threads.
+            Explore real-world problem domains backed by live community posts.
           </p>
         </div>
         <SearchBar
@@ -41,58 +52,71 @@ export function CategoriesPage() {
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((cat) => {
-          const slug = toSlug(cat.name);
-          const count = FIXTURE_PROBLEMS.filter((p) => p.category === cat.name).length;
-          return (
-            <Link key={cat.name} to={`/categories/${slug}`} className="group">
-              <Card interactive spotlight padding="none" className="flex h-full flex-col overflow-hidden rounded-[var(--radius-xl)]">
-                <div className="relative aspect-[16/9] overflow-hidden bg-[var(--color-bg-ice)]">
-                  <img
-                    src={getTopicImage(cat.name)}
-                    alt={cat.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/70 via-[#0d1526]/12 to-transparent" />
-                  <span className="absolute bottom-3 left-4 text-lg font-semibold text-white">
-                    {cat.name}
-                  </span>
-                  <span className="absolute top-3 right-3 rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-primary)] backdrop-blur-md">
-                    {count} threads
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 p-4">
-                  <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                    Problems, blueprints &amp; discussions in {cat.name}.
-                  </p>
-                  <ArrowRight
-                    className="h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--color-accent-blue)]"
-                    aria-hidden="true"
-                  />
-                </div>
-              </Card>
-            </Link>
-          );
-        })}
-      </div>
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="h-44 rounded-2xl" />
+          <Skeleton className="h-44 rounded-2xl" />
+          <Skeleton className="h-44 rounded-2xl" />
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((cat) => {
+            const displayName = cat.slug === 'programming' ? 'Coding' : cat.name;
+            return (
+              <Link key={cat.id} to={`/categories/${cat.slug}`} className="group">
+                <Card interactive spotlight padding="none" className="flex h-full flex-col overflow-hidden rounded-[var(--radius-xl)]">
+                  <div className="relative aspect-[16/9] overflow-hidden bg-[var(--color-bg-ice)]">
+                    <img
+                      src={getTopicImage(cat.name)}
+                      alt={displayName}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/70 via-[#0d1526]/12 to-transparent" />
+                    <span className="absolute bottom-3 left-4 text-lg font-semibold text-white">
+                      {displayName}
+                    </span>
+                    <span className="absolute top-3 right-3 rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-primary)] backdrop-blur-md">
+                      {cat.problems_count} posts
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 p-4">
+                    <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                      {cat.description ?? `Problems and solutions in ${displayName}.`}
+                    </p>
+                    <ArrowRight
+                      className="h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--color-accent-blue)]"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </PageReveal>
   );
 }
 
 export function CategoryDetailPage() {
   const { slug } = useParams<{ slug: string }>();
-  const matched =
-    CATEGORIES.find((c) => toSlug(c.name) === slug) ?? {
-      name: (slug ?? 'Category').replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase()),
-      count: 0,
-      accent: 'blue' as const,
-    };
+  const [items, setItems] = useState<FeedItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const label = (slug ?? 'Category').replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
 
-  const problems = FIXTURE_PROBLEMS.filter(
-    (p) => toSlug(p.category) === toSlug(matched.name),
-  );
+  useEffect(() => {
+    if (!slug) return;
+    let active = true;
+    void recommendationService.getFeed({ mode: 'latest', categorySlug: slug, limit: 24 }).then((res) => {
+      if (!active) return;
+      if (res.ok) setItems(res.data);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [slug]);
 
   return (
     <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -100,49 +124,49 @@ export function CategoryDetailPage() {
         items={[
           { label: 'Home', to: ROUTES.LANDING },
           { label: 'Categories', to: ROUTES.CATEGORIES },
-          { label: matched.name },
+          { label: label },
         ]}
       />
 
       <div className="relative overflow-hidden rounded-[var(--radius-2xl)] border border-white/90 shadow-[var(--shadow-md)]">
         <div className="relative h-52 sm:h-60">
           <img
-            src={getTopicImage(matched.name)}
-            alt={matched.name}
+            src={getTopicImage(label)}
+            alt={label}
             fetchPriority="high"
             className="h-full w-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/78 via-[#0d1526]/25 to-transparent" />
           <div className="absolute inset-x-6 bottom-6 text-white">
-            <Badge tone="blue" className="mb-2">Category Collection</Badge>
-            <h1 className="cs-page-title !text-white">{matched.name}</h1>
+            <Badge tone="blue" className="mb-2">Topic</Badge>
+            <h1 className="cs-page-title !text-white">{label}</h1>
             <p className="mt-1 max-w-xl text-sm text-white/85">
-              Community-submitted problems and practical solutions scoped to {matched.name}.
+              Community-submitted problems and practical solutions scoped to {label}.
             </p>
           </div>
         </div>
       </div>
 
-      <FixtureNotice />
-
-      {problems.length > 0 ? (
+      {loading ? (
+        <Skeleton className="h-44 rounded-2xl" />
+      ) : items.length > 0 ? (
         <div className="flex flex-col gap-4">
-          {problems.map((p) => (
-            <ProblemCard key={p.id} problem={p} variant="feature" />
+          {items.map((item) => (
+            <LiveFeedCard key={item.id} item={item} />
           ))}
         </div>
       ) : (
         <EmptyState
-          image={getTopicImage(matched.name)}
+          image={getTopicImage(label)}
           icon={<Compass className="h-5 w-5" aria-hidden="true" />}
-          title={`No preview problems in ${matched.name} yet`}
-          description="Be the first to start a discussion or propose a blueprint in this topic."
+          title={`No posts in ${label} yet`}
+          description="Be the first to start a discussion or share a problem in this topic."
           action={
             <Link
               to={ROUTES.PROBLEMS_CREATE}
               className="cs-btn-primary inline-flex h-10 items-center rounded-full px-5 text-sm font-medium"
             >
-              Ask the Crowd
+              Create Post
             </Link>
           }
         />

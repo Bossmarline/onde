@@ -1,999 +1,1216 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   BarChart3,
+  Bookmark,
   CheckCircle2,
-  Clock,
   Eye,
   Heart,
   ImagePlus,
-  Lightbulb,
-  Paperclip,
+  MessageCircle,
+  Pencil,
   Plus,
+  Send,
+  Share2,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
-import { EDITORIAL_IMAGES, ROUTES, getTopicImage } from '@/constants';
-import { CATEGORIES, FIXTURE_COMMUNITIES } from '@/data/fixtures';
-import { envConfig } from '@/lib/supabase';
+import { ROUTES } from '@/constants';
 import {
+  attachmentService,
   categoryService,
   engagementService,
+  getPublicMediaUrl,
+  pollService,
   problemService,
   recommendationService,
+  savedService,
   solutionService,
+  storyService,
+  tagService,
   type FeedItem,
   type FeedMode,
+  type PollData,
+  type PostMediaRecord,
 } from '@/services';
-import type { ProblemRow } from '@/services/problemService';
-import type { SolutionRow } from '@/services/solutionService';
+import { getSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
+import { LiveFeedCard, RealCommentsSection } from '@/components/domain';
+import { MediaLightbox, PollWidget, VerifiedBadge } from '@/components/social';
 import {
+  Alert,
+  Avatar,
   Badge,
-  BookmarkButton,
   Button,
-  Card,
-  CategoryBadge,
   Dialog,
   EmptyState,
   Input,
-  SearchBar,
-  ShareButton,
   Skeleton,
   Tabs,
-  Tag,
   Textarea,
   useToast,
 } from '@/components/ui';
-import { MagneticWrap, PageReveal } from '@/components/common';
-import { LiveFeedCard, RealCommentsSection } from '@/components/domain';
-import { cn } from '@/lib/utilities';
+import { cn, formatRelativeTime } from '@/lib/utilities';
+
+const PROBLEM_TABS: Array<{ value: FeedMode; label: string }> = [
+  { value: 'latest', label: 'Latest' },
+  { value: 'trending', label: 'Trending' },
+  { value: 'unanswered', label: 'Unanswered' },
+  { value: 'most_helpful', label: 'Most Helpful' },
+  { value: 'following', label: 'Following' },
+];
 
 export function ProblemsPage() {
-  const configured = envConfig.isSupabaseConfigured;
   const [tab, setTab] = useState<FeedMode>('latest');
-  const [query, setQuery] = useState('');
   const [items, setItems] = useState<FeedItem[]>([]);
-  const [loading, setLoading] = useState(configured);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!configured) return;
     let active = true;
-    void recommendationService.getFeed({ mode: tab, limit: 30 }).then((res) => {
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      const res = await recommendationService.getFeed({ mode: tab, limit: 24 });
       if (!active) return;
-      setItems(res.ok ? res.data : []);
+      if (res.ok) {
+        setItems(res.data);
+      } else {
+        setItems([]);
+        setError(res.error.message);
+      }
       setLoading(false);
-    });
+    };
+    void load();
     return () => {
       active = false;
     };
-  }, [configured, tab]);
-
-  const list = query.trim()
-    ? items.filter((p) => {
-        const q = query.trim().toLowerCase();
-        return (
-          p.title.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          p.category_name.toLowerCase().includes(q)
-        );
-      })
-    : items;
+  }, [tab]);
 
   return (
-    <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.06em] text-[var(--color-accent-blue)] uppercase">
-            Problems Index
-          </p>
-          <h1 className="cs-page-title mt-1 text-[var(--color-text-primary)]">
-            Open problems &amp; questions
-          </h1>
-          <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-            Live real-world challenges from Supabase seeking practical community solutions.
+          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Problems</h1>
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Browse open questions and community-solved problems.
           </p>
         </div>
-        <MagneticWrap strength={0.16}>
-          <Link
-            to={ROUTES.PROBLEMS_CREATE}
-            className="cs-btn-primary inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-medium"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Ask the Crowd</span>
-          </Link>
-        </MagneticWrap>
+        <Link to={ROUTES.PROBLEMS_CREATE}>
+          <Button>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Create Post
+          </Button>
+        </Link>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs
-          ariaLabel="Problems view tabs"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'latest', label: 'Latest' },
-            { value: 'trending', label: 'Trending' },
-            { value: 'most_helpful', label: 'Most Helpful' },
-            { value: 'unanswered', label: 'Unanswered' },
-            { value: 'following', label: 'Following' },
-          ]}
-        />
-        <SearchBar value={query} onChange={setQuery} placeholder="Filter problems..." className="sm:w-56" />
-      </div>
+      <Tabs
+        items={PROBLEM_TABS.map((t) => ({ value: t.value, label: t.label }))}
+        value={tab}
+        onChange={(v) => setTab(v as FeedMode)}
+      />
+
+      {error && (
+        <Alert variant="warning" title="Feed unavailable">
+          {error}
+        </Alert>
+      )}
 
       {loading ? (
-        <div className="flex flex-col gap-4">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-52 rounded-[var(--radius-xl)]" />
-          ))}
+        <div className="flex flex-col gap-3.5">
+          <Skeleton className="h-48 w-full rounded-[24px]" />
+          <Skeleton className="h-48 w-full rounded-[24px]" />
         </div>
-      ) : list.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState
-          image={EDITORIAL_IMAGES.heroStudio}
-          icon={<Lightbulb className="h-5 w-5" aria-hidden="true" />}
-          title="No posts yet. Be the first to start a discussion."
-          description="Published problems will appear here automatically as real users post them."
+          title="No problems here yet"
+          description="Be the first to share a real problem for the community to help solve."
           action={
-            <Link
-              to={ROUTES.PROBLEMS_CREATE}
-              className="cs-btn-primary inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-medium"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Ask the Crowd</span>
+            <Link to={ROUTES.PROBLEMS_CREATE}>
+              <Button>Create Post</Button>
             </Link>
           }
         />
       ) : (
-        <div className="flex flex-col gap-5">
-          {list.map((item) => (
-            <LiveFeedCard key={item.id} item={item} />
+        <div className="flex flex-col gap-4">
+          {items.map((item) => (
+            <LiveFeedCard
+              key={item.id}
+              item={item}
+              onDismiss={(id) => setItems((prev) => prev.filter((x) => x.id !== id))}
+            />
           ))}
         </div>
       )}
-    </PageReveal>
+    </div>
   );
 }
 
-interface AttachedPreview {
-  name: string;
-  size: number;
-  url: string;
-  isImage: boolean;
+interface LocalMediaItem {
+  id: string;
+  file: File;
+  previewUrl: string;
+  isVideo: boolean;
+  progress: number;
 }
 
 export function CreateProblemPage() {
-  const { showToast } = useToast();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { user } = useAuth();
+  const { push } = useToast();
+  const navigate = useNavigate();
+
+  const [composerMode, setComposerMode] = useState<'post' | 'story'>('post');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Technology');
-  const [community, setCommunity] = useState('');
-  const [tagInput, setTagInput] = useState('');
-  const [tags, setTags] = useState<string[]>([]);
-  const [outcome, setOutcome] = useState('');
-  const [deadline, setDeadline] = useState('');
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string }>>([]);
+  const [categoryId, setCategoryId] = useState('');
+  const [tagsText, setTagsText] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'unlisted'>('public');
+  const [mediaItems, setMediaItems] = useState<LocalMediaItem[]>([]);
   const [enablePoll, setEnablePoll] = useState(false);
-  const [pollOptions, setPollOptions] = useState(['', '']);
-  const [attachments, setAttachments] = useState<AttachedPreview[]>([]);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errors, setErrors] = useState<{ title?: string; description?: string }>({});
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
 
-  const addTag = () => {
-    const clean = tagInput.trim().toLowerCase().replace(/^#/, '');
-    if (!clean || tags.includes(clean) || tags.length >= 6) return;
-    setTags((prev) => [...prev, clean]);
-    setTagInput('');
+  const [storyFile, setStoryFile] = useState<File | null>(null);
+  const [storyPreview, setStoryPreview] = useState<string | null>(null);
+  const [storyCaption, setStoryCaption] = useState('');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const storyInputRef = useRef<HTMLInputElement>(null);
+  const urlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void categoryService.listActive().then((res) => {
+      if (!active || !res.ok) return;
+      setCategories(res.data.map((c) => ({ id: c.id, name: c.name, slug: c.slug })));
+      if (res.data[0]) setCategoryId(res.data[0].id);
+    });
+    return () => {
+      active = false;
+      for (const u of urlsRef.current) URL.revokeObjectURL(u);
+    };
+  }, []);
+
+  const handleAddMedia = (files: FileList | null) => {
+    if (!files) return;
+    const next: LocalMediaItem[] = [];
+    for (const file of Array.from(files).slice(0, 6 - mediaItems.length)) {
+      if (
+        !file.type.startsWith('image/') &&
+        !file.type.startsWith('video/') &&
+        file.type !== 'application/pdf'
+      ) {
+        push({ variant: 'error', title: 'Unsupported file', description: `${file.name} is not an image, video, or PDF.` });
+        continue;
+      }
+      const previewUrl = URL.createObjectURL(file);
+      urlsRef.current.push(previewUrl);
+      next.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        previewUrl,
+        isVideo: file.type.startsWith('video/'),
+        progress: 0,
+      });
+    }
+    setMediaItems((prev) => [...prev, ...next]);
   };
 
-  const handleFiles = (e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []).slice(0, 4);
-    const previews = files.map((file) => ({
-      name: file.name,
-      size: file.size,
-      url: URL.createObjectURL(file),
-      isImage: file.type.startsWith('image/'),
-    }));
-    setAttachments((prev) => [...prev, ...previews].slice(0, 4));
-    e.target.value = '';
-  };
-
-  const removeAttachment = (index: number) => {
-    setAttachments((prev) => {
-      const target = prev[index];
-      if (target) URL.revokeObjectURL(target.url);
-      return prev.filter((_, i) => i !== index);
+  const handleRemoveMedia = (id: string) => {
+    setMediaItems((prev) => {
+      const target = prev.find((m) => m.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((m) => m.id !== id);
     });
   };
 
-  const validate = () => {
-    const next: { title?: string; description?: string } = {};
-    if (title.trim().length < 10) next.title = 'Title should be at least 10 characters.';
-    if (description.trim().length < 30) {
-      next.description = 'Provide at least 30 characters describing context and constraints.';
-    }
-    setErrors(next);
-    return Object.keys(next).length === 0;
-  };
-
-  const handlePublish = async (e: FormEvent) => {
+  const handleSubmitPost = async (e: FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
-
-    if (!envConfig.isSupabaseConfigured) {
-      showToast(
-        'Validated cleanly in preview mode. Connect Supabase to save published problems permanently.',
-        'info',
-      );
+    if (!user) {
+      push({ variant: 'error', title: 'Sign in required', description: 'Please log in to publish.' });
+      navigate(ROUTES.LOGIN);
+      return;
+    }
+    if (title.trim().length < 5) {
+      push({ variant: 'error', title: 'Title too short', description: 'Write at least 5 characters.' });
+      return;
+    }
+    if (description.trim().length < 15) {
+      push({ variant: 'error', title: 'Description too short', description: 'Provide a bit more context (15+ characters).' });
+      return;
+    }
+    if (!categoryId) {
+      push({ variant: 'error', title: 'Choose a topic', description: 'Select a category for your post.' });
       return;
     }
 
     setSubmitting(true);
-    const catsRes = await categoryService.listActive();
-    const matchedCat = catsRes.ok
-      ? catsRes.data.find((c) => c.name.toLowerCase() === category.toLowerCase()) ?? catsRes.data[0]
-      : undefined;
+    setUploadStatus('Creating post...');
 
-    if (!matchedCat) {
-      setSubmitting(false);
-      showToast('Unable to resolve a category in Supabase. Ensure seed 001_categories.sql is loaded.', 'info');
-      return;
-    }
-
-    const res = await problemService.createProblem({
+    const created = await problemService.createProblem({
       title: title.trim(),
-      description: [
-        description.trim(),
-        outcome.trim() ? `\n\nExpected outcome:\n${outcome.trim()}` : '',
-        tags.length > 0 ? `\n\nTags: ${tags.map((t) => `#${t}`).join(' ')}` : '',
-      ].join(''),
-      categoryId: matchedCat.id,
-      visibility,
+      description: description.trim(),
+      categoryId,
       status: 'open',
+      visibility,
     });
-    setSubmitting(false);
 
-    if (!res.ok) {
-      showToast(res.error.message, 'info');
+    if (!created.ok) {
+      setSubmitting(false);
+      setUploadStatus(null);
+      push({ variant: 'error', title: 'Could not publish', description: created.error.message });
       return;
     }
-    showToast('Problem published to Crowd Solve.', 'success');
-    handleClear();
+
+    const problemId = created.data.id;
+
+    // Persist real post_type metadata when M007 column is available
+    const client = getSupabaseClient();
+    if (client) {
+      const derivedType = enablePoll && pollQuestion.trim()
+        ? 'poll'
+        : mediaItems.some((m) => m.isVideo)
+          ? 'video'
+          : mediaItems.length > 1
+            ? 'multi_image'
+            : mediaItems.length === 1
+              ? 'image'
+              : 'problem';
+      await (client as unknown as {
+        from: (t: string) => {
+          update: (p: Record<string, unknown>) => { eq: (c: string, v: string) => Promise<unknown> };
+        };
+      })
+        .from('problems')
+        .update({ post_type: derivedType })
+        .eq('id', problemId);
+    }
+
+    // Persist tags to tags + problem_tags
+    const parsedTags = tagsText
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (parsedTags.length > 0) {
+      await tagService.attachTags(problemId, parsedTags);
+    }
+
+    // Upload real compressed images / videos to post-media bucket
+    if (mediaItems.length > 0) {
+      for (let i = 0; i < mediaItems.length; i++) {
+        const m = mediaItems[i];
+        if (!m) continue;
+        setUploadStatus(`Uploading media ${i + 1} of ${mediaItems.length}...`);
+        const upRes = await attachmentService.uploadPostMedia(problemId, m.file, i, (pct) => {
+          setMediaItems((prev) => prev.map((x) => (x.id === m.id ? { ...x, progress: pct } : x)));
+        });
+        if (!upRes.ok) {
+          push({ variant: 'error', title: `Upload failed for ${m.file.name}`, description: upRes.error.message });
+        }
+      }
+    }
+
+    // Persist real poll if enabled
+    if (enablePoll && pollQuestion.trim()) {
+      setUploadStatus('Saving poll...');
+      const pollRes = await pollService.createPoll(problemId, pollQuestion, pollOptions);
+      if (!pollRes.ok) {
+        push({ variant: 'error', title: 'Poll could not be saved', description: pollRes.error.message });
+      }
+    }
+
+    setSubmitting(false);
+    setUploadStatus(null);
+    push({ variant: 'success', title: 'Published!', description: 'Your post is now live.' });
+    navigate(`/problem/${problemId}`);
   };
 
-  const handleClear = () => {
-    attachments.forEach((a) => URL.revokeObjectURL(a.url));
-    setTitle('');
-    setDescription('');
-    setTags([]);
-    setTagInput('');
-    setOutcome('');
-    setDeadline('');
-    setCommunity('');
-    setPollOptions(['', '']);
-    setEnablePoll(false);
-    setAttachments([]);
-    setErrors({});
+  const handlePublishStory = async () => {
+    if (!user) {
+      navigate(ROUTES.LOGIN);
+      return;
+    }
+    if (!storyFile) return;
+    setSubmitting(true);
+    const res = await storyService.createStory(storyFile, storyCaption);
+    setSubmitting(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Story failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: 'Story published', description: 'Visible to followers for 24 hours.' });
+    navigate(ROUTES.HOME);
   };
+
+  const selectedCategoryName = categories.find((c) => c.id === categoryId)?.name ?? 'Topic';
 
   return (
-    <PageReveal className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <div>
-        <p className="text-xs font-semibold tracking-[0.06em] text-[var(--color-accent-blue)] uppercase">
-          Ask the Crowd
-        </p>
-        <h1 className="cs-page-title mt-1 text-[var(--color-text-primary)]">
-          Start a problem or question
-        </h1>
-        <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-          A distraction-free editor designed for clear context, visual evidence, and actionable answers.
-        </p>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Create</h1>
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Share a real problem, photos, video, poll, or 24-hour story.
+          </p>
+        </div>
+
+        <Tabs
+          items={[
+            { value: 'post', label: 'Problem / Post' },
+            { value: 'story', label: '24h Story' },
+          ]}
+          value={composerMode}
+          onChange={(v) => setComposerMode(v as 'post' | 'story')}
+        />
       </div>
 
-      <form onSubmit={(e) => void handlePublish(e)} noValidate className="grid gap-6 lg:grid-cols-[1fr_280px]">
-        <Card glass padding="lg" className="flex flex-col gap-5 rounded-[var(--radius-xl)]">
-          {/* Category cover strip preview */}
-          <div className="relative h-28 overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)]">
-            <img
-              src={getTopicImage(category)}
-              alt={`${category} topic backdrop`}
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/65 via-transparent to-transparent" />
-            <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between text-white">
-              <span className="text-xs font-medium tracking-[0.04em] uppercase">{category}</span>
-              <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] backdrop-blur-md">
-                {visibility === 'public' ? 'Public post' : 'Unlisted link'}
-              </span>
-            </div>
-          </div>
+      {!user && (
+        <Alert variant="warning" title="Sign in required">
+          Please{' '}
+          <Link to={ROUTES.LOGIN} className="font-semibold underline">
+            sign in
+          </Link>{' '}
+          to publish posts or stories.
+        </Alert>
+      )}
 
-          <Input
-            label="Problem title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. How can small apartments harvest balcony rainwater reliably?"
-            error={errors.title}
+      {composerMode === 'story' ? (
+        <div className="rounded-[24px] border border-white/85 bg-white/90 p-5 shadow-[0_8px_28px_rgba(15,35,75,0.06)]">
+          <input
+            ref={storyInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+            className="sr-only"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              if (storyPreview) URL.revokeObjectURL(storyPreview);
+              const u = URL.createObjectURL(f);
+              urlsRef.current.push(u);
+              setStoryFile(f);
+              setStoryPreview(u);
+            }}
           />
 
-          <Textarea
-            label="Context & details"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={6}
-            placeholder="Describe what you tried, physical or budget constraints, and who this affects..."
-            error={errors.description}
-          />
-
-          {/* Interactive Toolbar */}
-          <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)]/65 p-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*,application/pdf,.txt,.md"
-              multiple
-              onChange={handleFiles}
-              className="hidden"
-              aria-label="Attach images or files"
-            />
+          {!storyPreview ? (
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="cs-glass-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--color-text-primary)] cursor-pointer"
+              onClick={() => storyInputRef.current?.click()}
+              className="flex h-64 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-ice)]/60 hover:border-[#1D6BFF] hover:bg-[#EEF4FF]"
             >
-              <ImagePlus className="h-3.5 w-3.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
-              Add images / files
+              <Upload className="h-7 w-7 text-[#1D6BFF]" />
+              <span className="text-sm font-semibold text-[#0F1E33]">Upload photo or video story</span>
+              <span className="text-xs text-[var(--color-text-muted)]">JPEG, PNG, WebP, MP4, WebM • max 25 MB</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setEnablePoll((p) => !p)}
-              aria-pressed={enablePoll}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer',
-                enablePoll
-                  ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
-                  : 'cs-glass-pill text-[var(--color-text-primary)]',
+          ) : (
+            <div className="relative overflow-hidden rounded-2xl bg-black">
+              {storyFile?.type.startsWith('video/') ? (
+                <video src={storyPreview} controls className="max-h-96 w-full object-contain" />
+              ) : (
+                <img src={storyPreview} alt="Story preview" className="max-h-96 w-full object-contain" />
               )}
-            >
-              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-              {enablePoll ? 'Poll attached' : 'Add poll'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreviewOpen(true)}
-              className="cs-glass-pill ml-auto inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--color-text-primary)] cursor-pointer"
-            >
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              Preview
-            </button>
-          </div>
-
-          {attachments.length > 0 && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {attachments.map((file, idx) => (
-                <div
-                  key={`${file.name}-${idx}`}
-                  className="group relative overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-white"
-                >
-                  {file.isImage ? (
-                    <img src={file.url} alt={file.name} className="aspect-square w-full object-cover" />
-                  ) : (
-                    <div className="flex aspect-square flex-col items-center justify-center p-2 text-center">
-                      <Paperclip className="mb-1 h-5 w-5 text-[var(--color-accent-blue)]" aria-hidden="true" />
-                      <span className="line-clamp-2 text-[11px] font-medium text-[var(--color-text-secondary)]">
-                        {file.name}
-                      </span>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => removeAttachment(idx)}
-                    aria-label={`Remove ${file.name}`}
-                    className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/70 text-white cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
+              <button
+                type="button"
+                aria-label="Remove story media"
+                onClick={() => {
+                  setStoryFile(null);
+                  setStoryPreview(null);
+                }}
+                className="absolute right-3 top-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           )}
 
+          <div className="mt-4">
+            <Input
+              label="Caption (optional)"
+              value={storyCaption}
+              onChange={(e) => setStoryCaption(e.target.value)}
+              maxLength={280}
+              placeholder="Add context to your story..."
+            />
+          </div>
+
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => navigate(ROUTES.HOME)}>
+              Cancel
+            </Button>
+            <Button loading={submitting} disabled={!storyFile || !user} onClick={() => void handlePublishStory()}>
+              Publish Story
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => void handleSubmitPost(e)}
+          className="flex flex-col gap-4 rounded-[24px] border border-white/85 bg-white/90 p-5 shadow-[0_8px_28px_rgba(15,35,75,0.06)]"
+        >
+          <Input
+            label="Title / Question"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Best approach to cut CI build times on a monorepo?"
+            maxLength={160}
+            required
+          />
+
+          <Textarea
+            label="Description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Explain the problem, constraints, what you tried, and what outcome you need..."
+            rows={5}
+            required
+          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#0F1E33]">
+              Category
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                required
+                className="h-10 rounded-xl border border-[var(--color-border-subtle)] bg-white px-3 text-sm text-[var(--color-text-primary)] focus:border-[#1D6BFF] focus:outline-none"
+              >
+                {categories.length === 0 && <option value="">Loading categories...</option>}
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.slug === 'programming' ? 'Coding (Programming)' : c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#0F1E33]">
+              Visibility
+              <select
+                value={visibility}
+                onChange={(e) => setVisibility(e.target.value as 'public' | 'unlisted')}
+                className="h-10 rounded-xl border border-[var(--color-border-subtle)] bg-white px-3 text-sm text-[var(--color-text-primary)] focus:border-[#1D6BFF] focus:outline-none"
+              >
+                <option value="public">Public (visible in feed)</option>
+                <option value="unlisted">Unlisted (link only)</option>
+              </select>
+            </label>
+          </div>
+
+          <Input
+            label="Tags (comma separated)"
+            value={tagsText}
+            onChange={(e) => setTagsText(e.target.value)}
+            placeholder="e.g. react, performance, coding"
+          />
+
+          {/* Real Media Upload Area */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-[#0F1E33]">Images & Video (optional)</span>
+              <span className="text-xs text-[var(--color-text-muted)]">{mediaItems.length}/6 files • Auto-compressed</span>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf"
+              multiple
+              className="sr-only"
+              onChange={(e) => handleAddMedia(e.target.files)}
+            />
+            {mediaItems.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {mediaItems.map((m) => (
+                  <div key={m.id} className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[var(--color-bg-ice)]">
+                    {m.isVideo ? (
+                      <video src={m.previewUrl} className="h-full w-full object-cover" />
+                    ) : (
+                      <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
+                    )}
+                    {m.progress > 0 && m.progress < 100 && (
+                      <div className="absolute inset-x-0 bottom-0 bg-black/60 p-1">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/30">
+                          <div className="h-full bg-[#38BDF8]" style={{ width: `${m.progress}%` }} />
+                        </div>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${m.file.name}`}
+                      onClick={() => handleRemoveMedia(m.id)}
+                      className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-black/65 text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={mediaItems.length >= 6}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImagePlus className="h-4 w-4" aria-hidden="true" /> Add Photo / Video
+              </Button>
+              <Button
+                type="button"
+                variant={enablePoll ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => setEnablePoll((p) => !p)}
+              >
+                <BarChart3 className="h-4 w-4" aria-hidden="true" /> {enablePoll ? 'Remove Poll' : 'Add Poll'}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setPreviewOpen(true)}>
+                <Eye className="h-4 w-4" aria-hidden="true" /> Preview
+              </Button>
+            </div>
+          </div>
+
+          {/* Real Poll Builder */}
           {enablePoll && (
-            <div className="flex flex-col gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-white/80 p-4">
-              <p className="text-xs font-semibold text-[var(--color-text-primary)]">
-                Community poll options (local preview)
-              </p>
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-[#DCE8F8] bg-[#F5F9FF] p-4">
+              <Input
+                label="Poll question"
+                value={pollQuestion}
+                onChange={(e) => setPollQuestion(e.target.value)}
+                placeholder="e.g. Which approach do you prefer?"
+                maxLength={240}
+              />
               {pollOptions.map((opt, idx) => (
                 <div key={idx} className="flex items-center gap-2">
-                  <Input
+                  <input
+                    type="text"
                     value={opt}
-                    onChange={(e) => {
-                      const next = [...pollOptions];
-                      next[idx] = e.target.value;
-                      setPollOptions(next);
-                    }}
+                    onChange={(e) =>
+                      setPollOptions((prev) => prev.map((o, i) => (i === idx ? e.target.value : o)))
+                    }
                     placeholder={`Option ${idx + 1}`}
-                    aria-label={`Poll option ${idx + 1}`}
+                    maxLength={120}
+                    className="h-9 flex-1 rounded-xl border border-[var(--color-border-subtle)] bg-white px-3 text-sm focus:border-[#1D6BFF] focus:outline-none"
                   />
                   {pollOptions.length > 2 && (
                     <button
                       type="button"
-                      onClick={() => setPollOptions((p) => p.filter((_, i) => i !== idx))}
-                      aria-label="Remove poll option"
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:bg-[var(--color-bg-ice)] cursor-pointer"
+                      aria-label="Remove option"
+                      onClick={() => setPollOptions((prev) => prev.filter((_, i) => i !== idx))}
+                      className="cursor-pointer text-rose-500 hover:text-rose-700"
                     >
-                      <X className="h-4 w-4" aria-hidden="true" />
+                      <X className="h-4 w-4" />
                     </button>
                   )}
                 </div>
               ))}
-              {pollOptions.length < 4 && (
-                <button
+              {pollOptions.length < 6 && (
+                <Button
                   type="button"
-                  onClick={() => setPollOptions((p) => [...p, ''])}
-                  className="w-fit text-xs font-medium text-[var(--color-accent-blue)] hover:underline cursor-pointer"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPollOptions((prev) => [...prev, ''])}
                 >
-                  + Add option
-                </button>
+                  <Plus className="h-3.5 w-3.5" /> Add option
+                </Button>
               )}
             </div>
           )}
 
-          <Input
-            label="Expected outcome (optional)"
-            value={outcome}
-            onChange={(e) => setOutcome(e.target.value)}
-            placeholder="What does a good solution look like?"
-          />
+          {uploadStatus && (
+            <p className="text-xs font-medium text-[#1D6BFF]">{uploadStatus}</p>
+          )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] pt-4">
-            <Button type="button" variant="ghost" onClick={handleClear}>
-              Clear draft
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" disabled={submitting} onClick={() => navigate(-1)}>
+              Cancel
             </Button>
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" onClick={() => setPreviewOpen(true)} className="rounded-full">
-                Preview post
-              </Button>
-              <Button type="submit" variant="primary" isLoading={submitting} className="rounded-full">
-                Publish Problem
-              </Button>
-            </div>
+            <Button type="submit" loading={submitting} disabled={!user}>
+              Publish Post
+            </Button>
           </div>
-        </Card>
+        </form>
+      )}
 
-        {/* Metadata Sidebar */}
-        <aside className="flex flex-col gap-4">
-          <Card glass padding="md" className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--color-text-primary)]">
-              <span>Category</span>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="h-9.5 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-white px-3 text-sm"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--color-text-primary)]">
-              <span>Community (optional)</span>
-              <select
-                value={community}
-                onChange={(e) => setCommunity(e.target.value)}
-                className="h-9.5 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-white px-3 text-sm"
-              >
-                <option value="">General feed</option>
-                {FIXTURE_COMMUNITIES.map((c) => (
-                  <option key={c.id} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-[var(--color-text-primary)]">Tags (up to 6)</span>
-              <div className="flex gap-1.5">
-                <Input
-                  value={tagInput}
-                  onChange={(e) => setTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addTag();
-                    }
-                  }}
-                  placeholder="water, solar..."
-                />
-                <Button type="button" variant="secondary" size="sm" onClick={addTag} className="shrink-0">
-                  Add
-                </Button>
-              </div>
-              {tags.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {tags.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setTags((prev) => prev.filter((item) => item !== t))}
-                      className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accent-blue-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-accent-blue)] cursor-pointer"
-                    >
-                      #{t} <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <Input
-              label="Target deadline (optional)"
-              type="date"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-            />
-
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--color-text-primary)]">
-              <span>Visibility</span>
-              <select
-                value={visibility}
-                onChange={(e) => setVisibility(e.target.value as 'public' | 'unlisted')}
-                className="h-9.5 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-white px-3 text-sm"
-              >
-                <option value="public">Public (discoverable)</option>
-                <option value="unlisted">Unlisted (link only)</option>
-              </select>
-            </label>
-          </Card>
-
-          <Card padding="md" className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-            <p className="mb-1.5 font-semibold text-[var(--color-text-primary)]">
-              Writing tips
-            </p>
-            <ul className="flex list-disc flex-col gap-1 pl-4">
-              <li>State the exact constraint (budget, location, or tooling).</li>
-              <li>Attach a photo or diagram whenever space matters.</li>
-              <li>Mention what you already tried so solutions build forward.</li>
-            </ul>
-          </Card>
-        </aside>
-      </form>
-
-      <Dialog
-        open={previewOpen}
-        onClose={() => setPreviewOpen(false)}
-        title="Post preview"
-        description="Review how your problem brief will appear to the community."
-      >
+      <Dialog open={previewOpen} onClose={() => setPreviewOpen(false)} title="Post Preview" className="max-w-lg">
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-1.5">
-            <CategoryBadge category={category} />
-            {community && <Badge tone="teal">{community}</Badge>}
-          </div>
-          <h3 className="text-lg font-semibold text-[var(--color-text-primary)]">
-            {title || 'Untitled problem'}
-          </h3>
-          <p className="whitespace-pre-line text-sm leading-relaxed text-[var(--color-text-secondary)]">
-            {description || 'Your context and details will appear here.'}
+          <p className="text-xs font-semibold text-[#1D6BFF]">In {selectedCategoryName}</p>
+          <h3 className="text-lg font-bold text-[#0F1E33]">{title || 'Untitled post'}</h3>
+          <p className="whitespace-pre-wrap text-sm text-[var(--color-text-secondary)]">
+            {description || 'Your description will appear here.'}
           </p>
-          {tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {tags.map((t) => (
-                <Tag key={t} label={t} />
-              ))}
+          {enablePoll && pollQuestion && (
+            <div className="rounded-xl bg-[#F5F9FF] p-3 text-sm">
+              <p className="font-semibold text-[#0F1E33]">{pollQuestion}</p>
+              <ul className="mt-1 list-disc pl-5 text-xs text-[var(--color-text-secondary)]">
+                {pollOptions.filter(Boolean).map((o, i) => (
+                  <li key={i}>{o}</li>
+                ))}
+              </ul>
             </div>
           )}
         </div>
       </Dialog>
-    </PageReveal>
+    </div>
   );
+}
+
+interface DetailProblem {
+  id: string;
+  author_id: string;
+  category_id: string;
+  title: string;
+  description: string;
+  status: string;
+  visibility: string;
+  accepted_solution_id: string | null;
+  created_at: string;
+  profiles?: { username: string; display_name: string; avatar_url: string | null; is_verified?: boolean } | null;
+  categories?: { name: string; slug: string } | null;
+}
+
+interface SolutionRow {
+  id: string;
+  problem_id: string;
+  author_id: string;
+  title: string;
+  content: string;
+  votes_score: number;
+  created_at: string;
+  profiles?: { username: string; display_name: string; avatar_url: string | null } | null;
 }
 
 export function ProblemDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  const { showToast } = useToast();
-  const configured = envConfig.isSupabaseConfigured;
+  const { push } = useToast();
+  const navigate = useNavigate();
 
-  const [problem, setProblem] = useState<ProblemRow | null>(null);
+  const [problem, setProblem] = useState<DetailProblem | null>(null);
+  const [media, setMedia] = useState<PostMediaRecord[]>([]);
+  const [poll, setPoll] = useState<PollData | null>(null);
   const [solutions, setSolutions] = useState<SolutionRow[]>([]);
-  const [loading, setLoading] = useState(configured && Boolean(id));
-  const [error, setError] = useState<string | null>(null);
-
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(0);
-  const [commentsCount, setCommentsCount] = useState(0);
+  const [saved, setSaved] = useState(false);
+  const [sharesCount, setSharesCount] = useState(0);
+  const [following, setFollowing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
-  const [replyOpen, setReplyOpen] = useState(false);
-  const [solutionTitle, setSolutionTitle] = useState('');
-  const [solutionBody, setSolutionBody] = useState('');
-  const [submittingSolution, setSubmittingSolution] = useState(false);
+  const [solTitle, setSolTitle] = useState('');
+  const [solContent, setSolContent] = useState('');
+  const [solSubmitting, setSolSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!configured || !id) return;
+    if (!id) return;
     let active = true;
-    void Promise.all([
-      problemService.getProblemById(id),
-      solutionService.listByProblem(id),
-      engagementService.getEngagement([id]),
-    ]).then(([probRes, solRes, engRes]) => {
-      if (!active) return;
-      if (!probRes.ok) {
-        setError(probRes.error.message);
-        setProblem(null);
-      } else {
-        setProblem(probRes.data);
+    const load = async () => {
+      setLoading(true);
+      const client = getSupabaseClient();
+      if (!client) {
+        setLoading(false);
+        return;
       }
-      if (solRes.ok) setSolutions(solRes.data.filter((s) => !s.deleted_at));
+
+      const [probRes, solRes, engRes, mediaRes, pollRes] = await Promise.all([
+        client
+          .from('problems')
+          .select('id, author_id, category_id, title, description, status, visibility, accepted_solution_id, created_at, profiles:author_id(username, display_name, avatar_url), categories:category_id(name, slug)')
+          .eq('id', id)
+          .is('deleted_at', null)
+          .maybeSingle(),
+        solutionService.listByProblem(id),
+        engagementService.getEngagement([id]),
+        (client as unknown as {
+          from: (t: string) => {
+            select: (c: string) => {
+              eq: (k: string, v: string) => {
+                order: (col: string, o: { ascending: boolean }) => Promise<{ data: PostMediaRecord[] | null }>;
+              };
+            };
+          };
+        })
+          .from('post_media')
+          .select('*')
+          .eq('problem_id', id)
+          .order('sort_order', { ascending: true }),
+        (client as unknown as {
+          from: (t: string) => {
+            select: (c: string) => {
+              eq: (k: string, v: string) => {
+                maybeSingle: () => Promise<{
+                  data: {
+                    id: string;
+                    question: string;
+                    expires_at: string | null;
+                    poll_options?: Array<{ id: string; label: string; votes_count: number; sort_order: number }>;
+                  } | null;
+                }>;
+              };
+            };
+          };
+        })
+          .from('polls')
+          .select('id, question, expires_at, poll_options(id, label, votes_count, sort_order)')
+          .eq('problem_id', id)
+          .maybeSingle(),
+      ]);
+
+      if (!active) return;
+
+      const p = probRes.data as unknown as DetailProblem | null;
+      setProblem(p);
+      if (solRes.ok) setSolutions(solRes.data as unknown as SolutionRow[]);
       if (engRes.ok && engRes.data[0]) {
         setLiked(engRes.data[0].liked_by_me);
         setLikesCount(engRes.data[0].likes_count);
-        setCommentsCount(engRes.data[0].comments_count);
+        setSaved(engRes.data[0].saved_by_me);
+        setSharesCount(engRes.data[0].shares_count);
       }
+      if (Array.isArray(mediaRes?.data)) setMedia(mediaRes.data);
+      if (pollRes?.data) {
+        const opts = (pollRes.data.poll_options ?? []).sort((a, b) => a.sort_order - b.sort_order);
+        setPoll({
+          id: pollRes.data.id,
+          question: pollRes.data.question,
+          expires_at: pollRes.data.expires_at,
+          total_votes: opts.reduce((s, o) => s + Number(o.votes_count ?? 0), 0),
+          my_vote_option_id: null,
+          options: opts,
+        });
+      }
+
+      if (p && user) {
+        void engagementService.recordEvent(p.id, 'view');
+        if (p.author_id !== user.id) {
+          const followingIds = await engagementService.listFollowingIds();
+          if (active && followingIds.ok) setFollowing(followingIds.data.includes(p.author_id));
+        }
+      }
+
       setLoading(false);
-    });
-
-    if (user) {
-      void engagementService.recordEvent(id, 'view');
-    }
-
+    };
+    void load();
     return () => {
       active = false;
     };
-  }, [configured, id, user]);
+  }, [id, user]);
 
   const handleToggleLike = async () => {
-    if (!problem) return;
-    if (!user) {
-      showToast('Please sign in to like this problem.', 'info');
+    if (!problem || !user) {
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to like this post.' });
       return;
     }
     const prevLiked = liked;
     const prevCount = likesCount;
     setLiked(!prevLiked);
-    setLikesCount(Math.max(prevCount + (prevLiked ? -1 : 1), 0));
-
+    setLikesCount(Math.max(0, prevCount + (prevLiked ? -1 : 1)));
     const res = await engagementService.togglePostLike(problem.id);
     if (!res.ok) {
       setLiked(prevLiked);
       setLikesCount(prevCount);
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Like failed', description: res.error.message });
       return;
     }
     setLiked(res.data.liked);
     setLikesCount(res.data.count);
   };
 
-  const handleSolutionSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!problem) return;
-    if (!user) {
-      showToast('Please sign in to submit a solution.', 'info');
+  const handleToggleSave = async () => {
+    if (!problem || !user) {
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to save posts.' });
       return;
     }
-    if (solutionTitle.trim().length < 5 || solutionBody.trim().length < 20) {
-      showToast('Add a clear title and at least 20 characters explaining your solution.', 'info');
+    const prev = saved;
+    setSaved(!prev);
+    const res = prev
+      ? await savedService.unsaveProblem(problem.id)
+      : await savedService.saveProblem(problem.id);
+    if (!res.ok) {
+      setSaved(prev);
+      push({ variant: 'error', title: 'Bookmark failed', description: res.error.message });
       return;
     }
+    push({ variant: 'success', title: !prev ? 'Saved to bookmarks' : 'Removed from bookmarks' });
+  };
 
-    setSubmittingSolution(true);
+  const handleShare = async () => {
+    if (!problem) return;
+    const url = `${window.location.origin}/problem/${problem.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: problem.title, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        push({ variant: 'success', title: 'Link copied' });
+      }
+      if (user) {
+        const res = await engagementService.recordEvent(problem.id, 'share');
+        if (res.ok) setSharesCount((c) => c + 1);
+      }
+    } catch {
+      // cancelled
+    }
+  };
+
+  const handleToggleFollow = async () => {
+    if (!problem || !user) {
+      push({ variant: 'error', title: 'Sign in required' });
+      return;
+    }
+    const prev = following;
+    setFollowing(!prev);
+    const res = await engagementService.toggleFollowUser(problem.author_id);
+    if (!res.ok) {
+      setFollowing(prev);
+      return;
+    }
+    setFollowing(res.data.following);
+  };
+
+  const handleSubmitSolution = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!problem || !user) return;
+    if (solTitle.trim().length < 3 || solContent.trim().length < 15) {
+      push({ variant: 'error', title: 'Add more detail', description: 'Include a short title and 15+ character solution.' });
+      return;
+    }
+    setSolSubmitting(true);
     const res = await solutionService.submitSolution({
       problemId: problem.id,
-      title: solutionTitle.trim(),
-      content: solutionBody.trim(),
+      title: solTitle.trim(),
+      content: solContent.trim(),
     });
-    setSubmittingSolution(false);
-
+    setSolSubmitting(false);
     if (!res.ok) {
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Could not submit solution', description: res.error.message });
       return;
     }
-    setSolutions((prev) => [...prev, res.data]);
-    setReplyOpen(false);
-    setSolutionTitle('');
-    setSolutionBody('');
-    showToast('Solution published.', 'success');
+    setSolTitle('');
+    setSolContent('');
+    const refreshed = await solutionService.listByProblem(problem.id);
+    if (refreshed.ok) setSolutions(refreshed.data as unknown as SolutionRow[]);
+    push({ variant: 'success', title: 'Solution submitted!' });
   };
 
   const handleAccept = async (solutionId: string) => {
     if (!problem) return;
     const res = await solutionService.acceptSolution(problem.id, solutionId);
     if (!res.ok) {
-      showToast(res.error.message, 'info');
+      push({ variant: 'error', title: 'Could not accept solution', description: res.error.message });
       return;
     }
-    setProblem((prev) =>
-      prev ? { ...prev, accepted_solution_id: solutionId, status: 'solved' } : prev,
-    );
-    showToast('Accepted solution saved.', 'success');
+    setProblem((prev) => (prev ? { ...prev, accepted_solution_id: solutionId, status: 'solved' } : prev));
+    push({ variant: 'success', title: 'Solution accepted!' });
+  };
+
+  const handleDeletePost = async () => {
+    if (!problem) return;
+    const res = await problemService.softDeleteProblem(problem.id);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Delete failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: 'Post deleted' });
+    navigate(ROUTES.HOME);
   };
 
   if (loading) {
     return (
-      <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-        <Skeleton className="h-64 rounded-[var(--radius-2xl)]" />
-        <Skeleton className="h-40 rounded-[var(--radius-xl)]" />
-      </PageReveal>
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-64 w-full rounded-[24px]" />
+        <Skeleton className="h-40 w-full rounded-[24px]" />
+      </div>
     );
   }
 
   if (!problem) {
     return (
-      <PageReveal className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-        <Link
-          to={ROUTES.PROBLEMS}
-          className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-accent-blue)]"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Problems
-        </Link>
-        <EmptyState
-          image={EDITORIAL_IMAGES.heroStudio}
-          icon={<Lightbulb className="h-5 w-5" aria-hidden="true" />}
-          title={error ? 'Unable to load problem' : 'Nothing here yet. Check back later.'}
-          description={error ?? 'This problem could not be found or is no longer public.'}
-        />
-      </PageReveal>
+      <EmptyState
+        title="Post not found"
+        description="This problem may have been removed or is private."
+        action={
+          <Link to={ROUTES.HOME}>
+            <Button>Back to Home</Button>
+          </Link>
+        }
+      />
     );
   }
 
-  const isAuthor = Boolean(user && user.id === problem.author_id);
+  const isAuthor = user?.id === problem.author_id;
+  const authorUsername = problem.profiles?.username ?? 'member';
+  const authorName = problem.profiles?.display_name ?? authorUsername;
+  const categoryName = problem.categories?.name ?? 'General';
+  const categorySlug = problem.categories?.slug ?? 'general';
+  const visualMedia = media.filter((m) => m.media_type === 'image' || m.media_type === 'video');
 
   return (
-    <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <Link
-        to={ROUTES.PROBLEMS}
-        className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-accent-blue)]"
-      >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Back to Problems
-      </Link>
-
-      <Card padding="none" className="overflow-hidden rounded-[var(--radius-2xl)]">
-        <div className="relative h-48 overflow-hidden bg-[var(--color-bg-ice)] sm:h-56">
-          <img
-            src={EDITORIAL_IMAGES.heroStudio}
-            alt={problem.title}
-            fetchPriority="high"
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/70 via-[#0d1526]/15 to-transparent" />
-          <div className="absolute inset-x-6 bottom-4 flex flex-wrap items-center justify-between gap-2">
-            <Badge tone={problem.status === 'solved' ? 'green' : 'blue'} className="capitalize">
-              {problem.status.replace('_', ' ')}
-            </Badge>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/35 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              {new Date(problem.created_at).toLocaleDateString()}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-5 p-6 sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <h1 className="cs-page-title text-[var(--color-text-primary)]">{problem.title}</h1>
-            <div className="flex items-center gap-1.5">
-              <BookmarkButton />
-              <ShareButton path={`/problems/${problem.id}`} />
+    <div className="flex flex-col gap-5">
+      <article className="rounded-[24px] border border-white/85 bg-white/92 p-5 shadow-[0_8px_28px_rgba(15,35,75,0.06)] sm:p-6">
+        <header className="mb-4 flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link to={`/profile/${authorUsername}`}>
+              <Avatar name={authorName} src={problem.profiles?.avatar_url ?? undefined} size="md" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
+                <Link
+                  to={`/profile/${authorUsername}`}
+                  className="truncate text-[15px] font-bold text-[#0F1E33] hover:text-[#1D6BFF]"
+                >
+                  {authorUsername}
+                </Link>
+                {problem.profiles?.is_verified && <VerifiedBadge />}
+              </div>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                {formatRelativeTime(problem.created_at)} •{' '}
+                <Link to={`/categories/${categorySlug}`} className="font-semibold text-[#1D6BFF] hover:underline">
+                  In {categoryName}
+                </Link>
+              </p>
             </div>
           </div>
 
-          <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[var(--color-text-secondary)]">
-            {problem.description}
-          </p>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] pt-4">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
+            {!isAuthor ? (
               <button
                 type="button"
-                aria-pressed={liked}
-                onClick={() => void handleToggleLike()}
+                onClick={() => void handleToggleFollow()}
                 className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium cursor-pointer transition-all active:scale-95',
-                  liked
-                    ? 'border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)]'
-                    : 'border-[var(--color-border-subtle)] bg-white text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]',
+                  'cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                  following ? 'bg-[#EAF2FF] text-[#1D6BFF]' : 'bg-[#F1F5FA] text-[#162940] hover:bg-[#E4ECF6]',
                 )}
               >
-                <Heart className={cn('h-3.5 w-3.5', liked && 'fill-current')} aria-hidden="true" />
-                <span>{likesCount} likes</span>
+                {following ? 'Following' : 'Follow'}
               </button>
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
-                <Lightbulb className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />
-                {solutions.length} solutions · {commentsCount} comments
-              </span>
-            </div>
-            <Button variant="primary" onClick={() => setReplyOpen(true)} className="rounded-full">
-              Propose a Solution
-            </Button>
+            ) : (
+              <>
+                <Link to={`/problems/${problem.id}/edit`}>
+                  <Button variant="secondary" size="sm">
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </Button>
+                </Link>
+                <Button variant="secondary" size="sm" onClick={() => void handleDeletePost()}>
+                  <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                </Button>
+              </>
+            )}
           </div>
-        </div>
-      </Card>
+        </header>
 
-      <section id="solutions" className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
-          Solutions ({solutions.length})
-        </h2>
-        {solutions.length === 0 ? (
-          <EmptyState
-            icon={<Lightbulb className="h-5 w-5" aria-hidden="true" />}
-            title="Nothing here yet. Check back later."
-            description="No solutions submitted yet. Share a practical step-by-step approach."
-            action={
-              <Button variant="primary" onClick={() => setReplyOpen(true)} className="rounded-full">
-                Submit first solution
-              </Button>
-            }
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {solutions.map((s) => {
-              const accepted = problem.accepted_solution_id === s.id;
-              return (
-                <Card
-                  key={s.id}
-                  padding="md"
-                  className={cn(
-                    'flex flex-col gap-3 rounded-[var(--radius-xl)]',
-                    accepted && 'border-[var(--color-accent-green-border)] bg-[var(--color-accent-green-soft)]/50',
-                  )}
+        <div className="mb-2 flex flex-wrap gap-2">
+          <Badge tone={problem.accepted_solution_id ? 'success' : 'info'}>
+            {problem.accepted_solution_id ? 'Solved' : problem.status}
+          </Badge>
+        </div>
+
+        <h1 className="text-[22px] font-bold leading-snug tracking-[-0.02em] text-[#0F1E33] sm:text-[26px]">
+          {problem.title}
+        </h1>
+        <p className="mt-3 whitespace-pre-wrap text-[15px] leading-[1.65] text-[#2C3E52]">
+          {problem.description}
+        </p>
+
+        {/* Real uploaded media gallery */}
+        {visualMedia.length > 0 && (
+          <div className={cn('mt-4 grid gap-2.5', visualMedia.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
+            {visualMedia.map((m, idx) => {
+              const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
+              const poster = getPublicMediaUrl(m.storage_bucket, m.thumbnail_path);
+              if (!url) return null;
+              return m.media_type === 'video' ? (
+                <video
+                  key={m.id}
+                  src={url}
+                  poster={poster ?? undefined}
+                  controls
+                  preload="metadata"
+                  playsInline
+                  className="max-h-[480px] w-full rounded-2xl bg-black object-contain"
+                />
+              ) : (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setLightboxIdx(idx)}
+                  className="cursor-zoom-in overflow-hidden rounded-2xl bg-[var(--color-bg-ice)]"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-base font-semibold text-[var(--color-text-primary)]">
-                      {s.title}
-                    </h3>
-                    {accepted && (
-                      <Badge tone="green">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Accepted
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text-secondary)]">
-                    {s.content}
-                  </p>
-                  <div className="mt-auto flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3 text-xs text-[var(--color-text-muted)]">
-                    <span>{new Date(s.created_at).toLocaleDateString()}</span>
-                    {isAuthor && !accepted && (
-                      <Button size="sm" variant="solve" onClick={() => void handleAccept(s.id)}>
-                        Accept Solution
-                      </Button>
-                    )}
-                  </div>
-                </Card>
+                  <img src={url} alt={m.alt_text ?? problem.title} className="max-h-[460px] w-full object-cover" />
+                </button>
               );
             })}
           </div>
         )}
-      </section>
 
-      <RealCommentsSection problemId={problem.id} onCountChange={setCommentsCount} />
+        {poll && (
+          <div className="mt-4">
+            <PollWidget initialPoll={poll} />
+          </div>
+        )}
 
-      <Dialog
-        open={replyOpen}
-        onClose={() => setReplyOpen(false)}
-        title="Propose a solution"
-        description={`Contributing to: ${problem.title}`}
-      >
-        <form onSubmit={(e) => void handleSolutionSubmit(e)} className="flex flex-col gap-4">
+        {/* Real persisted engagement bar */}
+        <footer className="mt-5 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-3.5">
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => void handleToggleLike()}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold',
+                liked ? 'text-rose-500' : 'text-[#2C3E52] hover:text-rose-500',
+              )}
+            >
+              <Heart className={cn('h-5 w-5', liked && 'fill-current')} />
+              <span className="tabular-nums">{likesCount}</span>
+            </button>
+            <a href="#comments" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#2C3E52] hover:text-[#1D6BFF]">
+              <MessageCircle className="h-5 w-5" />
+              <span>Discuss</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-[#2C3E52] hover:text-[#1D6BFF]"
+            >
+              <Share2 className="h-4.5 w-4.5" />
+              <span className="tabular-nums">{sharesCount}</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleToggleSave()}
+            aria-pressed={saved}
+            aria-label={saved ? 'Remove bookmark' : 'Bookmark post'}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors',
+              saved ? 'bg-[#EAF2FF] text-[#1D6BFF]' : 'text-[#2C3E52] hover:bg-[#EEF4FF]',
+            )}
+          >
+            <Bookmark className={cn('h-4.5 w-4.5', saved && 'fill-current')} />
+            <span>{saved ? 'Saved' : 'Save'}</span>
+          </button>
+        </footer>
+      </article>
+
+      {/* Solutions Section */}
+      <section className="flex flex-col gap-4 rounded-[24px] border border-white/85 bg-white/90 p-5 shadow-[0_8px_28px_rgba(15,35,75,0.06)]">
+        <h2 className="text-[18px] font-bold text-[#0F1E33]">Solutions ({solutions.length})</h2>
+
+        {solutions.map((s) => {
+          const accepted = problem.accepted_solution_id === s.id;
+          return (
+            <div
+              key={s.id}
+              className={cn(
+                'rounded-2xl border p-4',
+                accepted ? 'border-[#0D8259]/40 bg-[#ECFBF4]' : 'border-[var(--color-border-subtle)] bg-white',
+              )}
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-[#0F1E33]">{s.title}</span>
+                  {accepted && (
+                    <Badge tone="success">
+                      <CheckCircle2 className="h-3 w-3" /> Accepted
+                    </Badge>
+                  )}
+                </div>
+                {isAuthor && !accepted && (
+                  <Button size="sm" variant="secondary" onClick={() => void handleAccept(s.id)}>
+                    Mark Accepted
+                  </Button>
+                )}
+              </div>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#2C3E52]">{s.content}</p>
+              <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+                Shared {formatRelativeTime(s.created_at)}
+              </p>
+            </div>
+          );
+        })}
+
+        <form onSubmit={(e) => void handleSubmitSolution(e)} className="flex flex-col gap-2.5 border-t border-[var(--color-border-subtle)] pt-4">
+          <h3 className="text-sm font-semibold text-[#0F1E33]">Contribute a Solution</h3>
           <Input
-            label="Solution title"
-            value={solutionTitle}
-            onChange={(e) => setSolutionTitle(e.target.value)}
-            placeholder="Summarize your approach in one line"
+            value={solTitle}
+            onChange={(e) => setSolTitle(e.target.value)}
+            placeholder="Solution headline"
+            disabled={!user}
           />
           <Textarea
-            label="Step-by-step explanation"
-            rows={5}
-            value={solutionBody}
-            onChange={(e) => setSolutionBody(e.target.value)}
-            placeholder="Outline materials, cost, trade-offs, and implementation steps..."
+            value={solContent}
+            onChange={(e) => setSolContent(e.target.value)}
+            placeholder={user ? 'Explain step-by-step how to solve this problem...' : 'Sign in to submit a solution.'}
+            rows={3}
+            disabled={!user}
           />
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setReplyOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" isLoading={submittingSolution} className="rounded-full">
-              Submit Proposal
+          <div className="flex justify-end">
+            <Button type="submit" loading={solSubmitting} disabled={!user}>
+              <Send className="h-3.5 w-3.5" /> Submit Solution
             </Button>
           </div>
         </form>
-      </Dialog>
-    </PageReveal>
+      </section>
+
+      {/* Real Hydrated Comments */}
+      <div className="rounded-[24px] border border-white/85 bg-white/90 p-5 shadow-[0_8px_28px_rgba(15,35,75,0.06)]">
+        <RealCommentsSection problemId={problem.id} />
+      </div>
+
+      <MediaLightbox media={visualMedia} initialIndex={lightboxIdx} onClose={() => setLightboxIdx(null)} />
+    </div>
   );
 }
 
 export function SolutionsPage() {
-  const configured = envConfig.isSupabaseConfigured;
-  const [tab, setTab] = useState<'most_helpful' | 'trending' | 'latest'>('most_helpful');
-  const [query, setQuery] = useState('');
   const [items, setItems] = useState<FeedItem[]>([]);
-  const [loading, setLoading] = useState(configured);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!configured) return;
     let active = true;
-    void recommendationService.getFeed({ mode: tab, limit: 24 }).then((res) => {
+    const load = async () => {
+      setLoading(true);
+      const res = await recommendationService.getFeed({ mode: 'most_helpful', limit: 24 });
       if (!active) return;
-      setItems(res.ok ? res.data.filter((r) => r.solutions_count > 0 || r.status === 'solved') : []);
+      if (res.ok) {
+        setItems(res.data);
+      } else {
+        setError(res.error.message);
+      }
       setLoading(false);
-    });
+    };
+    void load();
     return () => {
       active = false;
     };
-  }, [configured, tab]);
-
-  const list = query.trim()
-    ? items.filter((s) => {
-        const q = query.trim().toLowerCase();
-        return s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q);
-      })
-    : items;
+  }, []);
 
   return (
-    <PageReveal className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <div className="relative overflow-hidden rounded-[var(--radius-2xl)] border border-white/90 bg-white shadow-[var(--shadow-sm)]">
-        <div className="grid items-center sm:grid-cols-[1.2fr_0.8fr]">
-          <div className="p-6 sm:p-8">
-            <Badge tone="green" className="mb-3">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Verified Knowledge
-            </Badge>
-            <h1 className="cs-page-title text-[var(--color-text-primary)]">Solutions library</h1>
-            <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-[var(--color-text-secondary)]">
-              Compare accepted proposals and real community solutions side by side.
-            </p>
-          </div>
-          <div className="hidden h-full min-h-[190px] overflow-hidden sm:block">
-            <img
-              src={EDITORIAL_IMAGES.engineering}
-              alt="Clean energy microgrid engineering architecture"
-              fetchPriority="high"
-              className="h-full w-full object-cover"
-            />
-          </div>
-        </div>
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Helpful Solutions</h1>
+        <p className="text-sm text-[var(--color-text-secondary)]">
+          Community problems with top-rated and accepted answers.
+        </p>
       </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Tabs
-          ariaLabel="Solutions filter"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'most_helpful', label: 'Most Helpful' },
-            { value: 'trending', label: 'Trending' },
-            { value: 'latest', label: 'Latest' },
-          ]}
-        />
-        <SearchBar value={query} onChange={setQuery} placeholder="Search solutions..." className="sm:w-56" />
-      </div>
-
+      {error && <Alert variant="warning">{error}</Alert>}
       {loading ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {[1, 2].map((i) => (
-            <Skeleton key={i} className="h-52 rounded-[var(--radius-xl)]" />
-          ))}
-        </div>
-      ) : list.length === 0 ? (
-        <EmptyState
-          image={EDITORIAL_IMAGES.engineering}
-          icon={<CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
-          title="Nothing here yet. Check back later."
-          description="Problems with submitted or accepted solutions will appear here automatically."
-        />
+        <Skeleton className="h-52 w-full rounded-[24px]" />
+      ) : items.length === 0 ? (
+        <EmptyState title="No solutions yet" description="Contribute the first solution to an open problem." />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {list.map((item) => (
+        <div className="flex flex-col gap-4">
+          {items.map((item) => (
             <LiveFeedCard key={item.id} item={item} />
           ))}
         </div>
       )}
-    </PageReveal>
+    </div>
   );
 }

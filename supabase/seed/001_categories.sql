@@ -12,7 +12,8 @@ VALUES
   ('Productivity', 'productivity', 'Time management, documentation habits, team coordination, and focus.', 'check-square', 8, true),
   ('Career', 'career', 'Skill development, interviewing, mentorship, and career transitions.', 'compass', 9, true),
   ('Community', 'community', 'Local civic improvements, volunteering, public spaces, and shared initiatives.', 'users', 10, true),
-  ('General', 'general', 'Everyday questions and practical problems that span multiple disciplines.', 'message-circle', 11, true)
+  ('Automation', 'automation', 'Workflows, scripts, no-code pipelines, and repetitive process optimization.', 'zap', 11, true),
+  ('General', 'general', 'Everyday questions and practical problems that span multiple disciplines.', 'message-circle', 12, true)
 ON CONFLICT (slug) DO UPDATE SET
   name = EXCLUDED.name,
   description = EXCLUDED.description,
