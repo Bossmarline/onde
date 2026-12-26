@@ -76,6 +76,14 @@ test('All ordered Supabase migrations exist and enable RLS on all 23 tables', ()
     'story_reactions',
     'user_topic_signals',
     'search_history',
+    'platform_settings',
+    'homepage_banners',
+    'support_tickets',
+    'user_warnings',
+    'reputation_history',
+    'admin_login_logs',
+    'scheduled_announcements',
+    'system_error_logs',
   ];
 
   for (const table of requiredTables) {
@@ -98,6 +106,10 @@ test('All ordered Supabase migrations exist and enable RLS on all 23 tables', ()
   assert.match(combined, /FUNCTION public\.get_profile_stats\(/);
   assert.match(combined, /FUNCTION public\.get_comments_with_meta\(/);
   assert.match(combined, /FUNCTION public\.get_personalized_categories\(/);
+  assert.match(combined, /FUNCTION public\.is_owner_super_admin\(/);
+  assert.match(combined, /ekanshtwr@gmail\.com/);
+  assert.match(combined, /FUNCTION public\.admin_get_dashboard_stats\(/);
+  assert.match(combined, /FUNCTION public\.admin_update_user_controls\(/);
   assert.doesNotMatch(combined, /service_role/i);
 });
 
@@ -110,16 +122,23 @@ test('Public signup trigger assigns ONLY standard user role', () => {
   assert.doesNotMatch(m5, /VALUES \(NEW\.id, '(admin|super_admin|moderator)'\)/);
 });
 
-test('Public layouts expose zero public Admin links and router wraps /admin in AdminRoute', () => {
+test('Public and app layouts expose zero Admin links and router locks /admin strictly to owner super_admin', () => {
   const bottomDock = fs.readFileSync(path.join(root, 'src', 'components', 'layout', 'BottomDock.tsx'), 'utf8');
   const publicLayout = fs.readFileSync(path.join(root, 'src', 'components', 'layout', 'PublicLayout.tsx'), 'utf8');
+  const appLayout = fs.readFileSync(path.join(root, 'src', 'components', 'layout', 'AppLayout.tsx'), 'utf8');
   const router = fs.readFileSync(path.join(root, 'src', 'app', 'router.tsx'), 'utf8');
 
   assert.doesNotMatch(bottomDock, /ROUTES\.ADMIN|to:\s*['"]\/admin/);
   assert.doesNotMatch(publicLayout, /ROUTES\.ADMIN|to=["']\/admin/);
-  assert.match(router, /<AdminRoute allowedRoles=\{\['super_admin', 'admin', 'moderator'\]\}>/);
-  assert.match(router, /<AdminRoute allowedRoles=\{\['super_admin', 'admin'\]\}>/);
+  assert.doesNotMatch(appLayout, /ROUTES\.ADMIN|to=["']\/admin/);
+  assert.match(router, /<AdminRoute ownerOnly allowedRoles=\{\['super_admin'\]\}>/);
   assert.match(router, /ROUTES\.UNAUTHORIZED/);
+});
+
+test('All legacy demo fixture and mock repository files are removed', () => {
+  assert.equal(fs.existsSync(path.join(root, 'src', 'data', 'fixtures.ts')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'repositories', 'crowdSolveRepository.ts')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'components', 'common', 'FixtureNotice.tsx')), false);
 });
 
 test('Seed script includes all 11 initial categories', () => {

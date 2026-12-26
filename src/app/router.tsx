@@ -140,8 +140,53 @@ const AdminUsersPage = lazy(() =>
 const AdminProblemsPage = lazy(() =>
   import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminProblemsPage })),
 );
+const AdminSolutionsPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminSolutionsPage })),
+);
+const AdminCommentsPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminCommentsPage })),
+);
 const AdminReportsPage = lazy(() =>
   import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminReportsPage })),
+);
+const AdminReputationPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminReputationPage })),
+);
+const AdminCategoriesPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminCategoriesPage })),
+);
+const AdminHomepagePage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminHomepagePage })),
+);
+const AdminNotificationsPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminNotificationsPage })),
+);
+const AdminMessagesPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminMessagesPage })),
+);
+const AdminMediaPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminMediaPage })),
+);
+const AdminAnalyticsPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminAnalyticsPage })),
+);
+const AdminRolesPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminRolesPage })),
+);
+const AdminSecurityPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminSecurityPage })),
+);
+const AdminSupportPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminSupportPage })),
+);
+const AdminHealthPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminHealthPage })),
+);
+const AdminTrashPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminTrashPage })),
+);
+const AdminControlsPage = lazy(() =>
+  import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminControlsPage })),
 );
 const AdminCommunitiesPage = lazy(() =>
   import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminCommunitiesPage })),
@@ -228,32 +273,35 @@ export const router = createBrowserRouter([
   },
   {
     element: (
-      <AdminRoute allowedRoles={['super_admin', 'admin', 'moderator']}>
+      <AdminRoute ownerOnly allowedRoles={['super_admin']}>
         <AdminLayout />
       </AdminRoute>
     ),
     children: [
       { path: ROUTES.ADMIN, element: withSuspense(<AdminOverviewPage />) },
-      {
-        path: ROUTES.ADMIN_USERS,
-        element: (
-          <AdminRoute allowedRoles={['super_admin', 'admin']}>
-            {withSuspense(<AdminUsersPage />)}
-          </AdminRoute>
-        ),
-      },
+      { path: ROUTES.ADMIN_USERS, element: withSuspense(<AdminUsersPage />) },
+      { path: ROUTES.ADMIN_POSTS, element: withSuspense(<AdminProblemsPage />) },
       { path: ROUTES.ADMIN_PROBLEMS, element: withSuspense(<AdminProblemsPage />) },
+      { path: ROUTES.ADMIN_SOLUTIONS, element: withSuspense(<AdminSolutionsPage />) },
+      { path: ROUTES.ADMIN_COMMENTS, element: withSuspense(<AdminCommentsPage />) },
       { path: ROUTES.ADMIN_REPORTS, element: withSuspense(<AdminReportsPage />) },
+      { path: ROUTES.ADMIN_REPUTATION, element: withSuspense(<AdminReputationPage />) },
+      { path: ROUTES.ADMIN_CATEGORIES, element: withSuspense(<AdminCategoriesPage />) },
+      { path: ROUTES.ADMIN_HOMEPAGE, element: withSuspense(<AdminHomepagePage />) },
+      { path: ROUTES.ADMIN_NOTIFICATIONS, element: withSuspense(<AdminNotificationsPage />) },
+      { path: ROUTES.ADMIN_MESSAGES, element: withSuspense(<AdminMessagesPage />) },
+      { path: ROUTES.ADMIN_MEDIA, element: withSuspense(<AdminMediaPage />) },
+      { path: ROUTES.ADMIN_ANALYTICS, element: withSuspense(<AdminAnalyticsPage />) },
+      { path: ROUTES.ADMIN_ROLES, element: withSuspense(<AdminRolesPage />) },
+      { path: ROUTES.ADMIN_SECURITY, element: withSuspense(<AdminSecurityPage />) },
+      { path: ROUTES.ADMIN_SUPPORT, element: withSuspense(<AdminSupportPage />) },
+      { path: ROUTES.ADMIN_HEALTH, element: withSuspense(<AdminHealthPage />) },
+      { path: ROUTES.ADMIN_TRASH, element: withSuspense(<AdminTrashPage />) },
+      { path: ROUTES.ADMIN_CONTROLS, element: withSuspense(<AdminControlsPage />) },
       { path: ROUTES.ADMIN_COMMUNITIES, element: withSuspense(<AdminCommunitiesPage />) },
       { path: ROUTES.ADMIN_MODERATION, element: withSuspense(<AdminModerationPage />) },
-      {
-        path: ROUTES.ADMIN_SETTINGS,
-        element: (
-          <AdminRoute allowedRoles={['super_admin', 'admin']}>
-            {withSuspense(<AdminSettingsPage />)}
-          </AdminRoute>
-        ),
-      },
+      { path: ROUTES.ADMIN_AUDIT, element: withSuspense(<AdminModerationPage />) },
+      { path: ROUTES.ADMIN_SETTINGS, element: withSuspense(<AdminSettingsPage />) },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

@@ -30,11 +30,22 @@ export { tagService } from './tagService';
 export { reportService } from './reportService';
 export {
   adminService,
+  exportRowsToCsv,
+  type AdminDashboardStats,
   type AdminUserRow,
   type AdminReportRow,
   type AdminModerationLogRow,
   type AdminActivityLogRow,
   type AdminOverviewStats,
+  type AdminProblemRow,
+  type AdminSolutionRow,
+  type AdminCommentRow,
+  type AdminCategoryRow,
+  type AdminBannerRow,
+  type AdminSupportTicketRow,
+  type AdminMediaRow,
+  type AdminPlatformSettings,
+  type AdminSystemHealth,
 } from './adminService';
 export {
   challengeService,

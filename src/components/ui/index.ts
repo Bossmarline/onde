@@ -9,7 +9,6 @@ export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { Dialog, type DialogProps } from './Dialog';
 export { Tabs, type TabsProps, type TabOption } from './Tabs';
 export { SearchBar, type SearchBarProps } from './SearchBar';
-export { StatusBadge, CategoryBadge, Tag } from './Tags';
 export { VoteButton, BookmarkButton, ShareButton } from './ActionButtons';
 export { ToastProvider, useToast } from './Toast';
 export { Breadcrumbs, type BreadcrumbItem } from './Breadcrumbs';

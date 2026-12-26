@@ -1,27 +1,34 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, Compass, Home, Plus, Search, User, Users, Bookmark, Settings, ShieldCheck } from 'lucide-react';
+import { Bell, Compass, Home, Plus, Search, User, Users, Bookmark, Settings } from 'lucide-react';
 import { ROUTES } from '@/constants';
 import { useAuth } from '@/hooks/useAuth';
 import { notificationService } from '@/services';
+import { getSupabaseClient } from '@/lib/supabase';
 import { BrandLogo, ScrollProgressBar } from '@/components/common';
 import { Avatar } from '@/components/ui';
 import { BottomDock } from './BottomDock';
 import { cn } from '@/lib/utilities';
 
+/**
+ * Primary application shell.
+ * IMPORTANT: Intentionally exposes ZERO Admin links, buttons, or references anywhere in the UI.
+ */
 export function AppLayout() {
-  const { user, profile, isModeratorOrAdmin } = useAuth();
+  const { user, profile } = useAuth();
   const { pathname } = useLocation();
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     let active = true;
-    if (!user) {
-      return;
-    }
+    if (!user) return;
     notificationService.getUnreadCount().then((c) => {
       if (active) setUnreadCount(c);
     });
+    const client = getSupabaseClient();
+    if (client) {
+      void (client as unknown as { rpc: (fn: string) => Promise<unknown> }).rpc('touch_last_seen');
+    }
     const timer = window.setInterval(() => {
       notificationService.getUnreadCount().then((c) => {
         if (active) setUnreadCount(c);
@@ -54,13 +61,11 @@ export function AppLayout() {
         Skip to main content
       </a>
 
-      {/* Compact, translucent macOS top header matching reference mockup */}
       <header className="cs-header sticky top-0 z-40">
         <div className="mx-auto flex h-[60px] w-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-6">
             <BrandLogo to={ROUTES.HOME} showVerified />
 
-            {/* Subtle desktop-only nav links */}
             <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
               {desktopLinks.map((item) => {
                 const Icon = item.icon;
@@ -82,22 +87,6 @@ export function AppLayout() {
                   </NavLink>
                 );
               })}
-              {isModeratorOrAdmin && (
-                <NavLink
-                  to={ROUTES.ADMIN}
-                  className={({ isActive }) =>
-                    cn(
-                      'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors',
-                      isActive
-                        ? 'bg-[#EAF2FF] text-[#1D6BFF]'
-                        : 'text-[var(--color-text-secondary)] hover:bg-white/75 hover:text-[var(--color-text-primary)]',
-                    )
-                  }
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Admin</span>
-                </NavLink>
-              )}
             </nav>
           </div>
 
@@ -151,7 +140,6 @@ export function AppLayout() {
         <ScrollProgressBar />
       </header>
 
-      {/* Focused, comfortable reading width social canvas */}
       <main
         id="main-content"
         className="mx-auto w-full max-w-[760px] flex-1 px-3 py-3 pb-28 sm:px-5 sm:py-5 lg:max-w-[780px] lg:pb-14"

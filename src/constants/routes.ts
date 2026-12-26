@@ -48,13 +48,30 @@ export const ROUTES = {
   SETTINGS: '/settings',
   SETTINGS_PROFILE: '/settings/profile',
 
-  // Administration
+  // Administration (Owner Super Admin only — zero public links)
   ADMIN: '/admin',
   ADMIN_USERS: '/admin/users',
+  ADMIN_POSTS: '/admin/posts',
   ADMIN_PROBLEMS: '/admin/problems',
+  ADMIN_SOLUTIONS: '/admin/solutions',
+  ADMIN_COMMENTS: '/admin/comments',
   ADMIN_REPORTS: '/admin/reports',
+  ADMIN_REPUTATION: '/admin/reputation',
+  ADMIN_CATEGORIES: '/admin/categories',
+  ADMIN_HOMEPAGE: '/admin/homepage',
+  ADMIN_NOTIFICATIONS: '/admin/notifications',
+  ADMIN_MESSAGES: '/admin/messages',
+  ADMIN_MEDIA: '/admin/media',
+  ADMIN_ANALYTICS: '/admin/analytics',
+  ADMIN_ROLES: '/admin/roles',
+  ADMIN_SECURITY: '/admin/security',
   ADMIN_COMMUNITIES: '/admin/communities',
   ADMIN_MODERATION: '/admin/moderation',
+  ADMIN_AUDIT: '/admin/audit',
+  ADMIN_SUPPORT: '/admin/support',
+  ADMIN_HEALTH: '/admin/health',
+  ADMIN_TRASH: '/admin/trash',
+  ADMIN_CONTROLS: '/admin/controls',
   ADMIN_SETTINGS: '/admin/settings',
 } as const;
 

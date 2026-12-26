@@ -378,12 +378,12 @@ export function LiveFeedCard({
         </header>
 
         {/* Post Title & Description (clicks navigate to full detail page) */}
-        <Link to={`/problem/${item.id}`} className="block no-underline">
-          <h3 className="text-[16.5px] font-semibold leading-[1.35] tracking-[-0.015em] text-[#0F1E33] hover:text-[#1D6BFF]">
+        <Link to={`/problem/${item.id}`} className="block min-w-0 no-underline">
+          <h3 className="break-words text-[16.5px] font-semibold leading-[1.35] tracking-[-0.015em] text-[#0F1E33] hover:text-[#1D6BFF]">
             {item.title}
           </h3>
           {item.description && (
-            <p className="mt-1.5 line-clamp-3 text-[14px] leading-[1.55] text-[#435366]">
+            <p className="mt-1.5 line-clamp-3 break-words [overflow-wrap:anywhere] text-[14px] leading-[1.55] text-[#435366]">
               {item.description}
             </p>
           )}

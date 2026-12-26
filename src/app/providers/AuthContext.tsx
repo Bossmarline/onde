@@ -4,6 +4,8 @@ import type { UserRole } from '@/types';
 import { envConfig } from '@/lib/supabase';
 import { authService, type UserProfileRecord } from '@/services';
 
+export const OWNER_SUPER_ADMIN_EMAIL = 'ekanshtwr@gmail.com';
+
 export interface AuthContextValue {
   user: User | null;
   session: Session | null;
@@ -12,6 +14,7 @@ export interface AuthContextValue {
   isSuspended: boolean;
   isAuthenticated: boolean;
   isSuperAdmin: boolean;
+  isOwnerSuperAdmin: boolean;
   isAdmin: boolean;
   isModeratorOrAdmin: boolean;
   loading: boolean;
@@ -105,6 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const isAuthenticated = Boolean(user && session && !isSuspended);
   const isSuperAdmin = isAuthenticated && role === 'super_admin';
+  const isOwnerSuperAdmin =
+    isSuperAdmin && (user?.email ?? '').trim().toLowerCase() === OWNER_SUPER_ADMIN_EMAIL;
   const isAdmin = isAuthenticated && (role === 'super_admin' || role === 'admin');
   const isModeratorOrAdmin =
     isAuthenticated && (role === 'super_admin' || role === 'admin' || role === 'moderator');
@@ -119,6 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isSuspended,
         isAuthenticated,
         isSuperAdmin,
+        isOwnerSuperAdmin,
         isAdmin,
         isModeratorOrAdmin,
         loading,
