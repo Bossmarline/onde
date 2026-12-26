@@ -1,396 +1,342 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AtSign,
+  Award,
   Bell,
-  Bookmark,
+  BellRing,
   CheckCheck,
   CheckCircle2,
+  Download,
+  Flame,
   Heart,
+  ImagePlus,
+  KeyRound,
+  Lightbulb,
   LogOut,
   MessageCircle,
   MessageSquare,
+  Monitor,
+  Moon,
+  Palette,
+  Repeat2,
   Settings,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Trash2,
+  TrendingUp,
   Trophy,
   Upload,
+  User,
   UserPlus,
   Users,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import { ROUTES } from '@/constants';
 import {
   attachmentService,
   authService,
+  categoryService,
+  downloadJsonExport,
   engagementService,
+  gamificationService,
   getNotificationTargetRoute,
+  levelFromPoints,
   notificationService,
+  privacyService,
   profileService,
   recommendationService,
-  savedService,
-  type FeedItem,
-  type LeaderboardEntry,
+  type LeaderboardPeriod,
+  type MfaFactorSummary,
+  type NotificationPrefs,
   type NotificationRecord,
+  type PeriodLeaderboardEntry,
   type PersonalizedCategory,
-  type ProfileStatsRecord,
-  type UserSolutionSummary,
+  type SafetyUserSummary,
+  type TotpEnrollmentResult,
 } from '@/services';
+import type { CategoryRow } from '@/services/categoryService';
+import type { FontSizePreferenceDb, ThemePreferenceDb } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
-import { LiveFeedCard } from '@/components/domain';
+import { usePreferences } from '@/app/providers/PreferencesContext';
+import { SUPPORTED_LOCALES, useTranslation, type Locale } from '@/lib/i18n';
+import { PageReveal } from '@/components/common';
 import { VerifiedBadge } from '@/components/social';
 import {
   Alert,
   Avatar,
   Badge,
   Button,
+  Card,
+  ConfirmationDialog,
   EmptyState,
   Input,
   Skeleton,
   Tabs,
   Textarea,
+  Toggle,
   useToast,
 } from '@/components/ui';
 import { cn, formatRelativeTime } from '@/lib/utilities';
 
+export { MessagesPage } from './MessagesPage';
+export { ProfilePage } from './ProfilePage';
+
+function toSafeQrSrc(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('data:image/')) return trimmed;
+  if (trimmed.startsWith('<svg')) {
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+  }
+  return null;
+}
+
 export function LeaderboardPage() {
-  const [rows, setRows] = useState<LeaderboardEntry[]>([]);
+  const [period, setPeriod] = useState<LeaderboardPeriod>('all');
+  const [categoryId, setCategoryId] = useState<string>('');
+  const [categories, setCategories] = useState<CategoryRow[]>([]);
+  const [rows, setRows] = useState<PeriodLeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
-      setLoading(true);
-      const res = await engagementService.listRealContributors(30);
-      if (!active) return;
-      if (res.ok) setRows(res.data);
-      else setError(res.error.message);
-      setLoading(false);
-    };
-    void load();
+    void categoryService.listActive().then((res) => {
+      if (active && res.ok) setCategories(res.data);
+    });
     return () => {
       active = false;
     };
   }, []);
 
-  return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-          <Trophy className="h-5 w-5 text-amber-500" aria-hidden="true" /> Contributors
-        </h1>
-        <p className="text-sm text-[var(--color-text-secondary)]">
-          Ranked strictly from real submitted and accepted solutions in the database.
-        </p>
-      </div>
-
-      {error && <Alert variant="warning">{error}</Alert>}
-
-      {loading ? (
-        <div className="flex flex-col gap-2.5">
-          <Skeleton className="h-16 w-full rounded-2xl" />
-          <Skeleton className="h-16 w-full rounded-2xl" />
-        </div>
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title="No contributors yet"
-          description="As members publish problems and accepted solutions, real rankings appear here."
-        />
-      ) : (
-        <div className="flex flex-col gap-2.5">
-          {rows.map((row, idx) => (
-            <Link
-              key={row.id}
-              to={`/profile/${row.username}`}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-white/85 bg-white/90 p-3.5 no-underline shadow-sm transition-shadow hover:shadow-md"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="w-6 text-center text-sm font-bold tabular-nums text-[var(--color-text-muted)]">
-                  #{idx + 1}
-                </span>
-                <Avatar name={row.display_name} src={row.avatar_url ?? undefined} size="md" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#0F1E33]">{row.display_name}</p>
-                  <p className="truncate text-xs text-[var(--color-text-muted)]">@{row.username}</p>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-bold tabular-nums text-[#1D6BFF]">{row.reputation} pts</p>
-                <p className="text-[11px] text-[var(--color-text-muted)]">
-                  {row.solutions_count} solutions • {row.accepted_count} accepted
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function ProfilePage() {
-  const { username } = useParams<{ username: string }>();
-  const { user, profile: authProfile } = useAuth();
-  const { push } = useToast();
-
-  const [profile, setProfile] = useState<ProfileStatsRecord | null>(null);
-  const [posts, setPosts] = useState<FeedItem[]>([]);
-  const [solutions, setSolutions] = useState<UserSolutionSummary[]>([]);
-  const [savedPosts, setSavedPosts] = useState<Array<{ id: string; title: string; created_at: string }>>([]);
-  const [tab, setTab] = useState<'posts' | 'solutions' | 'saved'>('posts');
-  const [loading, setLoading] = useState(true);
-  const [followBusy, setFollowBusy] = useState(false);
-
-  const resolvedUsername = username ?? authProfile?.username ?? '';
-
   useEffect(() => {
-    if (!resolvedUsername) return;
     let active = true;
-    const load = async () => {
+    void (async () => {
       setLoading(true);
-      const res = await profileService.getByUsername(resolvedUsername);
-      if (!active) return;
-      if (res.ok && res.data) {
-        setProfile(res.data);
-        const [postsRes, solsRes] = await Promise.all([
-          profileService.listUserProblems(res.data.id, 24),
-          profileService.listUserSolutions(res.data.id, 24),
-        ]);
-        if (!active) return;
-        if (postsRes.ok) setPosts(postsRes.data);
-        if (solsRes.ok) setSolutions(solsRes.data);
+      setError(null);
+      setNotice(null);
 
-        if (user?.id === res.data.id) {
-          const savedRes = await savedService.listSavedProblems(24);
-          if (active && savedRes.ok) {
-            setSavedPosts(
-              savedRes.data.map((s) => ({
-                id: s.problem_id,
-                title: `Saved post (${s.problem_id.slice(0, 8)})`,
-                created_at: s.created_at,
-              })),
-            );
-          }
+      const res = await gamificationService.getLeaderboard(period, {
+        categoryId: categoryId || null,
+        limit: 30,
+      });
+      if (!active) return;
+
+      if (res.ok) {
+        setRows(res.data);
+      } else if (res.error.code === 'MIGRATION_REQUIRED' && period === 'all' && !categoryId) {
+        const fb = await engagementService.listRealContributors(30);
+        if (!active) return;
+        if (fb.ok) {
+          setRows(
+            fb.data.map((entry) => ({
+              ...entry,
+              is_verified: false,
+              badges_count: 0,
+              current_streak: 0,
+              period_points: entry.reputation,
+            })),
+          );
+          setNotice('Period and category leaderboards activate once Migration 009 is applied. Showing global DB contributors.');
+        } else {
+          setError(fb.error.message);
         }
       } else {
-        setProfile(null);
+        setRows([]);
+        setError(res.error.message);
       }
       setLoading(false);
-    };
-    void load();
+    })();
     return () => {
       active = false;
     };
-  }, [resolvedUsername, user?.id]);
-
-  const handleToggleFollow = async () => {
-    if (!profile || !user) {
-      push({ variant: 'error', title: 'Sign in required', description: 'Log in to follow members.' });
-      return;
-    }
-    setFollowBusy(true);
-    const res = await engagementService.toggleFollowUser(profile.id);
-    setFollowBusy(false);
-    if (!res.ok) {
-      push({ variant: 'error', title: 'Follow failed', description: res.error.message });
-      return;
-    }
-    setProfile((prev) =>
-      prev ? { ...prev, is_following: res.data.following, followers_count: res.data.followersCount } : prev,
-    );
-  };
-
-  if (loading) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-44 w-full rounded-[24px]" />
-        <Skeleton className="h-32 w-full rounded-[24px]" />
-      </div>
-    );
-  }
-
-  if (!profile) {
-    return (
-      <EmptyState
-        icon={<Users className="h-6 w-6" />}
-        title="Profile not found"
-        description={`No member found with username "@${resolvedUsername}".`}
-        action={
-          <Link to={ROUTES.HOME}>
-            <Button>Back to Home</Button>
-          </Link>
-        }
-      />
-    );
-  }
-
-  const isOwn = user?.id === profile.id;
+  }, [period, categoryId]);
 
   return (
-    <div className="flex flex-col gap-5">
-      <section className="rounded-[26px] border border-white/85 bg-white/92 p-5 shadow-[0_10px_30px_rgba(15,35,75,0.07)] sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <Avatar name={profile.display_name} src={profile.avatar_url ?? undefined} size="lg" className="h-16 w-16 text-lg" />
-            <div className="min-w-0">
-              <h1 className="flex items-center gap-1.5 text-[22px] font-bold text-[#0F1E33]">
-                <span className="truncate">{profile.display_name}</span>
-                {profile.is_verified && <VerifiedBadge className="h-5 w-5" />}
-              </h1>
-              <p className="text-sm text-[var(--color-text-muted)]">@{profile.username}</p>
-              {profile.bio && (
-                <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#435366]">{profile.bio}</p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {isOwn ? (
-              <Link to={ROUTES.SETTINGS_PROFILE}>
-                <Button variant="secondary" size="sm">
-                  <Settings className="h-4 w-4" /> Edit Profile
-                </Button>
-              </Link>
-            ) : (
-              <Button
-                variant={profile.is_following ? 'secondary' : 'primary'}
-                size="sm"
-                loading={followBusy}
-                onClick={() => void handleToggleFollow()}
-              >
-                {profile.is_following ? 'Following' : 'Follow'}
-              </Button>
-            )}
-          </div>
+    <PageReveal className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="cs-page-title flex items-center gap-2 text-[var(--color-text-primary)]">
+            <Trophy className="h-6 w-6 text-[var(--color-accent-amber)]" aria-hidden="true" />
+            Leaderboard
+          </h1>
+          <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+            Ranked strictly from real submitted solutions, accepted answers, and earned points.
+          </p>
         </div>
 
-        {/* Real DB counts */}
-        <div className="mt-5 grid grid-cols-3 gap-3 border-t border-[var(--color-border-subtle)] pt-4 sm:grid-cols-5">
-          <div>
-            <p className="text-lg font-bold tabular-nums text-[#0F1E33]">{profile.followers_count}</p>
-            <p className="text-xs text-[var(--color-text-muted)]">Followers</p>
-          </div>
-          <div>
-            <p className="text-lg font-bold tabular-nums text-[#0F1E33]">{profile.following_count}</p>
-            <p className="text-xs text-[var(--color-text-muted)]">Following</p>
-          </div>
-          <div>
-            <p className="text-lg font-bold tabular-nums text-[#1D6BFF]">{profile.reputation}</p>
-            <p className="text-xs text-[var(--color-text-muted)]">Reputation</p>
-          </div>
-          <div className="hidden sm:block">
-            <p className="text-lg font-bold tabular-nums text-[#0F1E33]">{posts.length}</p>
-            <p className="text-xs text-[var(--color-text-muted)]">Posts</p>
-          </div>
-          <div className="hidden sm:block">
-            <p className="text-lg font-bold tabular-nums text-[#0D8259]">{profile.accepted_count}</p>
-            <p className="text-xs text-[var(--color-text-muted)]">Accepted</p>
-          </div>
-        </div>
-      </section>
+        <select
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+          aria-label="Filter leaderboard by category"
+          className="min-h-11 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+        >
+          <option value="">All Categories</option>
+          {categories.map((cat) => (
+            <option key={cat.id} value={cat.id}>
+              {cat.name}
+            </option>
+          ))}
+        </select>
+      </div>
 
       <Tabs
+        value={period}
+        onChange={setPeriod}
+        ariaLabel="Leaderboard timeframe"
         items={[
-          { value: 'posts', label: `Posts (${posts.length})` },
-          { value: 'solutions', label: `Solutions (${solutions.length})` },
-          ...(isOwn ? [{ value: 'saved', label: `Saved (${savedPosts.length})` }] : []),
+          { value: 'all', label: 'Global' },
+          { value: 'weekly', label: 'Weekly' },
+          { value: 'monthly', label: 'Monthly' },
         ]}
-        value={tab}
-        onChange={(v) => setTab(v as 'posts' | 'solutions' | 'saved')}
       />
 
-      {tab === 'posts' && (
-        posts.length === 0 ? (
-          <EmptyState
-            title="No posts yet"
-            description={isOwn ? 'Publish your first problem or question.' : 'This member has not published any posts yet.'}
-            action={
-              isOwn ? (
-                <Link to={ROUTES.PROBLEMS_CREATE}>
-                  <Button>Create Post</Button>
-                </Link>
-              ) : undefined
-            }
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {posts.map((p) => (
-              <LiveFeedCard key={p.id} item={p} />
-            ))}
-          </div>
-        )
-      )}
+      {notice && <Alert tone="info">{notice}</Alert>}
+      {error && <Alert tone="warning">{error}</Alert>}
 
-      {tab === 'solutions' && (
-        solutions.length === 0 ? (
-          <EmptyState title="No solutions yet" description="Solutions contributed will appear here." />
-        ) : (
-          <div className="flex flex-col gap-3">
-            {solutions.map((s) => (
+      {loading ? (
+        <div className="flex flex-col gap-2.5">
+          <Skeleton className="h-20 w-full rounded-[var(--radius-lg)]" />
+          <Skeleton className="h-20 w-full rounded-[var(--radius-lg)]" />
+          <Skeleton className="h-20 w-full rounded-[var(--radius-lg)]" />
+        </div>
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon={<Trophy className="h-6 w-6" />}
+          title="No rankings recorded yet"
+          description={
+            period === 'all'
+              ? 'As members publish problems and accepted solutions, real rankings appear here.'
+              : `No contributor points recorded for the ${period} window yet.`
+          }
+        />
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {rows.map((row, idx) => {
+            const rank = idx + 1;
+            const lvl = levelFromPoints(row.reputation);
+            const displayPts = period === 'all' ? row.reputation : row.period_points;
+
+            return (
               <Link
-                key={s.id}
-                to={`/problem/${s.problem_id}`}
-                className="rounded-2xl border border-white/85 bg-white/90 p-4 no-underline shadow-sm hover:shadow-md"
+                key={row.id}
+                to={`/profile/${row.username}`}
+                className={cn(
+                  'cs-surface cs-card-interactive flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] p-3.5 no-underline transition-shadow hover:shadow-[var(--shadow-md)] sm:p-4',
+                  rank === 1 && 'border-[var(--color-accent-amber-border)] bg-[var(--color-accent-amber-soft)]',
+                )}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs text-[var(--color-text-muted)]">
-                    On <strong className="text-[#0F1E33]">{s.problem_title}</strong> • {formatRelativeTime(s.created_at)}
-                  </p>
-                  {s.is_accepted && (
-                    <Badge tone="success">
-                      <CheckCircle2 className="h-3 w-3" /> Accepted
-                    </Badge>
-                  )}
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span
+                    className={cn(
+                      'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
+                      rank === 1
+                        ? 'bg-[var(--color-accent-amber)] text-[var(--color-text-inverse)]'
+                        : rank === 2
+                          ? 'bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]'
+                          : rank === 3
+                            ? 'bg-[var(--color-accent-teal-soft)] text-[var(--color-accent-teal)]'
+                            : 'bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]',
+                    )}
+                  >
+                    #{rank}
+                  </span>
+                  <Avatar name={row.display_name} src={row.avatar_url ?? undefined} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-sm font-bold text-[var(--color-text-primary)]">
+                        {row.display_name}
+                      </span>
+                      {row.is_verified && <VerifiedBadge className="h-4 w-4 shrink-0" />}
+                      <Badge tone="blue" className="text-[10px]">
+                        Lv.{lvl.level}
+                      </Badge>
+                      {row.current_streak > 0 && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--color-accent-amber-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-accent-amber)]">
+                          <Flame className="h-3 w-3" aria-hidden="true" />
+                          {row.current_streak}d
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-[var(--color-text-muted)]">
+                      @{row.username}
+                      {row.badges_count > 0 ? ` · ${row.badges_count} badges` : ''}
+                    </p>
+                  </div>
                 </div>
-                <h3 className="mt-1 text-sm font-bold text-[#0F1E33]">{s.title}</h3>
-                <p className="mt-1 line-clamp-2 text-sm text-[var(--color-text-secondary)]">{s.content}</p>
-              </Link>
-            ))}
-          </div>
-        )
-      )}
 
-      {tab === 'saved' && isOwn && (
-        savedPosts.length === 0 ? (
-          <EmptyState
-            icon={<Bookmark className="h-5 w-5" />}
-            title="No saved posts yet"
-            description="Bookmark posts in your feed to revisit them here."
-          />
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {savedPosts.map((s) => (
-              <Link
-                key={s.id}
-                to={`/problem/${s.id}`}
-                className="flex items-center justify-between rounded-2xl border border-white/85 bg-white/90 p-4 no-underline shadow-sm hover:shadow-md"
-              >
-                <span className="truncate text-sm font-semibold text-[#0F1E33]">{s.title}</span>
-                <span className="shrink-0 text-xs text-[var(--color-text-muted)]">
-                  Saved {formatRelativeTime(s.created_at)}
-                </span>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-bold tabular-nums text-[var(--color-accent-blue)]">
+                    {displayPts} pts
+                  </p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {row.accepted_count} accepted · {row.solutions_count} solutions
+                  </p>
+                </div>
               </Link>
-            ))}
-          </div>
-        )
+            );
+          })}
+        </div>
       )}
-    </div>
+    </PageReveal>
   );
 }
 
 function notifIcon(type: string) {
-  if (type === 'post_liked' || type === 'comment_liked') return <Heart className="h-4 w-4 text-rose-500" />;
-  if (type === 'comment_added' || type === 'comment_reply') return <MessageCircle className="h-4 w-4 text-[#1D6BFF]" />;
-  if (type === 'user_followed') return <UserPlus className="h-4 w-4 text-[#0D8259]" />;
-  if (type === 'mention') return <AtSign className="h-4 w-4 text-amber-500" />;
-  if (type === 'solution_accepted') return <CheckCircle2 className="h-4 w-4 text-[#0D8259]" />;
-  return <Bell className="h-4 w-4 text-[#1D6BFF]" />;
+  switch (type) {
+    case 'new_message':
+      return <MessageSquare className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />;
+    case 'repost':
+      return <Repeat2 className="h-4 w-4 text-[var(--color-accent-teal)]" aria-hidden="true" />;
+    case 'solution_liked':
+    case 'post_liked':
+    case 'comment_liked':
+      return <Heart className="h-4 w-4 text-[var(--color-accent-rose)]" aria-hidden="true" />;
+    case 'solution_reply':
+    case 'comment_added':
+    case 'comment_reply':
+      return <MessageCircle className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />;
+    case 'solution_submitted':
+      return <Lightbulb className="h-4 w-4 text-[var(--color-accent-amber)]" aria-hidden="true" />;
+    case 'solution_accepted':
+      return <CheckCircle2 className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />;
+    case 'user_followed':
+      return <UserPlus className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />;
+    case 'followed_user_post':
+      return <BellRing className="h-4 w-4 text-[var(--color-accent-teal)]" aria-hidden="true" />;
+    case 'mention':
+      return <AtSign className="h-4 w-4 text-[var(--color-accent-amber)]" aria-hidden="true" />;
+    case 'achievement_unlocked':
+      return <Award className="h-4 w-4 text-[var(--color-accent-amber)]" aria-hidden="true" />;
+    case 'reputation_update':
+      return <TrendingUp className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />;
+    case 'community_update':
+      return <Users className="h-4 w-4 text-[var(--color-accent-teal)]" aria-hidden="true" />;
+    case 'report_update':
+      return <ShieldAlert className="h-4 w-4 text-[var(--color-accent-rose)]" aria-hidden="true" />;
+    case 'system':
+      return <Sparkles className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />;
+    default:
+      return <Bell className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />;
+  }
 }
+
+type NotifFilter = 'all' | 'unread' | 'mentions' | 'messages' | 'achievements';
 
 export function NotificationsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { push } = useToast();
+
   const [items, setItems] = useState<NotificationRecord[]>([]);
+  const [filter, setFilter] = useState<NotifFilter>('all');
   const [loading, setLoading] = useState(true);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) {
@@ -398,7 +344,7 @@ export function NotificationsPage() {
       return;
     }
     setLoading(true);
-    const res = await notificationService.listMine(50);
+    const res = await notificationService.listMine(80);
     if (res.ok) setItems(res.data);
     setLoading(false);
   }, [user]);
@@ -410,6 +356,24 @@ export function NotificationsPage() {
     return () => window.clearTimeout(t);
   }, [load]);
 
+  useEffect(() => {
+    if (!user) return;
+    const unsubscribe = notificationService.subscribeToNotifications(user.id, (incoming) => {
+      if (!incoming) {
+        void load();
+        return;
+      }
+      setItems((prev) => {
+        const exists = prev.some((n) => n.id === incoming.id);
+        if (exists) {
+          return prev.map((n) => (n.id === incoming.id ? incoming : n));
+        }
+        return [incoming, ...prev];
+      });
+    });
+    return unsubscribe;
+  }, [user, load]);
+
   const handleMarkAllRead = async () => {
     const res = await notificationService.markAllRead();
     if (!res.ok) {
@@ -420,6 +384,27 @@ export function NotificationsPage() {
     push({ variant: 'success', title: 'All caught up' });
   };
 
+  const handleClearAll = async () => {
+    setClearConfirmOpen(false);
+    const res = await notificationService.clearAll();
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Clear failed', description: res.error.message });
+      return;
+    }
+    setItems([]);
+    push({ variant: 'success', title: 'Notifications cleared' });
+  };
+
+  const handleDeleteOne = async (id: string) => {
+    const prev = items;
+    setItems((list) => list.filter((x) => x.id !== id));
+    const res = await notificationService.deleteNotification(id);
+    if (!res.ok) {
+      setItems(prev);
+      push({ variant: 'error', title: 'Delete failed', description: res.error.message });
+    }
+  };
+
   const handleClickRow = async (n: NotificationRecord) => {
     if (!n.is_read) {
       setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
@@ -428,29 +413,78 @@ export function NotificationsPage() {
     navigate(getNotificationTargetRoute(n));
   };
 
-  const unread = items.filter((n) => !n.is_read).length;
+  const filtered = useMemo(() => {
+    if (filter === 'unread') return items.filter((n) => !n.is_read);
+    if (filter === 'mentions') return items.filter((n) => n.type === 'mention');
+    if (filter === 'messages') return items.filter((n) => n.type === 'new_message');
+    if (filter === 'achievements') {
+      return items.filter(
+        (n) =>
+          n.type === 'achievement_unlocked' ||
+          n.type === 'reputation_update' ||
+          n.type === 'solution_accepted',
+      );
+    }
+    return items;
+  }, [items, filter]);
+
+  const unreadCount = items.filter((n) => !n.is_read).length;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <PageReveal className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Notifications</h1>
-          <p className="text-sm text-[var(--color-text-secondary)]">
-            {unread > 0 ? `${unread} unread updates` : 'Likes, comments, replies, follows, and mentions.'}
+          <h1 className="cs-page-title text-[var(--color-text-primary)]">Notifications</h1>
+          <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+            {unreadCount > 0
+              ? `${unreadCount} unread updates arriving in real time.`
+              : 'Likes, replies, mentions, messages, reposts, and achievements.'}
           </p>
         </div>
-        {user && unread > 0 && (
-          <Button variant="secondary" size="sm" onClick={() => void handleMarkAllRead()}>
-            <CheckCheck className="h-4 w-4" /> Mark all read
-          </Button>
+        {user && items.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {unreadCount > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<CheckCheck className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => void handleMarkAllRead()}
+              >
+                Mark all read
+              </Button>
+            )}
+            <Button
+              variant="danger"
+              size="sm"
+              leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => setClearConfirmOpen(true)}
+            >
+              Clear all
+            </Button>
+          </div>
         )}
       </div>
+
+      {user && (
+        <Tabs
+          value={filter}
+          onChange={setFilter}
+          ariaLabel="Notification filters"
+          items={[
+            { value: 'all', label: 'All', count: items.length },
+            { value: 'unread', label: 'Unread', count: unreadCount },
+            { value: 'mentions', label: 'Mentions' },
+            { value: 'messages', label: 'Messages' },
+            { value: 'achievements', label: 'Achievements' },
+          ]}
+        />
+      )}
 
       {!user ? (
         <EmptyState
           icon={<Bell className="h-6 w-6" />}
           title="Sign in to view notifications"
-          description="Track likes, replies, mentions, and new followers in real time."
+          description="Track likes, replies, mentions, messages, and new followers in real time."
           action={
             <Link to={ROUTES.LOGIN}>
               <Button>Sign In</Button>
@@ -459,88 +493,144 @@ export function NotificationsPage() {
         />
       ) : loading ? (
         <div className="flex flex-col gap-2.5">
-          <Skeleton className="h-18 w-full rounded-2xl" />
-          <Skeleton className="h-18 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-[var(--radius-lg)]" />
+          <Skeleton className="h-20 w-full rounded-[var(--radius-lg)]" />
         </div>
-      ) : items.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <EmptyState
           icon={<Bell className="h-6 w-6" />}
-          title="No notifications yet"
-          description="Real activity on your posts, solutions, and profile will show up here."
+          title={filter === 'all' ? 'No notifications yet' : `No ${filter} notifications`}
+          description="Real activity on your posts, solutions, messages, and achievements appears here live."
         />
       ) : (
         <div className="flex flex-col gap-2">
-          {items.map((n) => (
-            <button
+          {filtered.map((n) => (
+            <div
               key={n.id}
-              type="button"
-              onClick={() => void handleClickRow(n)}
               className={cn(
-                'flex w-full cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors',
+                'flex items-start gap-3 rounded-[var(--radius-lg)] border p-3.5 transition-colors',
                 n.is_read
-                  ? 'border-white/80 bg-white/80 hover:bg-white'
-                  : 'border-[#BBD5FF] bg-[#EFF5FF] hover:bg-[#E5F0FF]',
+                  ? 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)]'
+                  : 'border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)]',
               )}
             >
-              <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow-sm">
-                {notifIcon(n.type)}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-semibold text-[#0F1E33]">{n.title}</span>
-                  <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">
-                    {formatRelativeTime(n.created_at)}
+              <button
+                type="button"
+                onClick={() => void handleClickRow(n)}
+                className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left"
+              >
+                <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-xs)]">
+                  {notifIcon(n.type)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="truncate text-sm font-semibold text-[var(--color-text-primary)]">
+                      {n.title}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">
+                      {formatRelativeTime(n.created_at)}
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block line-clamp-2 text-xs text-[var(--color-text-secondary)]">
+                    {n.message}
                   </span>
                 </span>
-                <span className="mt-0.5 block line-clamp-2 text-xs text-[var(--color-text-secondary)]">
-                  {n.message}
-                </span>
-              </span>
-              {!n.is_read && <span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[#1D6BFF]" />}
-            </button>
+              </button>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {!n.is_read && (
+                  <button
+                    type="button"
+                    aria-label="Mark notification as read"
+                    title="Mark as read"
+                    onClick={() => {
+                      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+                      void notificationService.markRead(n.id);
+                    }}
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--color-accent-blue)] transition-colors hover:bg-[var(--color-bg-ice)]"
+                  >
+                    <CheckCheck className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Delete notification"
+                  title="Delete"
+                  onClick={() => void handleDeleteOne(n.id)}
+                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-accent-rose-soft)] hover:text-[var(--color-accent-rose)]"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           ))}
         </div>
       )}
-    </div>
+
+      <ConfirmationDialog
+        open={clearConfirmOpen}
+        onCancel={() => setClearConfirmOpen(false)}
+        onConfirm={() => void handleClearAll()}
+        title="Clear all notifications?"
+        description="This permanently deletes all notifications from your inbox."
+        confirmLabel="Clear all"
+        destructive
+      />
+    </PageReveal>
   );
 }
 
-export function MessagesPage() {
-  return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Messages</h1>
-        <p className="text-sm text-[var(--color-text-secondary)]">
-          Direct messaging is scheduled for the next backend phase.
-        </p>
-      </div>
-      <EmptyState
-        icon={<MessageSquare className="h-6 w-6" />}
-        title="No direct messages yet"
-        description="Use comments and replies on any problem post to collaborate publicly right now."
-        action={
-          <Link to={ROUTES.HOME}>
-            <Button>Back to Feed</Button>
-          </Link>
-        }
-      />
-    </div>
-  );
-}
+type SettingsTab = 'profile' | 'interests' | 'appearance' | 'notifications' | 'security';
+
+const FEED_MODE_OPTIONS = [
+  { value: 'for_you', label: 'For You' },
+  { value: 'following', label: 'Following' },
+  { value: 'trending', label: 'Trending' },
+  { value: 'latest', label: 'Latest' },
+  { value: 'recommended', label: 'Recommended' },
+  { value: 'popular_solutions', label: 'Popular Solutions' },
+];
+
+const NOTIF_PREF_FIELDS: Array<{ key: keyof NotificationPrefs; label: string; desc: string }> = [
+  { key: 'likes', label: 'Likes', desc: 'When someone likes your posts, comments, or solutions.' },
+  { key: 'comments', label: 'Comments', desc: 'New comments on problems you authored.' },
+  { key: 'replies', label: 'Replies', desc: 'Replies to your comments and solution threads.' },
+  { key: 'follows', label: 'New followers', desc: 'When a member starts following your profile.' },
+  { key: 'solutions', label: 'Solutions', desc: 'New or accepted solutions on your problems.' },
+  { key: 'messages', label: 'Direct messages', desc: 'New 1:1 messages and message requests.' },
+  { key: 'reposts', label: 'Reposts', desc: 'When someone reposts your thread.' },
+  { key: 'followed_posts', label: 'Followed users posts', desc: 'When people you follow publish a new post.' },
+  { key: 'achievements', label: 'Achievements & badges', desc: 'When you unlock a new badge or milestone.' },
+  { key: 'reputation', label: 'Reputation updates', desc: 'When your reputation score changes.' },
+];
 
 export function SettingsPage() {
   const { user, profile, refreshProfile } = useAuth();
+  const { preferences, updatePreferences } = usePreferences();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { push } = useToast();
 
+  const [tab, setTab] = useState<SettingsTab>('profile');
+
+  // Profile form states
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [username, setUsername] = useState(profile?.username ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
-  const [categories, setCategories] = useState<PersonalizedCategory[]>([]);
-  const [saving, setSaving] = useState(false);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [location, setLocation] = useState('');
+  const [websiteUrl, setWebsiteUrl] = useState('');
+  const [socialGithub, setSocialGithub] = useState('');
+  const [socialLinkedin, setSocialLinkedin] = useState('');
+  const [socialX, setSocialX] = useState('');
+  const [socialInstagram, setSocialInstagram] = useState('');
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [syncedProfileId, setSyncedProfileId] = useState<string | null>(profile?.id ?? null);
   const avatarRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
 
   if (profile && profile.id !== syncedProfileId) {
     setSyncedProfileId(profile.id);
@@ -549,18 +639,107 @@ export function SettingsPage() {
     setBio(profile.bio ?? '');
   }
 
+  // Interests & muted keywords
+  const [categories, setCategories] = useState<PersonalizedCategory[]>([]);
+  const [newKeyword, setNewKeyword] = useState('');
+
+  // Security & Privacy states
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  const [mfaFactors, setMfaFactors] = useState<MfaFactorSummary[]>([]);
+  const [enrollment, setEnrollment] = useState<TotpEnrollmentResult | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [removeFactorTarget, setRemoveFactorTarget] = useState<MfaFactorSummary | null>(null);
+
+  const [blockedUsers, setBlockedUsers] = useState<SafetyUserSummary[]>([]);
+  const [mutedUsers, setMutedUsers] = useState<SafetyUserSummary[]>([]);
+  const [sessionInfo, setSessionInfo] = useState<{
+    email: string | null;
+    provider: string;
+    expiresAt: number | null;
+    lastSignInAt: string | null;
+  } | null>(null);
+
+  const [exporting, setExporting] = useState(false);
+  const [signOutAllOpen, setSignOutAllOpen] = useState(false);
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
+
+  // Hydrate extended profile fields + interests
   useEffect(() => {
-    void recommendationService.getPersonalizedCategories().then((res) => {
-      if (res.ok) setCategories(res.data);
-    });
-  }, [user]);
+    if (!user) return;
+    let active = true;
+    void (async () => {
+      const catRes = await recommendationService.getPersonalizedCategories();
+      if (active && catRes.ok) setCategories(catRes.data);
+
+      if (profile?.username) {
+        const statsRes = await profileService.getByUsername(profile.username);
+        if (active && statsRes.ok && statsRes.data) {
+          const p = statsRes.data;
+          setCoverUrl(p.cover_url ?? null);
+          setLocation(p.location ?? '');
+          setWebsiteUrl(p.website_url ?? '');
+          setIsPrivate(Boolean(p.is_private));
+          setSocialGithub(p.social_links?.github ?? '');
+          setSocialLinkedin(p.social_links?.linkedin ?? '');
+          setSocialX(p.social_links?.x ?? '');
+          setSocialInstagram(p.social_links?.instagram ?? '');
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user, profile?.username]);
+
+  // Hydrate security & safety tab lazily
+  useEffect(() => {
+    if (!user || tab !== 'security') return;
+    let active = true;
+    void (async () => {
+      const [factorsRes, blockedRes, mutedRes, sessRes] = await Promise.all([
+        privacyService.listMfaFactors(),
+        privacyService.listBlockedUsers(),
+        privacyService.listMutedUsers(),
+        privacyService.getCurrentSessionSummary(),
+      ]);
+      if (!active) return;
+      if (factorsRes.ok) setMfaFactors(factorsRes.data);
+      if (blockedRes.ok) setBlockedUsers(blockedRes.data);
+      if (mutedRes.ok) setMutedUsers(mutedRes.data);
+      if (sessRes.ok && sessRes.data) setSessionInfo(sessRes.data);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user, tab]);
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    setSaving(true);
-    const res = await profileService.updateProfile({ displayName, username, bio });
-    setSaving(false);
+    setSavingProfile(true);
+    const socialLinks: Record<string, string> = {};
+    if (socialGithub.trim()) socialLinks.github = socialGithub.trim();
+    if (socialLinkedin.trim()) socialLinks.linkedin = socialLinkedin.trim();
+    if (socialX.trim()) socialLinks.x = socialX.trim();
+    if (socialInstagram.trim()) socialLinks.instagram = socialInstagram.trim();
+
+    const res = await profileService.updateProfile({
+      displayName,
+      username,
+      bio,
+      coverUrl,
+      location: location.trim() || null,
+      websiteUrl: websiteUrl.trim() || null,
+      socialLinks,
+      isPrivate,
+    });
+    setSavingProfile(false);
+
     if (!res.ok) {
       push({ variant: 'error', title: 'Update failed', description: res.error.message });
       return;
@@ -575,7 +754,11 @@ export function SettingsPage() {
     const up = await attachmentService.uploadToBucket(file, 'avatars');
     if (!up.ok || !up.data.publicUrl) {
       setUploadingAvatar(false);
-      push({ variant: 'error', title: 'Avatar upload failed', description: up.ok ? 'No URL returned.' : up.error.message });
+      push({
+        variant: 'error',
+        title: 'Avatar upload failed',
+        description: up.ok ? 'No URL returned.' : up.error.message,
+      });
       return;
     }
     const save = await profileService.updateProfile({ avatarUrl: up.data.publicUrl });
@@ -588,6 +771,30 @@ export function SettingsPage() {
     push({ variant: 'success', title: 'Profile photo updated' });
   };
 
+  const handleCoverUpload = async (file: File | undefined) => {
+    if (!file || !user) return;
+    setUploadingCover(true);
+    const up = await attachmentService.uploadToBucket(file, 'avatars');
+    if (!up.ok || !up.data.publicUrl) {
+      setUploadingCover(false);
+      push({
+        variant: 'error',
+        title: 'Cover upload failed',
+        description: up.ok ? 'No URL returned.' : up.error.message,
+      });
+      return;
+    }
+    const save = await profileService.updateProfile({ coverUrl: up.data.publicUrl });
+    setUploadingCover(false);
+    if (!save.ok) {
+      push({ variant: 'error', title: 'Could not save cover', description: save.error.message });
+      return;
+    }
+    setCoverUrl(up.data.publicUrl);
+    await refreshProfile?.();
+    push({ variant: 'success', title: 'Cover image updated' });
+  };
+
   const handleToggleInterest = async (cat: PersonalizedCategory) => {
     const next = !cat.is_followed;
     setCategories((prev) => prev.map((c) => (c.id === cat.id ? { ...c, is_followed: next } : c)));
@@ -596,6 +803,135 @@ export function SettingsPage() {
       setCategories((prev) => prev.map((c) => (c.id === cat.id ? { ...c, is_followed: !next } : c)));
       push({ variant: 'error', title: 'Interest update failed', description: res.error.message });
     }
+  };
+
+  const handleAddMutedKeyword = async () => {
+    const clean = newKeyword.trim().toLowerCase();
+    if (!clean) return;
+    if (preferences.content_prefs.muted_keywords.includes(clean)) {
+      setNewKeyword('');
+      return;
+    }
+    const next = [...preferences.content_prefs.muted_keywords, clean].slice(0, 50);
+    setNewKeyword('');
+    const okSync = await updatePreferences({
+      content_prefs: { ...preferences.content_prefs, muted_keywords: next },
+    });
+    if (okSync) push({ variant: 'success', title: 'Muted keyword added' });
+  };
+
+  const handleRemoveMutedKeyword = async (kw: string) => {
+    const next = preferences.content_prefs.muted_keywords.filter((k) => k !== kw);
+    await updatePreferences({
+      content_prefs: { ...preferences.content_prefs, muted_keywords: next },
+    });
+  };
+
+  const handleUpdatePref = async (patch: Parameters<typeof updatePreferences>[0], label?: string) => {
+    const synced = await updatePreferences(patch);
+    if (label) {
+      push({
+        variant: synced ? 'success' : 'info',
+        title: synced ? label : `${label} (saved locally)`,
+      });
+    }
+  };
+
+  const handlePasswordChange = async (e: FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      push({ variant: 'error', title: 'Passwords do not match' });
+      return;
+    }
+    setUpdatingPassword(true);
+    const res = await privacyService.updatePassword(newPassword);
+    setUpdatingPassword(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Password update failed', description: res.error.message });
+      return;
+    }
+    setNewPassword('');
+    setConfirmPassword('');
+    push({ variant: 'success', title: 'Password updated' });
+  };
+
+  const handleStartTotp = async () => {
+    setMfaBusy(true);
+    const res = await privacyService.enrollTotpMfa();
+    setMfaBusy(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Unable to start 2FA setup', description: res.error.message });
+      return;
+    }
+    setEnrollment(res.data);
+  };
+
+  const handleVerifyTotp = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!enrollment) return;
+    setMfaBusy(true);
+    const res = await privacyService.verifyTotpMfa(enrollment.id, totpCode);
+    setMfaBusy(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Verification failed', description: res.error.message });
+      return;
+    }
+    setEnrollment(null);
+    setTotpCode('');
+    const list = await privacyService.listMfaFactors();
+    if (list.ok) setMfaFactors(list.data);
+    push({ variant: 'success', title: 'Two-factor authentication enabled' });
+  };
+
+  const handleConfirmUnenroll = async () => {
+    if (!removeFactorTarget) return;
+    const target = removeFactorTarget;
+    setRemoveFactorTarget(null);
+    setMfaBusy(true);
+    const res = await privacyService.unenrollMfaFactor(target.id);
+    setMfaBusy(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Could not disable 2FA', description: res.error.message });
+      return;
+    }
+    setMfaFactors((prev) => prev.filter((f) => f.id !== target.id));
+    push({ variant: 'success', title: '2FA factor removed' });
+  };
+
+  const handleExportData = async () => {
+    setExporting(true);
+    const res = await privacyService.exportMyPersonalData();
+    setExporting(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Export failed', description: res.error.message });
+      return;
+    }
+    downloadJsonExport(res.data);
+    push({ variant: 'success', title: 'Personal data exported (JSON)' });
+  };
+
+  const handleSignOutAll = async () => {
+    setSignOutAllOpen(false);
+    const res = await privacyService.signOutAllDevices();
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Action failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: 'Signed out of all devices' });
+    navigate(ROUTES.LANDING);
+  };
+
+  const handleDeactivate = async () => {
+    setDeactivateOpen(false);
+    setDeactivating(true);
+    const res = await privacyService.deactivateMyAccount();
+    setDeactivating(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Could not deactivate account', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: 'Account deactivated' });
+    navigate(ROUTES.LANDING);
   };
 
   const handleSignOut = async () => {
@@ -607,8 +943,9 @@ export function SettingsPage() {
   if (!user) {
     return (
       <EmptyState
+        icon={<Settings className="h-6 w-6" aria-hidden="true" />}
         title="Sign in to manage settings"
-        description="Edit your profile, avatar, followed topics, and account access."
+        description="Edit your profile, appearance, notifications, privacy, and account security."
         action={
           <Link to={ROUTES.LOGIN}>
             <Button>Sign In</Button>
@@ -618,81 +955,774 @@ export function SettingsPage() {
     );
   }
 
+  const qrSrc = enrollment ? toSafeQrSrc(enrollment.qr_code) : null;
+
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Settings</h1>
-        <Button variant="secondary" size="sm" onClick={() => void handleSignOut()}>
-          <LogOut className="h-4 w-4" /> Sign Out
+    <PageReveal className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="cs-page-title text-[var(--color-text-primary)]">{t('settings.title')}</h1>
+          <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+            Customize your profile, feed, appearance, accessibility, notifications, and security.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => void handleSignOut()}
+        >
+          {t('nav.signOut')}
         </Button>
       </div>
 
-      {/* Profile Form */}
-      <form
-        onSubmit={(e) => void handleSaveProfile(e)}
-        className="flex flex-col gap-4 rounded-[24px] border border-white/85 bg-white/92 p-5 shadow-sm"
-      >
-        <div className="flex items-center gap-4">
-          <Avatar name={displayName || user.email || 'User'} src={profile?.avatar_url ?? undefined} size="lg" />
-          <div>
-            <input
-              ref={avatarRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              onChange={(e) => void handleAvatarUpload(e.target.files?.[0])}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={uploadingAvatar}
-              onClick={() => avatarRef.current?.click()}
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        ariaLabel="Settings categories"
+        items={[
+          { value: 'profile', label: 'Profile', icon: <User className="h-4 w-4" /> },
+          { value: 'interests', label: 'Interests & Feed', icon: <Sparkles className="h-4 w-4" /> },
+          { value: 'appearance', label: t('settings.appearance'), icon: <Palette className="h-4 w-4" /> },
+          { value: 'notifications', label: t('settings.notifications'), icon: <Bell className="h-4 w-4" /> },
+          { value: 'security', label: t('settings.privacy'), icon: <Shield className="h-4 w-4" /> },
+        ]}
+      />
+
+      {/* 1. PROFILE */}
+      {tab === 'profile' && (
+        <form
+          onSubmit={(e) => void handleSaveProfile(e)}
+          className="cs-surface flex flex-col gap-5 rounded-[var(--radius-xl)] p-5 sm:p-6"
+        >
+          {/* Cover Banner */}
+          <div className="flex flex-col gap-2">
+            <div
+              className="relative h-32 w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)] bg-cover bg-center sm:h-40"
+              style={
+                coverUrl
+                  ? { backgroundImage: `url(${coverUrl})` }
+                  : {
+                      backgroundImage:
+                        'linear-gradient(125deg, var(--color-accent-blue-soft), var(--color-bg-ice), var(--color-accent-teal-soft))',
+                    }
+              }
             >
-              <Upload className="h-3.5 w-3.5" /> Change Photo
-            </Button>
-            <p className="mt-1 text-xs text-[var(--color-text-muted)]">{user.email}</p>
+              <input
+                ref={coverRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(e) => void handleCoverUpload(e.target.files?.[0])}
+              />
+              <div className="absolute bottom-3 right-3 flex gap-2">
+                {coverUrl && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="glass"
+                    onClick={() => setCoverUrl(null)}
+                  >
+                    Remove
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="glass"
+                  loading={uploadingCover}
+                  leftIcon={<ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => coverRef.current?.click()}
+                >
+                  {coverUrl ? 'Change Cover' : 'Add Cover'}
+                </Button>
+              </div>
+            </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-4">
+            <Avatar
+              name={displayName || user.email || 'User'}
+              src={profile?.avatar_url ?? undefined}
+              size="xl"
+            />
+            <div>
+              <input
+                ref={avatarRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(e) => void handleAvatarUpload(e.target.files?.[0])}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={uploadingAvatar}
+                leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => avatarRef.current?.click()}
+              >
+                Change Photo
+              </Button>
+              <p className="mt-1 text-xs text-[var(--color-text-muted)]">{user.email}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input label="Display name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
+            <Input label="Username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+          </div>
+
+          <Textarea label="Bio" value={bio} onChange={(e) => setBio(e.target.value)} rows={3} maxLength={500} />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input
+              label="Location"
+              placeholder="Bengaluru, India"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              maxLength={80}
+            />
+            <Input
+              label="Website URL"
+              type="url"
+              placeholder="https://yoursite.com"
+              value={websiteUrl}
+              onChange={(e) => setWebsiteUrl(e.target.value)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-4">
+            <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">Social links</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="GitHub"
+                placeholder="https://github.com/username"
+                value={socialGithub}
+                onChange={(e) => setSocialGithub(e.target.value)}
+              />
+              <Input
+                label="LinkedIn"
+                placeholder="https://linkedin.com/in/username"
+                value={socialLinkedin}
+                onChange={(e) => setSocialLinkedin(e.target.value)}
+              />
+              <Input
+                label="X (Twitter)"
+                placeholder="https://x.com/username"
+                value={socialX}
+                onChange={(e) => setSocialX(e.target.value)}
+              />
+              <Input
+                label="Instagram"
+                placeholder="https://instagram.com/username"
+                value={socialInstagram}
+                onChange={(e) => setSocialInstagram(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <Toggle
+            label={t('settings.privateAccount')}
+            description="When enabled, non-followers see a respectful privacy notice instead of full activity details."
+            checked={isPrivate}
+            onChange={setIsPrivate}
+          />
+
+          <div className="flex justify-end border-t border-[var(--color-border-subtle)] pt-4">
+            <Button type="submit" loading={savingProfile}>
+              {t('settings.saveChanges')}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* 2. INTERESTS & FEED */}
+      {tab === 'interests' && (
+        <div className="flex flex-col gap-4">
+          <Card className="flex flex-col gap-3">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">Followed Topics</h2>
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              Topics you follow are prioritized in your homepage pills and For You feed.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => void handleToggleInterest(cat)}
+                  className={cn(
+                    'min-h-9 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                    cat.is_followed
+                      ? 'border-[var(--color-btn-primary-end)] bg-[var(--color-btn-primary-end)] text-[var(--color-text-inverse)]'
+                      : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]',
+                  )}
+                >
+                  {cat.slug === 'programming' ? 'Coding' : cat.name}
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="flex flex-col gap-4">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">Feed Preferences</h2>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="feed-default-mode" className="text-sm font-medium text-[var(--color-text-primary)]">
+                Default feed tab
+              </label>
+              <select
+                id="feed-default-mode"
+                value={preferences.feed_defaults.default_mode}
+                onChange={(e) =>
+                  void handleUpdatePref(
+                    { feed_defaults: { ...preferences.feed_defaults, default_mode: e.target.value } },
+                    'Default feed updated',
+                  )
+                }
+                className="min-h-11 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
+              >
+                {FEED_MODE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <Toggle
+              label="Autoplay videos in feed"
+              description="Keep off to save bandwidth and reduce motion while scrolling."
+              checked={preferences.feed_defaults.autoplay_videos}
+              onChange={(checked) =>
+                void handleUpdatePref({
+                  feed_defaults: { ...preferences.feed_defaults, autoplay_videos: checked },
+                })
+              }
+            />
+            <Toggle
+              label="Compact feed cards"
+              description="Show tighter spacing so more posts fit on screen."
+              checked={preferences.feed_defaults.compact_mode}
+              onChange={(checked) =>
+                void handleUpdatePref({
+                  feed_defaults: { ...preferences.feed_defaults, compact_mode: checked },
+                })
+              }
+            />
+            <Toggle
+              label="Hide sensitive content"
+              description="Filter posts flagged as sensitive out of public discovery feeds."
+              checked={preferences.content_prefs.hide_sensitive}
+              onChange={(checked) =>
+                void handleUpdatePref({
+                  content_prefs: { ...preferences.content_prefs, hide_sensitive: checked },
+                })
+              }
+            />
+          </Card>
+
+          <Card className="flex flex-col gap-3">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">Muted Keywords</h2>
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              Hide posts matching these terms from your personalized browsing views.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Add keyword or hashtag..."
+                value={newKeyword}
+                onChange={(e) => setNewKeyword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddMutedKeyword();
+                  }
+                }}
+                className="min-h-11 flex-1 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
+              />
+              <Button variant="secondary" onClick={() => void handleAddMutedKeyword()}>
+                Add
+              </Button>
+            </div>
+            {preferences.content_prefs.muted_keywords.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {preferences.content_prefs.muted_keywords.map((kw) => (
+                  <span
+                    key={kw}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-ice)] px-3 py-1 text-xs font-medium text-[var(--color-text-primary)]"
+                  >
+                    {kw}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${kw}`}
+                      onClick={() => void handleRemoveMutedKeyword(kw)}
+                      className="cursor-pointer rounded-full p-0.5 text-[var(--color-text-muted)] hover:text-[var(--color-accent-rose)]"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </Card>
         </div>
+      )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input label="Display name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
-          <Input label="Username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+      {/* 3. APPEARANCE & ACCESSIBILITY */}
+      {tab === 'appearance' && (
+        <div className="flex flex-col gap-4">
+          <Card className="flex flex-col gap-4">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">{t('settings.theme')}</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {(
+                [
+                  { id: 'light', label: t('settings.themeLight'), desc: 'Milky-white daylight glass', icon: Sun },
+                  { id: 'dark', label: t('settings.themeDark'), desc: 'Calm slate/navy dark mode', icon: Moon },
+                  { id: 'system', label: t('settings.themeSystem'), desc: 'Match device appearance', icon: Monitor },
+                ] as Array<{ id: ThemePreferenceDb; label: string; desc: string; icon: typeof Sun }>
+              ).map(({ id, label, desc, icon: Icon }) => {
+                const active = preferences.theme === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => void handleUpdatePref({ theme: id }, `${label} theme applied`)}
+                    className={cn(
+                      'flex cursor-pointer flex-col items-start gap-2 rounded-[var(--radius-lg)] border p-4 text-left transition-colors',
+                      active
+                        ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)]'
+                        : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] hover:bg-[var(--color-bg-ice)]',
+                    )}
+                  >
+                    <Icon
+                      className={cn('h-5 w-5', active ? 'text-[var(--color-accent-blue)]' : 'text-[var(--color-text-secondary)]')}
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm font-bold text-[var(--color-text-primary)]">{label}</span>
+                    <span className="text-xs text-[var(--color-text-secondary)]">{desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card className="flex flex-col gap-4">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">
+              {t('settings.language')} &amp; {t('settings.fontSize')}
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="pref-language" className="text-sm font-medium text-[var(--color-text-primary)]">
+                  {t('settings.language')}
+                </label>
+                <select
+                  id="pref-language"
+                  value={preferences.language}
+                  onChange={(e) =>
+                    void handleUpdatePref({ language: e.target.value as Locale }, 'Language updated')
+                  }
+                  className="min-h-11 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
+                >
+                  {SUPPORTED_LOCALES.map((loc) => (
+                    <option key={loc.code} value={loc.code}>
+                      {loc.label} ({loc.nativeLabel})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-[var(--color-text-primary)]">
+                  {t('settings.fontSize')}
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { value: 'sm', label: t('settings.fontSmall') },
+                      { value: 'md', label: t('settings.fontMedium') },
+                      { value: 'lg', label: t('settings.fontLarge') },
+                    ] as Array<{ value: FontSizePreferenceDb; label: string }>
+                  ).map((sz) => (
+                    <button
+                      key={sz.value}
+                      type="button"
+                      aria-pressed={preferences.font_size === sz.value}
+                      onClick={() => void handleUpdatePref({ font_size: sz.value })}
+                      className={cn(
+                        'min-h-11 cursor-pointer rounded-[var(--radius-sm)] border px-2 text-xs font-semibold transition-colors',
+                        preferences.font_size === sz.value
+                          ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
+                          : 'border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]',
+                      )}
+                    >
+                      {sz.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="flex flex-col gap-4">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">
+              {t('settings.accessibility')}
+            </h2>
+            <Toggle
+              label={t('settings.reducedMotion')}
+              description="Minimize spring transitions, ripples, and parallax effects across the interface."
+              checked={preferences.reduced_motion}
+              onChange={(checked) => void handleUpdatePref({ reduced_motion: checked })}
+            />
+            <Toggle
+              label={t('settings.highContrast')}
+              description="Strengthen borders, text contrast, and focus ring thickness."
+              checked={preferences.high_contrast}
+              onChange={(checked) => void handleUpdatePref({ high_contrast: checked })}
+            />
+          </Card>
         </div>
+      )}
 
-        <Textarea label="Bio" value={bio} onChange={(e) => setBio(e.target.value)} rows={3} maxLength={500} />
+      {/* 4. NOTIFICATIONS */}
+      {tab === 'notifications' && (
+        <Card className="flex flex-col gap-4">
+          <div>
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">
+              Notification Channels
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+              Choose which activity events trigger real-time alerts in your inbox.
+            </p>
+          </div>
+          <div className="divide-y divide-[var(--color-border-subtle)]">
+            {NOTIF_PREF_FIELDS.map((field) => (
+              <div key={field.key} className="py-3 first:pt-0 last:pb-0">
+                <Toggle
+                  label={field.label}
+                  description={field.desc}
+                  checked={preferences.notification_prefs[field.key]}
+                  onChange={(checked) =>
+                    void handleUpdatePref({
+                      notification_prefs: {
+                        ...preferences.notification_prefs,
+                        [field.key]: checked,
+                      },
+                    })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
-        <div className="flex justify-end">
-          <Button type="submit" loading={saving}>
-            Save Changes
-          </Button>
-        </div>
-      </form>
+      {/* 5. PRIVACY & SECURITY */}
+      {tab === 'security' && (
+        <div className="flex flex-col gap-4">
+          {/* Messaging Privacy */}
+          <Card className="flex flex-col gap-4">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">Messaging Privacy</h2>
+            <Toggle
+              label={t('settings.onlineStatus')}
+              description="Show your live green dot when active in chat and on your profile."
+              checked={preferences.show_online_status}
+              onChange={(checked) => void handleUpdatePref({ show_online_status: checked })}
+            />
+            <Toggle
+              label={t('settings.readReceipts')}
+              description="Let recipients see when you have read direct messages."
+              checked={preferences.show_read_receipts}
+              onChange={(checked) => void handleUpdatePref({ show_read_receipts: checked })}
+            />
+            <Toggle
+              label={t('settings.messageRequests')}
+              description="Allow members you do not follow to send pending chat requests."
+              checked={preferences.allow_message_requests}
+              onChange={(checked) => void handleUpdatePref({ allow_message_requests: checked })}
+            />
+          </Card>
 
-      {/* Manage Interests */}
-      <section className="rounded-[24px] border border-white/85 bg-white/92 p-5 shadow-sm">
-        <h2 className="text-base font-bold text-[#0F1E33]">Manage Interests</h2>
-        <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-          Topics you follow are prioritized in your homepage category pills and For You feed.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => void handleToggleInterest(cat)}
-              className={cn(
-                'cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
-                cat.is_followed
-                  ? 'bg-[#1D6BFF] text-white'
-                  : 'bg-[var(--color-bg-ice)] text-[var(--color-text-primary)] hover:bg-[#DCEBFF]',
+          {/* Change Password */}
+          <Card>
+            <form onSubmit={(e) => void handlePasswordChange(e)} className="flex flex-col gap-4">
+              <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
+                <KeyRound className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
+                {t('settings.changePassword')}
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input
+                  label="New password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  minLength={8}
+                  required
+                />
+                <Input
+                  label="Confirm password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  minLength={8}
+                  required
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" loading={updatingPassword}>
+                  Update Password
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          {/* Optional 2FA / TOTP */}
+          <Card className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
+                  <ShieldCheck className="h-4 w-4 text-[var(--color-accent-green)]" aria-hidden="true" />
+                  {t('settings.twoFactor')} (TOTP)
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                  Protect your account with an optional authenticator app.
+                </p>
+              </div>
+              {!enrollment && (
+                <Button size="sm" variant="secondary" loading={mfaBusy} onClick={() => void handleStartTotp()}>
+                  Add Authenticator
+                </Button>
               )}
-            >
-              {cat.slug === 'programming' ? 'Coding' : cat.name}
-            </button>
-          ))}
+            </div>
+
+            {mfaFactors.length > 0 && (
+              <ul className="flex flex-col gap-2">
+                {mfaFactors.map((f) => (
+                  <li
+                    key={f.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3 py-2.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Badge tone={f.status === 'verified' ? 'green' : 'amber'}>{f.status}</Badge>
+                      <span className="text-sm font-medium text-[var(--color-text-primary)]">
+                        {f.friendly_name || f.factor_type.toUpperCase()}
+                      </span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => setRemoveFactorTarget(f)}
+                    >
+                      Disable
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {enrollment && (
+              <form
+                onSubmit={(e) => void handleVerifyTotp(e)}
+                className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] p-4"
+              >
+                <p className="text-xs font-medium text-[var(--color-text-primary)]">
+                  Scan this QR code with your authenticator app, then enter the 6-digit verification code.
+                </p>
+                {qrSrc && (
+                  <img
+                    src={qrSrc}
+                    alt="Two-factor authentication QR code"
+                    className="h-44 w-44 rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-white p-2"
+                  />
+                )}
+                <p className="break-all font-mono text-xs text-[var(--color-text-secondary)]">
+                  Manual key: <strong>{enrollment.secret}</strong>
+                </p>
+                <div className="flex flex-wrap items-end gap-2">
+                  <Input
+                    label="6-digit code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="123456"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    required
+                  />
+                  <Button type="submit" variant="solve" size="sm" loading={mfaBusy}>
+                    Verify &amp; Enable
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setEnrollment(null);
+                      setTotpCode('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
+          </Card>
+
+          {/* Blocked & Muted Users */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Card className="flex flex-col gap-3">
+              <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
+                <ShieldAlert className="h-4 w-4 text-[var(--color-accent-rose)]" aria-hidden="true" />
+                {t('settings.blockedUsers')}
+              </h2>
+              {blockedUsers.length === 0 ? (
+                <p className="text-xs text-[var(--color-text-secondary)]">No blocked users.</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {blockedUsers.map((u) => (
+                    <li key={u.id} className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Avatar name={u.display_name} src={u.avatar_url ?? undefined} size="sm" />
+                        <span className="truncate text-sm text-[var(--color-text-primary)]">@{u.username}</span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          void privacyService.unblockUser(u.id).then((res) => {
+                            if (res.ok) setBlockedUsers((prev) => prev.filter((x) => x.id !== u.id));
+                            else push({ variant: 'error', title: 'Failed', description: res.error.message });
+                          });
+                        }}
+                      >
+                        {t('common.unblock')}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card className="flex flex-col gap-3">
+              <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
+                <VolumeX className="h-4 w-4 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                {t('settings.mutedUsers')}
+              </h2>
+              {mutedUsers.length === 0 ? (
+                <p className="text-xs text-[var(--color-text-secondary)]">No muted users.</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {mutedUsers.map((u) => (
+                    <li key={u.id} className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Avatar name={u.display_name} src={u.avatar_url ?? undefined} size="sm" />
+                        <span className="truncate text-sm text-[var(--color-text-primary)]">@{u.username}</span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          void privacyService.unmuteUser(u.id).then((res) => {
+                            if (res.ok) setMutedUsers((prev) => prev.filter((x) => x.id !== u.id));
+                            else push({ variant: 'error', title: 'Failed', description: res.error.message });
+                          });
+                        }}
+                      >
+                        {t('common.unmute')}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          {/* Active Session & Sign Out All */}
+          <Card className="flex flex-col gap-3">
+            <h2 className="text-base font-bold text-[var(--color-text-primary)]">{t('settings.sessions')}</h2>
+            {sessionInfo && (
+              <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3 text-xs text-[var(--color-text-secondary)]">
+                <p>
+                  <strong className="text-[var(--color-text-primary)]">Current session:</strong>{' '}
+                  {sessionInfo.email ?? user.email} ({sessionInfo.provider})
+                </p>
+                {sessionInfo.lastSignInAt && (
+                  <p className="mt-1">Last sign-in: {new Date(sessionInfo.lastSignInAt).toLocaleString()}</p>
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => setSignOutAllOpen(true)}
+              >
+                Sign out all devices
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                loading={exporting}
+                leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => void handleExportData()}
+              >
+                {t('settings.exportData')} (JSON)
+              </Button>
+            </div>
+          </Card>
+
+          {/* Danger Zone: Deactivate Account */}
+          <Card className="border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)]">
+            <h2 className="text-base font-bold text-[var(--color-accent-rose)]">
+              {t('settings.deactivateAccount')}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+              Soft-deletes your account and anonymizes personal profile fields while preserving community threads.
+              Owner super-admin accounts are automatically safeguarded from accidental lockout.
+            </p>
+            <div className="mt-3">
+              <Button
+                variant="danger"
+                size="sm"
+                loading={deactivating}
+                onClick={() => setDeactivateOpen(true)}
+              >
+                Delete / Deactivate Account
+              </Button>
+            </div>
+          </Card>
         </div>
-      </section>
-    </div>
+      )}
+
+      <ConfirmationDialog
+        open={removeFactorTarget !== null}
+        onCancel={() => setRemoveFactorTarget(null)}
+        onConfirm={() => void handleConfirmUnenroll()}
+        title="Disable authenticator factor?"
+        description="Removing this TOTP factor lowers your account security until you enroll a new one."
+        confirmLabel="Disable 2FA"
+        destructive
+      />
+
+      <ConfirmationDialog
+        open={signOutAllOpen}
+        onCancel={() => setSignOutAllOpen(false)}
+        onConfirm={() => void handleSignOutAll()}
+        title="Sign out of all devices?"
+        description="Every active browser and mobile session will be revoked immediately."
+        confirmLabel="Sign out all"
+        destructive
+      />
+
+      <ConfirmationDialog
+        open={deactivateOpen}
+        onCancel={() => setDeactivateOpen(false)}
+        onConfirm={() => void handleDeactivate()}
+        title="Deactivate your account?"
+        description="Your profile will be soft-deleted and personal details anonymized. Published solutions stay attributed anonymously to protect community knowledge. Platform owner accounts are protected from accidental self-lockout."
+        confirmLabel="Deactivate Account"
+        destructive
+      />
+    </PageReveal>
   );
 }

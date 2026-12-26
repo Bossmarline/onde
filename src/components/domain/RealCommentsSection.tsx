@@ -1,12 +1,29 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ChevronUp, Heart, MessageSquare, Pencil, Reply, Send, Trash2 } from 'lucide-react';
-import { commentService, engagementService } from '@/services';
+import {
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  Flag,
+  Heart,
+  MessageSquare,
+  Pencil,
+  Reply,
+  Send,
+  Trash2,
+} from 'lucide-react';
+import { commentService, engagementService, privacyService, reportService } from '@/services';
 import { getSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
-import { Avatar, Button, Skeleton, Textarea, useToast } from '@/components/ui';
+import { Avatar, Badge, Button, Dialog, Skeleton, Textarea, useToast } from '@/components/ui';
 import { VerifiedBadge } from '@/components/social';
 import { cn, formatRelativeTime } from '@/lib/utilities';
+
+export interface RealCommentsSectionProps {
+  problemId: string;
+  problemAuthorId?: string;
+}
 
 interface HydratedComment {
   id: string;
@@ -24,12 +41,66 @@ interface HydratedComment {
   likes_count: number;
   liked_by_me: boolean;
   reply_count: number;
+  is_hidden: boolean;
 }
 
 const PAGE_SIZE = 25;
 
-export function RealCommentsSection({ problemId }: { problemId: string }) {
-  const { user } = useAuth();
+const COMMENT_REPORT_REASONS = [
+  'Spam or unwanted promotion',
+  'Harassment or personal attack',
+  'Misleading or harmful advice',
+  'Off-topic or disruptive',
+] as const;
+
+function renderCommentText(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const pattern = /(^|[\s(])([@#])([a-zA-Z0-9_][a-zA-Z0-9_-]{1,39})/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = pattern.exec(text);
+
+  while (match !== null) {
+    const prefix = match[1] ?? '';
+    const sigil = match[2] ?? '';
+    const token = match[3] ?? '';
+    const tokenStart = match.index + prefix.length;
+
+    if (tokenStart > lastIndex) {
+      nodes.push(text.slice(lastIndex, tokenStart));
+    }
+    if (sigil === '@') {
+      nodes.push(
+        <Link
+          key={`cm-${tokenStart}`}
+          to={`/profile/${encodeURIComponent(token.toLowerCase())}`}
+          className="font-medium text-[var(--color-accent-blue)] hover:underline"
+        >
+          @{token}
+        </Link>,
+      );
+    } else {
+      nodes.push(
+        <Link
+          key={`ch-${tokenStart}`}
+          to={`/search?q=${encodeURIComponent(`#${token}`)}`}
+          className="font-medium text-[var(--color-accent-blue)] hover:underline"
+        >
+          #{token}
+        </Link>,
+      );
+    }
+    lastIndex = match.index + match[0].length;
+    match = pattern.exec(text);
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
+export function RealCommentsSection({ problemId, problemAuthorId }: RealCommentsSectionProps) {
+  const { user, isModeratorOrAdmin } = useAuth();
   const { push } = useToast();
   const [comments, setComments] = useState<HydratedComment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,6 +113,28 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [expandedThreads, setExpandedThreads] = useState<Record<string, boolean>>({});
+  const [reportingCommentId, setReportingCommentId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState<string>(COMMENT_REPORT_REASONS[0]);
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
+
+  const realtimeTimerRef = useRef<number | null>(null);
+  const canModerate = Boolean(isModeratorOrAdmin || (user?.id && problemAuthorId && user.id === problemAuthorId));
+
+  const fetchHiddenFlags = useCallback(async (ids: string[]): Promise<Record<string, boolean>> => {
+    const client = getSupabaseClient();
+    if (!client || ids.length === 0) return {};
+    const { data, error } = await client
+      .from('comments')
+      .select('id, is_hidden')
+      .in('id', ids);
+    if (error || !data) return {};
+    const map: Record<string, boolean> = {};
+    for (const row of data) {
+      map[row.id] = Boolean(row.is_hidden);
+    }
+    return map;
+  }, []);
 
   const fetchPage = useCallback(
     async (offset: number, append: boolean) => {
@@ -61,12 +154,15 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
       });
 
       if (!rpcErr && Array.isArray(rpcData)) {
-        const normalized = rpcData.map((c) => ({
+        const ids = rpcData.map((c) => c.id);
+        const hiddenMap = await fetchHiddenFlags(ids);
+        const normalized: HydratedComment[] = rpcData.map((c) => ({
           ...c,
           author_is_verified: Boolean(c.author_is_verified),
           likes_count: Number(c.likes_count ?? 0),
           liked_by_me: Boolean(c.liked_by_me),
           reply_count: Number(c.reply_count ?? 0),
+          is_hidden: Boolean(hiddenMap[c.id] ?? c.is_hidden),
         }));
         setHasMore(normalized.length >= PAGE_SIZE);
         setComments((prev) => {
@@ -98,6 +194,7 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
           likes_count: 0,
           liked_by_me: false,
           reply_count: 0,
+          is_hidden: Boolean(c.is_hidden),
         }));
         setHasMore(mapped.length >= PAGE_SIZE);
         setComments((prev) => (append ? [...prev, ...mapped] : mapped));
@@ -105,7 +202,7 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
       setLoading(false);
       setLoadingMore(false);
     },
-    [problemId],
+    [problemId, fetchHiddenFlags],
   );
 
   useEffect(() => {
@@ -114,6 +211,40 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
     }, 0);
     return () => window.clearTimeout(id);
   }, [fetchPage]);
+
+  // Supabase Realtime live comment updates for this thread
+  useEffect(() => {
+    const client = getSupabaseClient();
+    if (!client || !problemId) return;
+
+    const channel = client
+      .channel(`problem-comments-${problemId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'comments',
+          filter: `problem_id=eq.${problemId}`,
+        },
+        () => {
+          if (realtimeTimerRef.current !== null) {
+            window.clearTimeout(realtimeTimerRef.current);
+          }
+          realtimeTimerRef.current = window.setTimeout(() => {
+            void fetchPage(0, false);
+          }, 260);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      if (realtimeTimerRef.current !== null) {
+        window.clearTimeout(realtimeTimerRef.current);
+      }
+      void client.removeChannel(channel);
+    };
+  }, [problemId, fetchPage]);
 
   const handleLoadMore = () => {
     setLoadingMore(true);
@@ -169,7 +300,9 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
       push({ variant: 'error', title: 'Update failed', description: res.error.message });
       return;
     }
-    setComments((prev) => prev.map((c) => (c.id === commentId ? { ...c, content: clean, updated_at: new Date().toISOString() } : c)));
+    setComments((prev) =>
+      prev.map((c) => (c.id === commentId ? { ...c, content: clean, updated_at: new Date().toISOString() } : c)),
+    );
     setEditingId(null);
     setEditDraft('');
     push({ variant: 'success', title: 'Comment updated' });
@@ -183,6 +316,16 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
     }
     setComments((prev) => prev.filter((c) => c.id !== commentId && c.parent_id !== commentId));
     push({ variant: 'success', title: 'Comment removed' });
+  };
+
+  const handleToggleHide = async (comment: HydratedComment) => {
+    const res = await privacyService.toggleHideComment(comment.id);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Unable to update visibility', description: res.error.message });
+      return;
+    }
+    setComments((prev) => prev.map((c) => (c.id === comment.id ? { ...c, is_hidden: res.data } : c)));
+    push({ variant: 'success', title: res.data ? 'Comment hidden' : 'Comment unhidden' });
   };
 
   const handleToggleLike = async (comment: HydratedComment) => {
@@ -212,6 +355,28 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
     );
   };
 
+  const handleSubmitReport = async () => {
+    if (!user || !reportingCommentId) {
+      push({ variant: 'error', title: 'Sign in required', description: 'Log in to report comments.' });
+      return;
+    }
+    setReportBusy(true);
+    const res = await reportService.submitReport({
+      targetType: 'comment',
+      targetId: reportingCommentId,
+      reason: reportReason,
+      details: reportDetails.trim() || undefined,
+    });
+    setReportBusy(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Report failed', description: res.error.message });
+      return;
+    }
+    setReportingCommentId(null);
+    setReportDetails('');
+    push({ variant: 'success', title: 'Comment reported', description: 'Moderators will review it.' });
+  };
+
   const topLevel = comments.filter((c) => !c.parent_id);
   const repliesByParent = new Map<string, HydratedComment[]>();
   for (const c of comments) {
@@ -227,13 +392,15 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
     const replies = repliesByParent.get(comment.id) ?? [];
     const replyTotal = Math.max(replies.length, comment.reply_count);
     const isExpanded = expandedThreads[comment.id] ?? true;
+    const hideBodyForReader = comment.is_hidden && !canModerate && !isOwner;
 
     return (
       <div
         key={comment.id}
         className={cn(
-          'rounded-2xl border border-[var(--color-border-subtle)] bg-white/85 p-3.5',
-          isReply && 'ml-7 mt-2 bg-[#F7FAFF] sm:ml-10',
+          'min-w-0 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-3.5',
+          isReply && 'ml-5 mt-2 bg-[var(--color-surface-muted)] sm:ml-10',
+          comment.is_hidden && !hideBodyForReader && 'opacity-75 border-dashed border-[var(--color-accent-amber-border)]',
         )}
       >
         <div className="flex items-start gap-2.5">
@@ -248,16 +415,25 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <Link
                 to={`/profile/${comment.author_username}`}
-                className="inline-flex items-center gap-1 font-semibold text-[#0F1E33] hover:text-[#1D6BFF]"
+                className="inline-flex items-center gap-1 font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-blue)]"
               >
                 {comment.author_username}
                 {comment.author_is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
               </Link>
-              <span className="text-[var(--color-text-muted)]">•</span>
+              <span className="text-[var(--color-text-muted)]" aria-hidden="true">•</span>
               <span className="text-[var(--color-text-muted)]">{formatRelativeTime(comment.created_at)}</span>
+              {comment.is_hidden && (
+                <Badge tone="amber">
+                  <EyeOff className="h-3 w-3" aria-hidden="true" /> Hidden
+                </Badge>
+              )}
             </div>
 
-            {editingId === comment.id ? (
+            {hideBodyForReader ? (
+              <p className="mt-1.5 text-xs italic text-[var(--color-text-muted)]">
+                This comment was hidden by the post author or a moderator.
+              </p>
+            ) : editingId === comment.id ? (
               <div className="mt-2 flex flex-col gap-2">
                 <Textarea
                   value={editDraft}
@@ -274,31 +450,33 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
                 </div>
               </div>
             ) : (
-              <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-[#2C3E52]">
-                {comment.content}
+              <p className="mt-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[14px] leading-relaxed text-[var(--color-text-primary)]">
+                {renderCommentText(comment.content)}
               </p>
             )}
 
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-medium text-[var(--color-text-muted)]">
-              <button
-                type="button"
-                onClick={() => void handleToggleLike(comment)}
-                className={cn(
-                  'inline-flex cursor-pointer items-center gap-1 transition-colors',
-                  comment.liked_by_me ? 'text-rose-500' : 'hover:text-rose-500',
-                )}
-              >
-                <Heart className={cn('h-3.5 w-3.5', comment.liked_by_me && 'fill-current')} />
-                <span className="tabular-nums">{comment.likes_count}</span>
-              </button>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-[var(--color-text-muted)]">
+              {!hideBodyForReader && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleLike(comment)}
+                  className={cn(
+                    'inline-flex min-h-[36px] cursor-pointer items-center gap-1 transition-colors sm:min-h-[28px]',
+                    comment.liked_by_me ? 'text-[var(--color-accent-rose)]' : 'hover:text-[var(--color-accent-rose)]',
+                  )}
+                >
+                  <Heart className={cn('h-3.5 w-3.5', comment.liked_by_me && 'fill-current')} aria-hidden="true" />
+                  <span className="tabular-nums">{comment.likes_count}</span>
+                </button>
+              )}
 
-              {!isReply && (
+              {!isReply && !hideBodyForReader && (
                 <button
                   type="button"
                   onClick={() => setReplyingTo((prev) => (prev === comment.id ? null : comment.id))}
-                  className="inline-flex cursor-pointer items-center gap-1 hover:text-[#1D6BFF]"
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 hover:text-[var(--color-accent-blue)] sm:min-h-[28px]"
                 >
-                  <Reply className="h-3.5 w-3.5" />
+                  <Reply className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Reply</span>
                 </button>
               )}
@@ -307,12 +485,30 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
                 <button
                   type="button"
                   onClick={() => setExpandedThreads((prev) => ({ ...prev, [comment.id]: !isExpanded }))}
-                  className="inline-flex cursor-pointer items-center gap-1 text-[#1D6BFF]"
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 text-[var(--color-accent-blue)] sm:min-h-[28px]"
                 >
-                  {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  {isExpanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
                   <span>
                     {replyTotal} {replyTotal === 1 ? 'reply' : 'replies'}
                   </span>
+                </button>
+              )}
+
+              {canModerate && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleHide(comment)}
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 hover:text-[var(--color-accent-amber)] sm:min-h-[28px]"
+                >
+                  {comment.is_hidden ? (
+                    <>
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Unhide
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> Hide
+                    </>
+                  )}
                 </button>
               )}
 
@@ -324,29 +520,39 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
                       setEditingId(comment.id);
                       setEditDraft(comment.content);
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1 hover:text-[#1D6BFF]"
+                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 hover:text-[var(--color-accent-blue)] sm:min-h-[28px]"
                   >
-                    <Pencil className="h-3 w-3" /> Edit
+                    <Pencil className="h-3 w-3" aria-hidden="true" /> Edit
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDelete(comment.id)}
-                    className="inline-flex cursor-pointer items-center gap-1 hover:text-rose-600"
+                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 hover:text-[var(--color-accent-rose)] sm:min-h-[28px]"
                   >
-                    <Trash2 className="h-3 w-3" /> Delete
+                    <Trash2 className="h-3 w-3" aria-hidden="true" /> Delete
                   </button>
                 </>
+              )}
+
+              {!isOwner && user && !hideBodyForReader && (
+                <button
+                  type="button"
+                  onClick={() => setReportingCommentId(comment.id)}
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 hover:text-[var(--color-accent-rose)] sm:min-h-[28px]"
+                >
+                  <Flag className="h-3 w-3" aria-hidden="true" /> Report
+                </button>
               )}
             </div>
 
             {replyingTo === comment.id && (
-              <div className="mt-2.5 flex gap-2">
+              <div className="mt-2.5 flex flex-wrap gap-2 sm:flex-nowrap">
                 <input
                   type="text"
                   value={replyDraft}
                   onChange={(e) => setReplyDraft(e.target.value)}
                   placeholder={`Reply to @${comment.author_username}...`}
-                  className="h-9 flex-1 rounded-full border border-[var(--color-border-subtle)] bg-white px-3.5 text-sm focus:border-[#1D6BFF] focus:outline-none"
+                  className="h-10 min-w-0 flex-1 rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:outline-none sm:h-9"
                 />
                 <Button size="sm" loading={submitting} onClick={() => void handleReply(comment.id)}>
                   Send
@@ -363,18 +569,28 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
 
   return (
     <section id="comments" aria-label="Comments" className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <MessageSquare className="h-4.5 w-4.5 text-[#1D6BFF]" aria-hidden="true" />
-        <h2 className="text-[17px] font-bold text-[#0F1E33]">
-          Discussion ({comments.length})
-        </h2>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <MessageSquare className="h-4.5 w-4.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
+          <h2 className="text-[17px] font-bold text-[var(--color-text-primary)]">
+            Discussion ({comments.length})
+          </h2>
+        </div>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-text-muted)]">
+          <span className="h-2 w-2 rounded-full bg-[var(--color-online-dot)]" aria-hidden="true" />
+          Live thread
+        </span>
       </div>
 
       <form onSubmit={(e) => void handleCreateComment(e)} className="flex flex-col gap-2">
         <Textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={user ? 'Share a comment, suggestion, or mention someone with @username...' : 'Sign in to join the discussion...'}
+          placeholder={
+            user
+              ? 'Share a comment, suggestion, or mention someone with @username...'
+              : 'Sign in to join the discussion...'
+          }
           rows={2}
           disabled={!user}
         />
@@ -392,7 +608,7 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
           <Skeleton className="h-20 w-full rounded-2xl" />
         </div>
       ) : topLevel.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-[var(--color-border-subtle)] bg-white/60 py-8 text-center text-sm text-[var(--color-text-muted)]">
+        <p className="rounded-2xl border border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-muted)] py-8 text-center text-sm text-[var(--color-text-muted)]">
           No comments yet. Start the discussion!
         </p>
       ) : (
@@ -407,6 +623,57 @@ export function RealCommentsSection({ problemId }: { problemId: string }) {
           )}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(reportingCommentId)}
+        onClose={() => setReportingCommentId(null)}
+        title="Report Comment"
+        description="Moderators will review this comment."
+        size="sm"
+      >
+        <div className="flex flex-col gap-3">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-xs font-semibold text-[var(--color-text-secondary)]">
+              Reason
+            </legend>
+            {COMMENT_REPORT_REASONS.map((r) => (
+              <label
+                key={r}
+                className={cn(
+                  'flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-sm',
+                  reportReason === r
+                    ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-text-primary)]'
+                    : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)]',
+                )}
+              >
+                <input
+                  type="radio"
+                  name="comment-report-reason"
+                  value={r}
+                  checked={reportReason === r}
+                  onChange={() => setReportReason(r)}
+                />
+                <span>{r}</span>
+              </label>
+            ))}
+          </fieldset>
+          <Textarea
+            label="Details (optional)"
+            value={reportDetails}
+            onChange={(e) => setReportDetails(e.target.value)}
+            rows={2}
+            placeholder="Optional context for reviewers..."
+          />
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="secondary" size="sm" onClick={() => setReportingCommentId(null)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="danger" size="sm" loading={reportBusy} onClick={() => void handleSubmitReport()}>
+              Submit Report
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </section>
   );
 }

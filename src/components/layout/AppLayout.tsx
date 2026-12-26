@@ -1,44 +1,110 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, Compass, Home, Plus, Search, User, Users, Bookmark, Settings } from 'lucide-react';
+import {
+  Bell,
+  Bookmark,
+  BookOpen,
+  Compass,
+  Home,
+  LayoutDashboard,
+  MessageSquare,
+  Plus,
+  Search,
+  Settings,
+  User,
+  Users,
+} from 'lucide-react';
 import { ROUTES } from '@/constants';
 import { useAuth } from '@/hooks/useAuth';
-import { notificationService } from '@/services';
+import { usePreferences } from '@/app/providers/PreferencesContext';
+import { useTranslation } from '@/lib/i18n';
+import { messagingService, notificationService } from '@/services';
 import { getSupabaseClient } from '@/lib/supabase';
-import { BrandLogo, ScrollProgressBar } from '@/components/common';
+import { BrandLogo, MotionBadge, ScrollProgressBar } from '@/components/common';
 import { Avatar } from '@/components/ui';
 import { BottomDock } from './BottomDock';
 import { cn } from '@/lib/utilities';
 
 /**
- * Primary application shell.
- * IMPORTANT: Intentionally exposes ZERO Admin links, buttons, or references anywhere in the UI.
+ * Primary application shell with desktop top navigation, live Supabase Realtime
+ * unread counters for messages & notifications, and the 6-item mobile bottom dock.
  */
 export function AppLayout() {
   const { user, profile } = useAuth();
+  const { preferences } = usePreferences();
+  const { t, locale } = useTranslation();
   const { pathname } = useLocation();
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadMessages, setUnreadMessages] = useState(0);
+
+  const refreshUnreadCounts = useCallback(async () => {
+    if (!user) return;
+    const [notifCount, msgCount] = await Promise.all([
+      notificationService.getUnreadCount().catch(() => 0),
+      messagingService.getUnreadCount().catch(() => 0),
+    ]);
+    setUnreadNotifications(notifCount);
+    setUnreadMessages(msgCount);
+  }, [user]);
 
   useEffect(() => {
+    if (!user?.id) return;
     let active = true;
-    if (!user) return;
-    notificationService.getUnreadCount().then((c) => {
-      if (active) setUnreadCount(c);
-    });
+
+    const loadInitial = async () => {
+      const [notifCount, msgCount] = await Promise.all([
+        notificationService.getUnreadCount().catch(() => 0),
+        messagingService.getUnreadCount().catch(() => 0),
+      ]);
+      if (!active) return;
+      setUnreadNotifications(notifCount);
+      setUnreadMessages(msgCount);
+    };
+
+    void loadInitial();
+
     const client = getSupabaseClient();
     if (client) {
-      void (client as unknown as { rpc: (fn: string) => Promise<unknown> }).rpc('touch_last_seen');
+      try {
+        void Promise.resolve(
+          (client as unknown as { rpc: (fn: string) => Promise<unknown> }).rpc('touch_last_seen'),
+        ).catch(() => undefined);
+      } catch {
+        // Ignore gracefully if RPC is unavailable.
+      }
     }
+
+    const unsubNotifications = notificationService.subscribeToNotifications(user.id, () => {
+      if (active) void refreshUnreadCounts();
+    });
+    const unsubInbox = messagingService.subscribeToInbox(user.id, () => {
+      if (active) void refreshUnreadCounts();
+    });
+
     const timer = window.setInterval(() => {
-      notificationService.getUnreadCount().then((c) => {
-        if (active) setUnreadCount(c);
-      });
+      if (active && document.visibilityState === 'visible') {
+        void refreshUnreadCounts();
+      }
     }, 45000);
+
     return () => {
       active = false;
+      unsubNotifications();
+      unsubInbox();
       window.clearInterval(timer);
     };
-  }, [user, pathname]);
+  }, [user?.id, refreshUnreadCounts]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const tId = window.setTimeout(() => {
+      void refreshUnreadCounts();
+    }, 0);
+    return () => window.clearTimeout(tId);
+  }, [pathname, user?.id, refreshUnreadCounts]);
+
+  const displayUnreadNotifications = user ? unreadNotifications : 0;
+  const displayUnreadMessages = user ? unreadMessages : 0;
 
   const profilePath = profile?.username
     ? `/profile/${profile.username}`
@@ -46,27 +112,42 @@ export function AppLayout() {
       ? ROUTES.SETTINGS
       : ROUTES.LOGIN;
   const displayName = profile?.display_name ?? user?.email ?? 'Account';
+  const isMessagesRoute =
+    pathname === ROUTES.MESSAGES || pathname.startsWith(`${ROUTES.MESSAGES}/`);
 
   const desktopLinks = [
-    { label: 'Home', to: ROUTES.HOME, icon: Home },
-    { label: 'Explore', to: ROUTES.EXPLORE, icon: Compass },
-    { label: 'Communities', to: ROUTES.COMMUNITIES, icon: Users },
-    { label: 'Saved', to: ROUTES.SAVED, icon: Bookmark },
-    { label: 'Settings', to: ROUTES.SETTINGS, icon: Settings },
+    { label: t('nav.home'), to: ROUTES.HOME, icon: Home, badge: 0 },
+    { label: t('nav.explore'), to: ROUTES.EXPLORE, icon: Compass, badge: 0 },
+    { label: t('nav.communities'), to: ROUTES.COMMUNITIES, icon: Users, badge: 0 },
+    {
+      label: t('nav.messages'),
+      to: ROUTES.MESSAGES,
+      icon: MessageSquare,
+      badge: displayUnreadMessages,
+    },
+    { label: t('nav.saved'), to: ROUTES.SAVED, icon: Bookmark, badge: 0 },
+    { label: t('nav.dashboard'), to: ROUTES.DASHBOARD, icon: LayoutDashboard, badge: 0 },
+    { label: locale === 'hi' ? 'ज्ञान' : 'Knowledge', to: '/knowledge', icon: BookOpen, badge: 0 },
+    { label: t('nav.settings'), to: ROUTES.SETTINGS, icon: Settings, badge: 0 },
   ];
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--color-bg-canvas)]">
+    <div className="flex min-h-dvh flex-col bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
-      <header className="cs-header sticky top-0 z-40">
-        <div className="mx-auto flex h-[60px] w-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-6">
-            <BrandLogo to={ROUTES.HOME} showVerified />
+      <header className="cs-header sticky top-0 z-40 safe-area-inset-top">
+        <div className="mx-auto flex h-[60px] w-full max-w-[1280px] items-center justify-between gap-2 px-3 sm:px-5 lg:gap-3 lg:px-6">
+          <div className="flex min-w-0 items-center gap-3 xl:gap-5">
+            <div className="shrink-0">
+              <BrandLogo to={ROUTES.HOME} showVerified />
+            </div>
 
-            <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
+            <nav
+              aria-label="Primary navigation"
+              className="hidden items-center gap-0.5 lg:flex xl:gap-1"
+            >
               {desktopLinks.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -75,32 +156,46 @@ export function AppLayout() {
                     to={item.to}
                     className={({ isActive }) =>
                       cn(
-                        'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors',
+                        'relative inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12.5px] font-medium transition-colors xl:gap-1.5 xl:px-3 xl:text-[13px]',
                         isActive
-                          ? 'bg-[#EAF2FF] text-[#1D6BFF]'
-                          : 'text-[var(--color-text-secondary)] hover:bg-white/75 hover:text-[var(--color-text-primary)]',
+                          ? 'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
+                          : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-primary)]',
                       )
                     }
                   >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Icon className="hidden h-3.5 w-3.5 shrink-0 xl:block" aria-hidden="true" />
                     <span>{item.label}</span>
+                    {item.badge > 0 && (
+                      <MotionBadge
+                        count={item.badge}
+                        tone="blue"
+                        size="sm"
+                        className="ml-0.5 ring-0"
+                      />
+                    )}
                   </NavLink>
                 );
               })}
             </nav>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               to={ROUTES.NOTIFICATIONS}
-              aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
-              className="cs-glass-pill relative inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95"
+              aria-label={
+                displayUnreadNotifications > 0
+                  ? `${t('nav.notifications')} (${displayUnreadNotifications} unread)`
+                  : t('nav.notifications')
+              }
+              className="cs-glass-pill relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95"
             >
               <Bell className="h-[19px] w-[19px]" strokeWidth={1.9} aria-hidden="true" />
-              {user && unreadCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-[#FF3B30] ring-2 ring-white"
+              {user && displayUnreadNotifications > 0 && (
+                <MotionBadge
+                  count={displayUnreadNotifications}
+                  tone="rose"
+                  size="sm"
+                  className="absolute -right-0.5 -top-0.5"
                 />
               )}
             </Link>
@@ -108,7 +203,7 @@ export function AppLayout() {
             <Link
               to={ROUTES.SEARCH}
               aria-label="Search CrowdSolve"
-              className="cs-glass-pill inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95"
+              className="cs-glass-pill inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95"
             >
               <Search className="h-[19px] w-[19px]" strokeWidth={2} aria-hidden="true" />
             </Link>
@@ -116,19 +211,24 @@ export function AppLayout() {
             <Link
               to={ROUTES.PROBLEMS_CREATE}
               aria-label="Create post"
-              className="cs-btn-primary hidden h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#2B82FF] to-[#0D5EFF] px-4 text-[13px] font-semibold text-white shadow-[0_6px_16px_rgba(13,94,255,0.28)] lg:inline-flex"
+              className="cs-btn-primary hidden h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[var(--color-btn-primary-start)] to-[var(--color-btn-primary-end)] px-3.5 text-[13px] font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-btn-primary)] lg:inline-flex xl:px-4"
             >
-              <Plus className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
-              <span>Create</span>
+              <Plus className="h-4 w-4 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+              <span>{t('nav.create')}</span>
             </Link>
 
             <Link
               to={profilePath}
-              aria-label={user ? displayName : 'Sign in'}
-              className="hidden rounded-full ring-2 ring-white shadow-[var(--shadow-xs)] transition-transform hover:scale-105 lg:inline-flex"
+              aria-label={user ? displayName : t('nav.signIn')}
+              className="hidden shrink-0 rounded-full ring-2 ring-[var(--color-bg-surface)] shadow-[var(--shadow-xs)] transition-transform hover:scale-105 lg:inline-flex"
             >
               {user ? (
-                <Avatar name={displayName} src={profile?.avatar_url ?? undefined} size="sm" />
+                <Avatar
+                  name={displayName}
+                  src={profile?.avatar_url ?? undefined}
+                  size="sm"
+                  online={preferences.show_online_status ? true : undefined}
+                />
               ) : (
                 <span className="cs-glass-pill inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-primary)]">
                   <User className="h-4 w-4" aria-hidden="true" />
@@ -142,13 +242,21 @@ export function AppLayout() {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-[760px] flex-1 px-3 py-3 pb-28 sm:px-5 sm:py-5 lg:max-w-[780px] lg:pb-14"
+        className={cn(
+          'mx-auto w-full flex-1 pb-dock',
+          isMessagesRoute
+            ? 'max-w-[1280px] px-2 py-2 sm:px-4 sm:py-4 lg:px-6 lg:pb-6'
+            : 'max-w-[820px] px-3 py-3 sm:px-5 sm:py-5 lg:pb-14',
+        )}
       >
         <Outlet />
       </main>
 
       <div className="lg:hidden">
-        <BottomDock />
+        <BottomDock
+          unreadNotifications={displayUnreadNotifications}
+          unreadMessages={displayUnreadMessages}
+        />
       </div>
     </div>
   );

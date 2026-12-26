@@ -130,6 +130,9 @@ const EditProfilePage = lazy(() =>
 const ProfileSubPage = lazy(() =>
   import('@/pages/App/StageThreePages').then((m) => ({ default: m.ProfileSubPage })),
 );
+const KnowledgeLibraryPage = lazy(() =>
+  import('@/pages/App/StageThreePages').then((m) => ({ default: m.KnowledgeLibraryPage })),
+);
 
 const AdminOverviewPage = lazy(() =>
   import('@/pages/Admin/AdminPages').then((m) => ({ default: m.AdminOverviewPage })),
@@ -251,6 +254,8 @@ export const router = createBrowserRouter([
       { path: ROUTES.PROBLEM_EDIT, element: withSuspense(<EditProblemPage />) },
       { path: ROUTES.SOLUTIONS, element: withSuspense(<SolutionsPage />) },
       { path: ROUTES.SAVED, element: withSuspense(<SavedItemsPage />) },
+      { path: ROUTES.DRAFTS, element: withSuspense(<SavedItemsPage initialTab="drafts" />) },
+      { path: ROUTES.KNOWLEDGE, element: withSuspense(<KnowledgeLibraryPage />) },
       { path: ROUTES.COMMUNITIES, element: withSuspense(<CommunitiesPage />) },
       { path: ROUTES.COMMUNITY_DETAIL, element: withSuspense(<CommunityDetailPage />) },
       { path: ROUTES.COMMUNITIES_DETAIL, element: withSuspense(<CommunityDetailPage />) },
@@ -262,6 +267,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.LEADERBOARD, element: withSuspense(<LeaderboardPage />) },
       { path: ROUTES.NOTIFICATIONS, element: withSuspense(<NotificationsPage />) },
       { path: ROUTES.MESSAGES, element: withSuspense(<MessagesPage />) },
+      { path: ROUTES.MESSAGES_THREAD, element: withSuspense(<MessagesPage />) },
       { path: ROUTES.SEARCH, element: withSuspense(<SearchPage />) },
       { path: ROUTES.PROFILE, element: withSuspense(<ProfilePage />) },
       { path: ROUTES.PROFILE_PROBLEMS, element: withSuspense(<ProfileSubPage section="problems" />) },

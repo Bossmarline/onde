@@ -1,20 +1,46 @@
 export { authService, type UserProfileRecord } from './authService';
 export { categoryService } from './categoryService';
-export { problemService } from './problemService';
-export { solutionService } from './solutionService';
+export {
+  problemService,
+  type ProblemRow,
+  type ProblemLinkItem,
+  type SimilarProblemMatch,
+  type RelatedProblemSummary,
+  type CreateProblemInput,
+  type UpdateProblemInput,
+} from './problemService';
+export {
+  solutionService,
+  type SolutionRow,
+  type SolutionReplyRow,
+  type SolutionReplyWithAuthor,
+  type SolutionReactionSummary,
+  type PopularSolutionSummary,
+} from './solutionService';
 export { voteService } from './voteService';
 export { commentService } from './commentService';
 export { savedService } from './savedService';
-export { searchService, type UnifiedSearchResult } from './searchService';
+export {
+  searchService,
+  type UnifiedSearchResult,
+  type TrendingSearchTerm,
+  type HashtagSearchResultItem,
+} from './searchService';
 export {
   notificationService,
   getNotificationTargetRoute,
   type NotificationRecord,
 } from './notificationService';
-export { engagementService, type PostEngagement, type LeaderboardEntry } from './engagementService';
+export {
+  engagementService,
+  type PostEngagement,
+  type LeaderboardEntry,
+  type RecentlyViewedItem,
+} from './engagementService';
 export {
   recommendationService,
   rankFeedCandidates,
+  maskAnonymousFeedItem,
   DEFAULT_RANKING_WEIGHTS,
   type FeedItem,
   type FeedMode,
@@ -25,9 +51,67 @@ export {
 } from './recommendationService';
 export { storyService, type StoryItem, type StoryGroup } from './storyService';
 export { pollService, type PollData, type PollOption } from './pollService';
-export { profileService, type ProfileStatsRecord, type UserSolutionSummary } from './profileService';
+export {
+  profileService,
+  type ProfileStatsRecord,
+  type UserSolutionSummary,
+  type FollowUserSummary,
+  type SuggestedUserSummary,
+  type UserActivityEntry,
+} from './profileService';
 export { tagService } from './tagService';
 export { reportService } from './reportService';
+export {
+  messagingService,
+  type ConversationSummary,
+  type ChatMessage,
+  type ChatUserOption,
+  type PresenceController,
+} from './messagingService';
+export {
+  communityService,
+  type CommunityRow,
+  type CommunityMemberRow,
+  type CommunitySummary,
+  type CommunityMemberProfile,
+  type CreateCommunityInput,
+} from './communityService';
+export {
+  collectionService,
+  type SavedCollectionRow,
+  type SavedCollectionItemRow,
+  type CollectionWithCount,
+  type CollectionItemDetail,
+} from './collectionService';
+export {
+  gamificationService,
+  levelFromPoints,
+  type BadgeRow,
+  type UserBadgeDetail,
+  type UserStreakRow,
+  type LeaderboardPeriod,
+  type PeriodLeaderboardEntry,
+  type ActivitySeriesPoint,
+  type UserDashboardStats,
+  type LevelInfo,
+} from './gamificationService';
+export {
+  preferencesService,
+  DEFAULT_USER_PREFERENCES,
+  loadCachedPreferences,
+  applyPreferencesToDocument,
+  type UserPreferences,
+  type FeedDefaultsPrefs,
+  type ContentPrefs,
+  type NotificationPrefs,
+} from './preferencesService';
+export {
+  privacyService,
+  downloadJsonExport,
+  type SafetyUserSummary,
+  type MfaFactorSummary,
+  type TotpEnrollmentResult,
+} from './privacyService';
 export {
   adminService,
   exportRowsToCsv,
@@ -56,7 +140,10 @@ export {
   attachmentService,
   validateAttachmentFile,
   buildAttachmentStoragePath,
+  buildConversationMediaPath,
   getPublicMediaUrl,
+  getSignedMediaUrl,
+  getSignedMediaUrls,
   ALLOWED_ATTACHMENT_MIME_TYPES,
   ALLOWED_IMAGE_MIME_TYPES,
   ALLOWED_VIDEO_MIME_TYPES,
@@ -64,8 +151,10 @@ export {
   MAX_AVATAR_BYTES,
   MAX_POST_MEDIA_BYTES,
   MAX_STORY_MEDIA_BYTES,
+  MAX_MESSAGE_MEDIA_BYTES,
   type StorageBucketName,
   type PostMediaRecord,
+  type UploadedMessageMedia,
 } from './attachmentService';
 export {
   ok,

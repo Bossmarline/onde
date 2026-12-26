@@ -1,3 +1,4 @@
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
 import { fail, normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
 
@@ -26,6 +27,15 @@ export interface LeaderboardEntry {
   reputation: number;
 }
 
+export interface RecentlyViewedItem {
+  problem_id: string;
+  viewed_at: string;
+  title: string;
+  status: string;
+  category_name: string;
+  category_slug: string;
+}
+
 type RpcClient = {
   rpc: (
     fn: string,
@@ -50,6 +60,157 @@ export const engagementService = {
       liked: Boolean(payload?.liked),
       count: Number(payload?.count ?? 0),
     });
+  },
+
+  async toggleRepost(
+    problemId: string,
+    note?: string | null,
+  ): Promise<ServiceResult<{ reposted: boolean; count: number }>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data, error } = await client.rpc('toggle_repost', {
+      p_problem_id: problemId,
+      p_note: note ?? null,
+    });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Sign in to repost this item.') };
+    }
+    const payload = data as { reposted?: boolean; count?: number } | null;
+    return ok({
+      reposted: Boolean(payload?.reposted),
+      count: Number(payload?.count ?? 0),
+    });
+  },
+
+  async toggleProblemFollow(problemId: string): Promise<ServiceResult<{ following: boolean }>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data, error } = await client.rpc('toggle_problem_follow', {
+      p_problem_id: problemId,
+    });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Sign in to follow this thread.') };
+    }
+    const payload = data as { following?: boolean } | null;
+    return ok({ following: Boolean(payload?.following) });
+  },
+
+  async isFollowingProblem(problemId: string): Promise<boolean> {
+    const client = getSupabaseClient();
+    if (!client) return false;
+    const { data: userData } = await client.auth.getUser();
+    if (!userData.user) return false;
+
+    const { data } = await client
+      .from('problem_follows')
+      .select('problem_id')
+      .eq('user_id', userData.user.id)
+      .eq('problem_id', problemId)
+      .maybeSingle();
+
+    return Boolean(data);
+  },
+
+  async recordRecentlyViewed(problemId: string): Promise<void> {
+    const client = getSupabaseClient();
+    if (!client) return;
+    const { data: userData } = await client.auth.getUser();
+    if (!userData.user) return;
+
+    await client.from('recently_viewed').upsert(
+      {
+        user_id: userData.user.id,
+        problem_id: problemId,
+        viewed_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,problem_id' },
+    );
+  },
+
+  async listRecentlyViewed(limit = 20): Promise<ServiceResult<RecentlyViewedItem[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData, error: authErr } = await client.auth.getUser();
+    if (authErr || !userData.user) return ok([]);
+
+    const { data, error } = await client
+      .from('recently_viewed')
+      .select('problem_id, viewed_at, problems:problem_id(title, status, categories:category_id(name, slug))')
+      .eq('user_id', userData.user.id)
+      .order('viewed_at', { ascending: false })
+      .limit(Math.min(Math.max(limit, 1), 50));
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to load recently viewed items.') };
+    }
+
+    const rows = (data ?? []) as unknown as Array<{
+      problem_id: string;
+      viewed_at: string;
+      problems?: { title: string; status: string; categories?: { name: string; slug: string } | null } | null;
+    }>;
+
+    return ok(
+      rows.flatMap((r) =>
+        r.problems
+          ? [
+              {
+                problem_id: r.problem_id,
+                viewed_at: r.viewed_at,
+                title: r.problems.title,
+                status: r.problems.status,
+                category_name: r.problems.categories?.name ?? 'General',
+                category_slug: r.problems.categories?.slug ?? 'general',
+              },
+            ]
+          : [],
+      ),
+    );
+  },
+
+  async clearRecentlyViewed(): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+    const { data: userData, error: authErr } = await client.auth.getUser();
+    if (authErr || !userData.user) return fail('UNAUTHENTICATED', 'Sign in required.', 401);
+
+    const { error } = await client
+      .from('recently_viewed')
+      .delete()
+      .eq('user_id', userData.user.id);
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to clear viewing history.') };
+    }
+    return ok(null);
+  },
+
+  subscribeToPostLikes(problemId: string, onChange: () => void): () => void {
+    const client = getSupabaseClient();
+    if (!client || !problemId) return () => undefined;
+
+    const channel: RealtimeChannel = client
+      .channel(`post-likes-${problemId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'post_likes',
+          filter: `problem_id=eq.${problemId}`,
+        },
+        () => onChange(),
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
   },
 
   async toggleCommentLike(commentId: string): Promise<ServiceResult<{ liked: boolean; count: number }>> {
@@ -123,6 +284,7 @@ export const engagementService = {
     }
 
     if (eventType === 'view') {
+      void this.recordRecentlyViewed(problemId);
       const { error: viewErr } = await (client as unknown as RpcClient).rpc('record_problem_view', {
         p_problem_id: problemId,
       });

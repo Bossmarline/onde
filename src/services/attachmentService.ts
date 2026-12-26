@@ -8,7 +8,8 @@ export type StorageBucketName =
   | 'solution-attachments'
   | 'attachments'
   | 'post-media'
-  | 'stories';
+  | 'stories'
+  | 'message-media';
 
 export const ALLOWED_ATTACHMENT_MIME_TYPES = [
   'image/jpeg',
@@ -27,6 +28,7 @@ export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_POST_MEDIA_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_STORY_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB
+export const MAX_MESSAGE_MEDIA_BYTES = 50 * 1024 * 1024; // 50 MB
 
 const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -41,6 +43,7 @@ const MIME_TO_EXT: Record<string, string> = {
 export interface PostMediaRecord {
   id: string;
   problem_id?: string;
+  solution_id?: string;
   storage_bucket: string;
   storage_path: string;
   media_type: 'image' | 'video' | 'document';
@@ -53,6 +56,16 @@ export interface PostMediaRecord {
   sort_order: number;
 }
 
+export interface UploadedMessageMedia {
+  path: string;
+  thumbnailPath: string | null;
+  mediaType: 'image' | 'video';
+  mimeType: string;
+  sizeBytes: number;
+  signedUrl: string | null;
+  thumbnailSignedUrl: string | null;
+}
+
 export function validateAttachmentFile(
   file: { type: string; size: number },
   bucket: StorageBucketName = 'solution-attachments',
@@ -60,25 +73,29 @@ export function validateAttachmentFile(
   const isImageOnly = bucket === 'avatars' || bucket === 'challenge-images';
   const isStory = bucket === 'stories';
   const isPostMedia = bucket === 'post-media';
+  const isMessageMedia = bucket === 'message-media';
 
   const maxBytes =
     bucket === 'avatars'
       ? MAX_AVATAR_BYTES
       : isPostMedia
         ? MAX_POST_MEDIA_BYTES
-        : isStory
-          ? MAX_STORY_MEDIA_BYTES
-          : MAX_ATTACHMENT_BYTES;
+        : isMessageMedia
+          ? MAX_MESSAGE_MEDIA_BYTES
+          : isStory
+            ? MAX_STORY_MEDIA_BYTES
+            : MAX_ATTACHMENT_BYTES;
 
   if (isImageOnly && !(ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
     return fail('INVALID_FILE_TYPE', 'Only JPEG, PNG, WebP, and GIF images are allowed.', 400);
   }
   if (
-    isStory &&
+    (isStory || isMessageMedia) &&
     !(ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type) &&
     !(ALLOWED_VIDEO_MIME_TYPES as readonly string[]).includes(file.type)
   ) {
-    return fail('INVALID_FILE_TYPE', 'Stories support JPEG, PNG, WebP images and MP4/WebM videos.', 400);
+    const label = isMessageMedia ? 'Messages' : 'Stories';
+    return fail('INVALID_FILE_TYPE', `${label} support JPEG, PNG, WebP, GIF images and MP4/WebM videos.`, 400);
   }
 
   const ext = MIME_TO_EXT[file.type];
@@ -108,6 +125,18 @@ export function buildAttachmentStoragePath(userId: string, ext: string): string 
   return `${userId}/${randomId}.${ext}`;
 }
 
+/**
+ * Generates a participant-scoped storage key matching Migration 009 RLS on `message-media`:
+ *   {conversationId}/{userId}/{uuid}.{ext}
+ */
+export function buildConversationMediaPath(conversationId: string, userId: string, ext: string): string {
+  const randomId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${conversationId}/${userId}/${randomId}.${ext}`;
+}
+
 export function getPublicMediaUrl(bucket: string, storagePath: string | null | undefined): string | null {
   if (!storagePath) return null;
   if (/^https?:\/\//i.test(storagePath) || storagePath.startsWith('blob:') || storagePath.startsWith('/')) {
@@ -117,6 +146,48 @@ export function getPublicMediaUrl(bucket: string, storagePath: string | null | u
   if (!client) return null;
   const { data } = client.storage.from(bucket).getPublicUrl(storagePath);
   return data.publicUrl || null;
+}
+
+export async function getSignedMediaUrl(
+  bucket: StorageBucketName,
+  storagePath: string | null | undefined,
+  expiresInSec = 3600,
+): Promise<string | null> {
+  if (!storagePath) return null;
+  if (/^https?:\/\//i.test(storagePath) || storagePath.startsWith('blob:') || storagePath.startsWith('/')) {
+    return storagePath;
+  }
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.storage.from(bucket).createSignedUrl(storagePath, expiresInSec);
+  if (error || !data?.signedUrl) return null;
+  return data.signedUrl;
+}
+
+export async function getSignedMediaUrls(
+  bucket: StorageBucketName,
+  storagePaths: string[],
+  expiresInSec = 3600,
+): Promise<Record<string, string>> {
+  const unique = Array.from(
+    new Set(
+      storagePaths.filter(
+        (p) => Boolean(p) && !/^https?:\/\//i.test(p) && !p.startsWith('blob:') && !p.startsWith('/'),
+      ),
+    ),
+  );
+  if (unique.length === 0) return {};
+  const client = getSupabaseClient();
+  if (!client) return {};
+  const { data, error } = await client.storage.from(bucket).createSignedUrls(unique, expiresInSec);
+  if (error || !data) return {};
+  const map: Record<string, string> = {};
+  for (const item of data) {
+    if (item.path && item.signedUrl) {
+      map[item.path] = item.signedUrl;
+    }
+  }
+  return map;
 }
 
 export const attachmentService = {
@@ -248,6 +319,167 @@ export const attachmentService = {
 
     onProgress?.(100);
     return ok(inserted);
+  },
+
+  async uploadSolutionMedia(
+    solutionId: string,
+    file: File,
+    sortOrder = 0,
+    onProgress?: (pct: number) => void,
+  ): Promise<ServiceResult<PostMediaRecord>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const validation = validateAttachmentFile(file, 'post-media');
+    if (!validation.ok) return validation;
+
+    const { data: userData, error: authErr } = await client.auth.getUser();
+    if (authErr || !userData.user) {
+      return fail('UNAUTHENTICATED', 'Please sign in to upload media.', 401);
+    }
+
+    onProgress?.(10);
+    let fileToUpload = file;
+    let width: number | null = null;
+    let height: number | null = null;
+    let durationSec: number | null = null;
+    let thumbnailPath: string | null = null;
+    let mediaType: 'image' | 'video' | 'document' = 'document';
+
+    if (file.type.startsWith('image/')) {
+      mediaType = 'image';
+      const compressed = await compressImageFile(file);
+      fileToUpload = compressed.file;
+      width = compressed.width || null;
+      height = compressed.height || null;
+      onProgress?.(35);
+    } else if (file.type.startsWith('video/')) {
+      mediaType = 'video';
+      const meta = await extractVideoMetadataAndThumbnail(file);
+      width = meta.width || null;
+      height = meta.height || null;
+      durationSec = meta.durationSec || null;
+      onProgress?.(30);
+      if (meta.thumbnailBlob) {
+        const thumbPath = buildAttachmentStoragePath(userData.user.id, 'webp');
+        const { error: thumbErr } = await client.storage.from('post-media').upload(thumbPath, meta.thumbnailBlob, {
+          contentType: 'image/webp',
+          upsert: false,
+        });
+        if (!thumbErr) thumbnailPath = thumbPath;
+      }
+      onProgress?.(45);
+    }
+
+    const finalExt = MIME_TO_EXT[fileToUpload.type] ?? validation.data;
+    const storagePath = buildAttachmentStoragePath(userData.user.id, finalExt);
+
+    const { error: uploadErr } = await client.storage.from('post-media').upload(storagePath, fileToUpload, {
+      contentType: fileToUpload.type,
+      upsert: false,
+    });
+    if (uploadErr) {
+      return { ok: false, error: normalizeServiceError(uploadErr, 'Solution media upload failed.') };
+    }
+    onProgress?.(80);
+
+    const { data: inserted, error: dbErr } = await client
+      .from('solution_media')
+      .insert({
+        solution_id: solutionId,
+        uploader_id: userData.user.id,
+        storage_bucket: 'post-media',
+        storage_path: storagePath,
+        media_type: mediaType,
+        mime_type: fileToUpload.type,
+        size_bytes: fileToUpload.size,
+        width,
+        height,
+        duration_sec: durationSec,
+        thumbnail_path: thumbnailPath,
+        alt_text: file.name.slice(0, 120),
+        sort_order: sortOrder,
+      })
+      .select('*')
+      .single();
+
+    if (dbErr || !inserted) {
+      return { ok: false, error: normalizeServiceError(dbErr, 'Unable to link media to solution. Apply Migration 009.') };
+    }
+
+    onProgress?.(100);
+    return ok(inserted);
+  },
+
+  async uploadMessageMedia(
+    conversationId: string,
+    file: File,
+    onProgress?: (pct: number) => void,
+  ): Promise<ServiceResult<UploadedMessageMedia>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const validation = validateAttachmentFile(file, 'message-media');
+    if (!validation.ok) return validation;
+
+    const { data: userData, error: authErr } = await client.auth.getUser();
+    if (authErr || !userData.user) {
+      return fail('UNAUTHENTICATED', 'Please sign in to send media.', 401);
+    }
+
+    onProgress?.(10);
+    let fileToUpload = file;
+    let thumbnailPath: string | null = null;
+    const mediaType: 'image' | 'video' = file.type.startsWith('video/') ? 'video' : 'image';
+
+    if (mediaType === 'image') {
+      const compressed = await compressImageFile(file, { maxDimension: 1440, quality: 0.8 });
+      fileToUpload = compressed.file;
+      onProgress?.(40);
+    } else {
+      const meta = await extractVideoMetadataAndThumbnail(file);
+      onProgress?.(30);
+      if (meta.thumbnailBlob) {
+        const thumbPath = buildConversationMediaPath(conversationId, userData.user.id, 'webp');
+        const { error: thumbErr } = await client.storage.from('message-media').upload(thumbPath, meta.thumbnailBlob, {
+          contentType: 'image/webp',
+          upsert: false,
+        });
+        if (!thumbErr) thumbnailPath = thumbPath;
+      }
+      onProgress?.(50);
+    }
+
+    const finalExt = MIME_TO_EXT[fileToUpload.type] ?? validation.data;
+    const path = buildConversationMediaPath(conversationId, userData.user.id, finalExt);
+
+    const { error: uploadErr } = await client.storage.from('message-media').upload(path, fileToUpload, {
+      contentType: fileToUpload.type,
+      upsert: false,
+    });
+    if (uploadErr) {
+      return {
+        ok: false,
+        error: normalizeServiceError(uploadErr, 'Unable to upload chat media. Ensure Migration 009 is applied.'),
+      };
+    }
+
+    onProgress?.(85);
+    const [signedUrl, thumbnailSignedUrl] = await Promise.all([
+      getSignedMediaUrl('message-media', path, 3600),
+      thumbnailPath ? getSignedMediaUrl('message-media', thumbnailPath, 3600) : Promise.resolve(null),
+    ]);
+    onProgress?.(100);
+
+    return ok({
+      path,
+      thumbnailPath,
+      mediaType,
+      mimeType: fileToUpload.type,
+      sizeBytes: fileToUpload.size,
+      signedUrl,
+      thumbnailSignedUrl,
+    });
   },
 
   async uploadAttachment(file: File): Promise<ServiceResult<{ path: string }>> {

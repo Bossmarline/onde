@@ -1,3 +1,4 @@
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
 import { ROUTES } from '@/constants';
 import { fail, normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
@@ -16,16 +17,32 @@ export interface NotificationRecord {
 }
 
 export function getNotificationTargetRoute(notification: NotificationRecord): string {
-  if (notification.entity_type === 'problem' && notification.entity_id) {
-    return `/problem/${notification.entity_id}`;
+  if (notification.type === 'new_message' || notification.entity_type === 'conversation') {
+    return notification.entity_id
+      ? `${ROUTES.MESSAGES}?conversation=${encodeURIComponent(notification.entity_id)}`
+      : ROUTES.MESSAGES;
   }
-  if (notification.entity_type === 'solution' && notification.entity_id) {
+  if (
+    notification.type === 'repost' ||
+    notification.type === 'followed_user_post' ||
+    (notification.entity_type === 'problem' && notification.entity_id)
+  ) {
+    return notification.entity_id ? `/problem/${notification.entity_id}` : ROUTES.HOME;
+  }
+  if (
+    notification.type === 'solution_liked' ||
+    notification.type === 'solution_reply' ||
+    (notification.entity_type === 'solution' && notification.entity_id)
+  ) {
     return ROUTES.SOLUTIONS;
   }
-  if (notification.entity_type === 'profile' && notification.entity_id) {
+  if (notification.type === 'achievement_unlocked' || notification.entity_type === 'badge') {
+    return ROUTES.DASHBOARD;
+  }
+  if (notification.type === 'reputation_update' || notification.type === 'user_followed') {
     return ROUTES.LEADERBOARD;
   }
-  if (notification.type === 'user_followed') {
+  if (notification.entity_type === 'profile' && notification.entity_id) {
     return ROUTES.LEADERBOARD;
   }
   return ROUTES.NOTIFICATIONS;
@@ -36,15 +53,7 @@ export const notificationService = {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();
 
-    const { data, error } = await (client as unknown as {
-      from: (t: string) => {
-        select: (cols: string) => {
-          order: (c: string, o: { ascending: boolean }) => {
-            limit: (n: number) => Promise<{ data: NotificationRecord[] | null; error: unknown }>;
-          };
-        };
-      };
-    })
+    const { data, error } = await client
       .from('notifications')
       .select('*')
       .order('created_at', { ascending: false })
@@ -61,15 +70,7 @@ export const notificationService = {
     const { data: userData } = await client.auth.getUser();
     if (!userData.user) return 0;
 
-    const { count } = await (client as unknown as {
-      from: (t: string) => {
-        select: (cols: string, opts: { count: 'exact'; head: boolean }) => {
-          eq: (c: string, v: string) => {
-            eq: (c2: string, v2: boolean) => Promise<{ count: number | null }>;
-          };
-        };
-      };
-    })
+    const { count } = await client
       .from('notifications')
       .select('id', { count: 'exact', head: true })
       .eq('recipient_id', userData.user.id)
@@ -87,15 +88,7 @@ export const notificationService = {
       return fail('UNAUTHENTICATED', 'Please sign in to update notifications.', 401);
     }
 
-    const { error } = await (client as unknown as {
-      from: (t: string) => {
-        update: (v: { is_read: boolean }) => {
-          eq: (c: string, val: string) => {
-            eq: (c2: string, val2: boolean) => Promise<{ error: unknown }>;
-          };
-        };
-      };
-    })
+    const { error } = await client
       .from('notifications')
       .update({ is_read: true })
       .eq('recipient_id', userData.user.id)
@@ -114,15 +107,7 @@ export const notificationService = {
       return fail('UNAUTHENTICATED', 'Please sign in to update notifications.', 401);
     }
 
-    const { error } = await (client as unknown as {
-      from: (t: string) => {
-        update: (v: { is_read: boolean }) => {
-          eq: (c: string, val: string) => {
-            eq: (c2: string, val2: string) => Promise<{ error: unknown }>;
-          };
-        };
-      };
-    })
+    const { error } = await client
       .from('notifications')
       .update({ is_read: true })
       .eq('id', notificationId)
@@ -130,5 +115,71 @@ export const notificationService = {
 
     if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to mark notification read.') };
     return ok(null);
+  },
+
+  async deleteNotification(notificationId: string): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData, error: authErr } = await client.auth.getUser();
+    if (authErr || !userData.user) {
+      return fail('UNAUTHENTICATED', 'Please sign in to manage notifications.', 401);
+    }
+
+    const { error } = await client
+      .from('notifications')
+      .delete()
+      .eq('id', notificationId)
+      .eq('recipient_id', userData.user.id);
+
+    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to delete notification.') };
+    return ok(null);
+  },
+
+  async clearAll(): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data: userData, error: authErr } = await client.auth.getUser();
+    if (authErr || !userData.user) {
+      return fail('UNAUTHENTICATED', 'Please sign in to clear notifications.', 401);
+    }
+
+    const { error } = await client
+      .from('notifications')
+      .delete()
+      .eq('recipient_id', userData.user.id);
+
+    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to clear notifications.') };
+    return ok(null);
+  },
+
+  subscribeToNotifications(
+    userId: string,
+    onChange: (notification?: NotificationRecord) => void,
+  ): () => void {
+    const client = getSupabaseClient();
+    if (!client || !userId) return () => undefined;
+
+    const channel: RealtimeChannel = client
+      .channel(`notifications-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'notifications',
+          filter: `recipient_id=eq.${userId}`,
+        },
+        (payload) => {
+          const row = payload.new as NotificationRecord | undefined;
+          onChange(row?.id ? row : undefined);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
   },
 };

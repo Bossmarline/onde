@@ -28,10 +28,10 @@ test('.gitignore excludes secret .env files and dist output', () => {
   assert.match(gitignore, /^dist\/$/m);
 });
 
-test('All ordered Supabase migrations exist and enable RLS on all 23 tables', () => {
+test('All ordered Supabase migrations exist and enable RLS on all 63 tables', () => {
   const migrationsDir = path.join(root, 'supabase', 'migrations');
   const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
-  assert.ok(files.length >= 5, `Expected at least 5 SQL migrations, found ${files.length}`);
+  assert.ok(files.length >= 9, `Expected at least 9 SQL migrations, found ${files.length}`);
 
   const combined = files
     .map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8'))
@@ -84,6 +84,24 @@ test('All ordered Supabase migrations exist and enable RLS on all 23 tables', ()
     'admin_login_logs',
     'scheduled_announcements',
     'system_error_logs',
+    // Migration 009 tables
+    'user_blocks',
+    'user_mutes',
+    'user_preferences',
+    'conversations',
+    'conversation_participants',
+    'messages',
+    'reposts',
+    'problem_follows',
+    'recently_viewed',
+    'saved_collections',
+    'saved_collection_items',
+    'solution_reactions',
+    'solution_replies',
+    'solution_media',
+    'badges',
+    'user_badges',
+    'user_streaks',
   ];
 
   for (const table of requiredTables) {
@@ -110,6 +128,19 @@ test('All ordered Supabase migrations exist and enable RLS on all 23 tables', ()
   assert.match(combined, /ekanshtwr@gmail\.com/);
   assert.match(combined, /FUNCTION public\.admin_get_dashboard_stats\(/);
   assert.match(combined, /FUNCTION public\.admin_update_user_controls\(/);
+  // Migration 009 RPCs
+  assert.match(combined, /FUNCTION public\.is_conversation_participant\(/);
+  assert.match(combined, /FUNCTION public\.get_or_create_direct_conversation\(/);
+  assert.match(combined, /FUNCTION public\.mark_conversation_read\(/);
+  assert.match(combined, /FUNCTION public\.get_unread_message_count\(/);
+  assert.match(combined, /FUNCTION public\.find_similar_problems\(/);
+  assert.match(combined, /FUNCTION public\.get_related_problems\(/);
+  assert.match(combined, /FUNCTION public\.get_leaderboard_period\(/);
+  assert.match(combined, /FUNCTION public\.get_user_dashboard_stats\(/);
+  assert.match(combined, /FUNCTION public\.export_my_personal_data\(/);
+  assert.match(combined, /FUNCTION public\.deactivate_my_account\(/);
+  assert.match(combined, /FUNCTION public\.record_daily_activity_streak\(/);
+  assert.match(combined, /FUNCTION public\.evaluate_user_badges\(/);
   assert.doesNotMatch(combined, /service_role/i);
 });
 
@@ -126,11 +157,27 @@ test('Public and app layouts expose zero Admin links and router locks /admin str
   const bottomDock = fs.readFileSync(path.join(root, 'src', 'components', 'layout', 'BottomDock.tsx'), 'utf8');
   const publicLayout = fs.readFileSync(path.join(root, 'src', 'components', 'layout', 'PublicLayout.tsx'), 'utf8');
   const appLayout = fs.readFileSync(path.join(root, 'src', 'components', 'layout', 'AppLayout.tsx'), 'utf8');
+  const routes = fs.readFileSync(path.join(root, 'src', 'constants', 'routes.ts'), 'utf8');
   const router = fs.readFileSync(path.join(root, 'src', 'app', 'router.tsx'), 'utf8');
 
-  assert.doesNotMatch(bottomDock, /ROUTES\.ADMIN|to:\s*['"]\/admin/);
+  assert.doesNotMatch(bottomDock, /ROUTES\.ADMIN|to:\s*['"]\/admin|to=\{?['"]\/admin/);
   assert.doesNotMatch(publicLayout, /ROUTES\.ADMIN|to=["']\/admin/);
   assert.doesNotMatch(appLayout, /ROUTES\.ADMIN|to=["']\/admin/);
+  assert.match(bottomDock, /to=\{ROUTES\.HOME\}/);
+  assert.match(bottomDock, /to=\{ROUTES\.EXPLORE\}/);
+  assert.match(bottomDock, /to=\{ROUTES\.PROBLEMS_CREATE\}/);
+  assert.match(bottomDock, /to=\{ROUTES\.MESSAGES\}/);
+  assert.match(bottomDock, /to=\{ROUTES\.NOTIFICATIONS\}/);
+  assert.match(bottomDock, /const profilePath\s*=[\s\S]*`\/profile\/\$\{profile\.username\}`/);
+  assert.match(bottomDock, /to=\{profilePath\}/);
+
+  assert.match(routes, /MESSAGES_THREAD:\s*'\/messages\/:conversationId'/);
+  assert.match(routes, /KNOWLEDGE:\s*'\/knowledge'/);
+  assert.match(routes, /DRAFTS:\s*'\/drafts'/);
+  assert.match(router, /path:\s*ROUTES\.MESSAGES_THREAD/);
+  assert.match(router, /path:\s*ROUTES\.KNOWLEDGE/);
+  assert.match(router, /path:\s*ROUTES\.DRAFTS/);
+
   assert.match(router, /<AdminRoute ownerOnly allowedRoles=\{\['super_admin'\]\}>/);
   assert.match(router, /ROUTES\.UNAUTHORIZED/);
 });

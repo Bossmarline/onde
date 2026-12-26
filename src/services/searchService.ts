@@ -21,6 +21,30 @@ export interface SearchProblemsInput {
   offset?: number;
 }
 
+export interface TrendingSearchTerm {
+  query: string;
+  search_count: number;
+}
+
+export interface HashtagSearchResultItem {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  post_type: string;
+  created_at: string;
+  category_name: string;
+  category_slug: string;
+  author_username: string;
+  author_display_name: string;
+  author_avatar_url: string | null;
+  author_is_verified: boolean;
+  is_anonymous: boolean;
+  likes_count: number;
+  comments_count: number;
+  solutions_count: number;
+}
+
 export interface UnifiedSearchResult {
   problems: Array<{
     id: string;
@@ -176,6 +200,54 @@ export const searchService = {
       solutions: [],
       topics: (catRes.data ?? []).map((c) => ({ ...c, problems_count: 0 })),
     });
+  },
+
+  async getTrendingSearches(limit = 10): Promise<ServiceResult<TrendingSearchTerm[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const { data, error } = await (client as unknown as {
+      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: TrendingSearchTerm[] | null; error: unknown }>;
+    }).rpc('get_trending_searches', { p_limit: Math.min(Math.max(limit, 1), 25) });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to load trending searches.') };
+    }
+    return ok(
+      (data ?? []).map((r) => ({
+        query: String(r.query ?? ''),
+        search_count: Number(r.search_count ?? 0),
+      })),
+    );
+  },
+
+  async searchByHashtag(tag: string, limit = 20): Promise<ServiceResult<HashtagSearchResultItem[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+
+    const clean = tag.trim().replace(/^#+/, '');
+    if (!clean) return ok([]);
+
+    const { data, error } = await (client as unknown as {
+      rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: HashtagSearchResultItem[] | null; error: unknown }>;
+    }).rpc('search_by_hashtag', {
+      p_tag: clean,
+      p_limit: Math.min(Math.max(limit, 1), 50),
+    });
+
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to search hashtag.') };
+    }
+    return ok(
+      (data ?? []).map((r) => ({
+        ...r,
+        author_is_verified: Boolean(r.author_is_verified),
+        is_anonymous: Boolean(r.is_anonymous),
+        likes_count: Number(r.likes_count ?? 0),
+        comments_count: Number(r.comments_count ?? 0),
+        solutions_count: Number(r.solutions_count ?? 0),
+      })),
+    );
   },
 
   async listRecentSearches(): Promise<string[]> {

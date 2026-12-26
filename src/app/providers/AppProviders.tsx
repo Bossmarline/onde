@@ -4,6 +4,7 @@ import { ErrorBoundary } from '@/components/common';
 import { ToastProvider } from '@/components/ui';
 import { AppStateProvider } from './AppStateContext';
 import { AuthProvider } from './AuthContext';
+import { PreferencesProvider } from './PreferencesContext';
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -14,9 +15,11 @@ export function AppProviders({ children }: AppProvidersProps) {
     <ErrorBoundary>
       <MotionConfig reducedMotion="user">
         <AuthProvider>
-          <ToastProvider>
-            <AppStateProvider>{children}</AppStateProvider>
-          </ToastProvider>
+          <PreferencesProvider>
+            <ToastProvider>
+              <AppStateProvider>{children}</AppStateProvider>
+            </ToastProvider>
+          </PreferencesProvider>
         </AuthProvider>
       </MotionConfig>
     </ErrorBoundary>

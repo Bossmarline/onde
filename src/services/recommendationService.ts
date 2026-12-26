@@ -2,6 +2,7 @@ import { getSupabaseClient } from '@/lib/supabase';
 import { normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
 import type { PollData } from './pollService';
 import type { PostMediaRecord } from './attachmentService';
+import { solutionService, type PopularSolutionSummary } from './solutionService';
 
 export type FeedMode =
   | 'for_you'
@@ -10,7 +11,8 @@ export type FeedMode =
   | 'trending'
   | 'most_helpful'
   | 'unanswered'
-  | 'recommended';
+  | 'recommended'
+  | 'popular_solutions';
 
 export interface RankingWeights {
   topicRelevance: number;
@@ -66,6 +68,12 @@ export interface FeedItem {
   liked_by_me: boolean;
   saved_by_me: boolean;
   is_following_author?: boolean;
+  is_anonymous?: boolean;
+  bounty_points?: number;
+  links?: Array<{ url: string; label?: string }>;
+  reposts_count?: number;
+  reposted_by_me?: boolean;
+  is_following_problem?: boolean;
   media?: PostMediaRecord[];
   poll?: PollData | null;
   tags?: string[];
@@ -108,8 +116,27 @@ export interface UserFeedContext {
 }
 
 /**
+ * Pure helper ensuring anonymous posts never leak author identity in UI displays.
+ */
+export function maskAnonymousFeedItem(item: FeedItem, viewerUserId?: string | null): FeedItem {
+  if (!item.is_anonymous) return item;
+  if (viewerUserId && item.author_id && item.author_id === viewerUserId) {
+    return item;
+  }
+  return {
+    ...item,
+    author_id: '',
+    author_username: 'anonymous',
+    author_display_name: 'Anonymous',
+    author_avatar_url: null,
+    author_is_verified: false,
+    is_following_author: false,
+  };
+}
+
+/**
  * Pure, deterministic recommendation & ranking engine.
- * Mirrors `public.get_feed_v2()` in PostgreSQL Migration 007 so unit tests
+ * Mirrors `public.get_feed_v2()` in PostgreSQL Migrations 007/009 so unit tests
  * and server-side scoring share identical semantics.
  */
 export function rankFeedCandidates<T extends RankableCandidate>(
@@ -127,6 +154,7 @@ export function rankFeedCandidates<T extends RankableCandidate>(
     if (dismissed.has(item.id)) return false;
     if (mode === 'following' && !followed.has(item.authorId)) return false;
     if (mode === 'unanswered' && item.hasAcceptedSolution) return false;
+    if (mode === 'popular_solutions' && item.solutionsCount <= 0) return false;
     return true;
   });
 
@@ -153,6 +181,12 @@ export function rankFeedCandidates<T extends RankableCandidate>(
       score =
         (item.hasAcceptedSolution ? weights.acceptedSolution : 0) +
         item.solutionsCount * weights.solution +
+        Math.log1p(Math.max(item.likesCount, 0)) * weights.like -
+        reports * weights.spamPenalty;
+    } else if (mode === 'popular_solutions') {
+      score =
+        (item.hasAcceptedSolution ? weights.acceptedSolution * 1.5 : 0) +
+        item.solutionsCount * weights.solution * 1.4 +
         Math.log1p(Math.max(item.likesCount, 0)) * weights.like -
         reports * weights.spamPenalty;
     } else {
@@ -204,10 +238,22 @@ export function rankFeedCandidates<T extends RankableCandidate>(
 }
 
 function normalizeFeedRow(row: FeedItem): FeedItem {
+  const isAnon = Boolean(row.is_anonymous);
+  const hideAuthor = isAnon && (!row.author_id || row.author_username === 'anonymous');
   return {
     ...row,
-    author_is_verified: Boolean(row.author_is_verified),
-    is_following_author: Boolean(row.is_following_author),
+    author_id: hideAuthor ? '' : (row.author_id ?? ''),
+    author_username: hideAuthor ? 'anonymous' : row.author_username,
+    author_display_name: hideAuthor ? 'Anonymous' : row.author_display_name,
+    author_avatar_url: hideAuthor ? null : row.author_avatar_url,
+    author_is_verified: hideAuthor ? false : Boolean(row.author_is_verified),
+    is_following_author: hideAuthor ? false : Boolean(row.is_following_author),
+    is_anonymous: isAnon,
+    bounty_points: Number(row.bounty_points ?? 0),
+    links: Array.isArray(row.links) ? row.links : [],
+    reposts_count: Number(row.reposts_count ?? 0),
+    reposted_by_me: Boolean(row.reposted_by_me),
+    is_following_problem: Boolean(row.is_following_problem),
     post_type: row.post_type ?? 'problem',
     likes_count: Number(row.likes_count ?? 0),
     comments_count: Number(row.comments_count ?? 0),
@@ -255,7 +301,7 @@ export const recommendationService = {
       ) => Promise<{ data: FeedItem[] | null; error: unknown }>;
     };
 
-    // 1. Try get_feed_v2 (Migration 007)
+    // 1. Try get_feed_v2 (Migration 007/009)
     const v2 = await rpcClient.rpc('get_feed_v2', {
       p_mode: mode,
       p_limit: limit,
@@ -270,8 +316,9 @@ export const recommendationService = {
 
     // 2. Fallback to get_feed (Migration 006)
     if (isMissingRpcError(v2.error)) {
+      const v1Mode = mode === 'popular_solutions' ? 'most_helpful' : mode;
       const v1 = await rpcClient.rpc('get_feed', {
-        p_mode: mode,
+        p_mode: v1Mode,
         p_limit: limit,
         p_offset: offset,
         p_category_slug: categorySlug,
@@ -291,13 +338,17 @@ export const recommendationService = {
         error: {
           code: 'MIGRATION_REQUIRED',
           message:
-            'Run Supabase Migrations 006 and 007 to enable the live engagement feed, stories, media, and polls.',
+            'Run Supabase Migrations 006, 007, and 009 to enable the live engagement feed, stories, media, and polls.',
           status: 503,
         },
       };
     }
 
     return { ok: false, error: normalizeServiceError(v2.error, 'Unable to load feed.') };
+  },
+
+  async getPopularSolutions(limit = 20, offset = 0): Promise<ServiceResult<PopularSolutionSummary[]>> {
+    return solutionService.listPopularSolutions(limit, offset);
   },
 
   async getPersonalizedCategories(): Promise<ServiceResult<PersonalizedCategory[]>> {

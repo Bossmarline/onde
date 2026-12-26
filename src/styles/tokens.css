@@ -1,11 +1,22 @@
 /* CrowdSolve Next-Generation Design Tokens
- * macOS / Apple / Linear / Arc Browser inspired liquid-glass light system.
- * Milky-white canvas, whisper-soft ice-blue lighting, realistic translucent glass,
- * crisp hairline borders, and disciplined natural accents.
+ * macOS / Apple / Linear / Arc Browser inspired liquid-glass design system.
+ * Default: Milky-white canvas, whisper-soft ice-blue lighting, realistic translucent glass.
+ * Supports: [data-theme="light" | "dark" | "system"], [data-font-size="sm" | "md" | "lg"],
+ * [data-high-contrast="true"], [data-reduced-motion="true"], and coarse touch targets.
  */
 
 :root {
   color-scheme: light;
+
+  /* OS-respecting root text scale (modified by [data-font-size]) */
+  --font-scale: 1;
+  font-size: 100%;
+
+  /* Touch Target Minimums (WCAG 2.5.8 default, 2.5.5 on coarse pointers) */
+  --target-size: 24px;
+
+  /* Focus indicator metric */
+  --focus-ring-width: 2px;
 
   /* Milky-White & Daylight Neutral Surfaces */
   --color-bg-milky: #f8fafd;
@@ -15,6 +26,13 @@
   --color-bg-subtle: #e4ebf5;
   --color-bg-sky: #dbe9fe;
 
+  /* Canvas Ambient Mesh Gradient */
+  --bg-canvas-gradient:
+    radial-gradient(ellipse 70% 42% at 14% -4%, rgba(213, 231, 255, 0.58), transparent 60%),
+    radial-gradient(ellipse 58% 36% at 92% 4%, rgba(224, 245, 238, 0.45), transparent 60%),
+    radial-gradient(ellipse 65% 40% at 50% 48%, rgba(255, 255, 255, 0.92), transparent 68%),
+    radial-gradient(ellipse 60% 38% at 88% 92%, rgba(254, 241, 218, 0.42), transparent 65%);
+
   /* Realistic Translucent Liquid-Glass Surfaces */
   --color-glass-header: rgba(255, 255, 255, 0.72);
   --color-glass-card: rgba(255, 255, 255, 0.78);
@@ -22,6 +40,25 @@
   --color-glass-border: rgba(255, 255, 255, 0.88);
   --color-glass-edge: rgba(15, 23, 42, 0.08);
   --color-glass-highlight: rgba(255, 255, 255, 0.96);
+  --color-header-inset: rgba(255, 255, 255, 0.72);
+  --color-floating-glass-start: rgba(255, 255, 255, 0.84);
+  --color-floating-glass-end: rgba(248, 251, 255, 0.76);
+  --color-surface-glass: rgba(255, 255, 255, 0.88);
+  --color-surface-muted: rgba(238, 243, 250, 0.65);
+  --color-glass-pill-bg: rgba(255, 255, 255, 0.78);
+  --color-glass-pill-hover: rgba(255, 255, 255, 0.96);
+  --color-control-outline-bg: rgba(255, 255, 255, 0.9);
+  --color-control-outline-hover-bg: #ffffff;
+  --color-backdrop: rgba(13, 21, 38, 0.28);
+
+  /* Cursor Spotlight & Ripple Tokens */
+  --color-spotlight-core: rgba(0, 102, 255, 0.065);
+  --color-spotlight-edge: rgba(255, 255, 255, 0.16);
+  --color-ripple: rgba(0, 98, 245, 0.16);
+
+  /* Skeleton Shimmer Tokens */
+  --color-skeleton-base: #eef3fa;
+  --color-skeleton-highlight: #e2e9f4;
 
   /* Primary Azure Blue (Apple / Linear inspired, zero purple) */
   --color-royal-blue: #0066ff;
@@ -35,10 +72,25 @@
   --color-accent-blue-soft: #ecf3ff;
   --color-accent-blue-border: rgba(0, 98, 245, 0.22);
 
+  /* Primary Liquid Button Gradient */
+  --color-btn-primary-start: #1b78ff;
+  --color-btn-primary-end: #005ef0;
+  --color-btn-primary-border: rgba(0, 80, 204, 0.65);
+  --color-btn-primary-hover-start: #0d6eff;
+  --color-btn-primary-hover-end: #0052d4;
+  --color-btn-primary-sheen: rgba(255, 255, 255, 0.24);
+
+  /* Scroll Progress Bar */
+  --color-progress-start: #0062f5;
+  --color-progress-mid: #38bdf8;
+  --color-progress-end: #0d8259;
+
   /* Subtle Multi-Colour Semantic Accents */
   --color-soft-green: #b7ebd0;
   --color-accent-green: #0d8259;
   --color-accent-green-hover: #0a6b49;
+  --color-accent-green-solid: #0d8259;
+  --color-accent-green-solid-hover: #0a6b49;
   --color-accent-green-soft: #edf9f4;
   --color-accent-green-border: rgba(13, 130, 89, 0.22);
 
@@ -50,22 +102,30 @@
   --color-soft-coral: #fdd5d0;
   --color-accent-rose: #c43232;
   --color-accent-rose-soft: #fef2f2;
+  --color-accent-rose-hover-bg: #fee2e2;
   --color-accent-rose-border: rgba(196, 50, 50, 0.22);
 
   --color-accent-teal: #0b7a80;
   --color-accent-teal-soft: #edf8f8;
-  --color-accent-teal-border: rgba(11, 122, 128, 0.22);
+  --color-accent-teal-border: rgba(11, 122, 128, 0.24);
+
+  /* Presence & Control Chrome */
+  --color-online-dot: #10b981;
+  --color-online-ring: #ffffff;
+  --color-toggle-thumb: #ffffff;
+  --scrollbar-track: #eef3fa;
+  --scrollbar-thumb: #94a3b8;
 
   /* High-Contrast Ink Hierarchy */
   --color-text-primary: #0d1526;
   --color-text-secondary: #435066;
-  --color-text-muted: #647287;
+  --color-text-muted: #5a687d;
   --color-text-inverse: #ffffff;
 
   /* Hairline Borders */
-  --color-border-subtle: rgba(15, 23, 42, 0.075);
-  --color-border-default: rgba(15, 23, 42, 0.13);
-  --color-border-strong: rgba(15, 23, 42, 0.22);
+  --color-border-subtle: rgba(15, 23, 42, 0.08);
+  --color-border-default: rgba(15, 23, 42, 0.14);
+  --color-border-strong: rgba(15, 23, 42, 0.28);
 
   /* System SF-first Typography */
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
@@ -93,12 +153,17 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.92);
   --shadow-btn-primary: 0 6px 18px rgba(0, 98, 245, 0.24), 0 1px 2px rgba(15, 23, 42, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  --shadow-btn-primary-hover: 0 10px 26px rgba(0, 98, 245, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  --shadow-btn-solve: 0 4px 14px rgba(13, 130, 89, 0.22);
 
   /* Layout Metrics */
   --header-height: 68px;
   --sidebar-width: 248px;
   --right-panel-width: 316px;
   --mobile-nav-height: 68px;
+  --mobile-dock-height: 84px;
+  --mobile-dock-clearance: calc(var(--mobile-dock-height) + env(safe-area-inset-bottom, 0px));
   --content-max-width: 1240px;
 
   /* Spring & Liquid Motion Curves */
@@ -107,4 +172,381 @@
   --duration-fast: 150ms;
   --duration-base: 260ms;
   --duration-slow: 420ms;
+}
+
+/* Coarse touch pointers (phones / tablets): WCAG 2.5.5 44x44px hit targets */
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+/* Root Font Size Preference (percentage preserves OS text scale / zoom) */
+:root[data-font-size='sm'] {
+  --font-scale: 0.9375;
+  font-size: 93.75%;
+}
+
+:root[data-font-size='md'] {
+  --font-scale: 1;
+  font-size: 100%;
+}
+
+:root[data-font-size='lg'] {
+  --font-scale: 1.125;
+  font-size: 112.5%;
+}
+
+/* Explicit Light Theme */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+/* System Theme (defaults light; switches cleanly to calm slate/navy dark on OS preference) */
+:root[data-theme='system'] {
+  color-scheme: light dark;
+}
+
+/* Calm, High-Contrast Slate/Navy Dark Palette (zero neon, zero purple) */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg-milky: #0b1220;
+  --color-bg-canvas: #0f172a;
+  --color-bg-surface: #131e33;
+  --color-bg-ice: #1b2842;
+  --color-bg-subtle: #243554;
+  --color-bg-sky: #1e3a5f;
+
+  --bg-canvas-gradient:
+    radial-gradient(ellipse 68% 42% at 14% -6%, rgba(30, 64, 115, 0.32), transparent 62%),
+    radial-gradient(ellipse 56% 36% at 92% 4%, rgba(16, 78, 72, 0.2), transparent 62%),
+    radial-gradient(ellipse 70% 45% at 50% 50%, rgba(15, 23, 42, 0.4), transparent 72%),
+    radial-gradient(ellipse 60% 38% at 86% 94%, rgba(30, 58, 95, 0.22), transparent 66%);
+
+  --color-glass-header: rgba(11, 18, 32, 0.78);
+  --color-glass-card: rgba(19, 30, 51, 0.78);
+  --color-glass-strong: rgba(21, 34, 58, 0.92);
+  --color-glass-border: rgba(148, 163, 184, 0.16);
+  --color-glass-edge: rgba(148, 163, 184, 0.18);
+  --color-glass-highlight: rgba(226, 232, 240, 0.08);
+  --color-header-inset: rgba(226, 232, 240, 0.06);
+  --color-floating-glass-start: rgba(22, 34, 56, 0.88);
+  --color-floating-glass-end: rgba(15, 24, 42, 0.84);
+  --color-surface-glass: rgba(19, 30, 51, 0.86);
+  --color-surface-muted: rgba(27, 40, 66, 0.72);
+  --color-glass-pill-bg: rgba(27, 40, 66, 0.76);
+  --color-glass-pill-hover: rgba(36, 53, 84, 0.94);
+  --color-control-outline-bg: rgba(19, 30, 51, 0.9);
+  --color-control-outline-hover-bg: #1b2842;
+  --color-backdrop: rgba(2, 6, 23, 0.62);
+
+  --color-spotlight-core: rgba(96, 165, 250, 0.1);
+  --color-spotlight-edge: rgba(226, 232, 240, 0.04);
+  --color-ripple: rgba(147, 197, 253, 0.18);
+
+  --color-skeleton-base: #1b2842;
+  --color-skeleton-highlight: #26385a;
+
+  --color-royal-blue: #3b82f6;
+  --color-royal-blue-deep: #2563eb;
+  --color-royal-blue-bright: #60a5fa;
+  --color-soft-blue: #60a5fa;
+  --color-sky-blue: #93c5fd;
+  --color-light-blue: rgba(59, 130, 246, 0.16);
+  --color-accent-blue: #60a5fa;
+  --color-accent-blue-hover: #93c5fd;
+  --color-accent-blue-soft: rgba(59, 130, 246, 0.16);
+  --color-accent-blue-border: rgba(96, 165, 250, 0.34);
+
+  --color-btn-primary-start: #2563eb;
+  --color-btn-primary-end: #1d4ed8;
+  --color-btn-primary-border: rgba(96, 165, 250, 0.42);
+  --color-btn-primary-hover-start: #3b82f6;
+  --color-btn-primary-hover-end: #2563eb;
+  --color-btn-primary-sheen: rgba(255, 255, 255, 0.16);
+
+  --color-progress-start: #3b82f6;
+  --color-progress-mid: #38bdf8;
+  --color-progress-end: #34d399;
+
+  --color-soft-green: rgba(52, 211, 153, 0.22);
+  --color-accent-green: #34d399;
+  --color-accent-green-hover: #6ee7b7;
+  --color-accent-green-solid: #0d8259;
+  --color-accent-green-solid-hover: #0a6b49;
+  --color-accent-green-soft: rgba(16, 185, 129, 0.15);
+  --color-accent-green-border: rgba(52, 211, 153, 0.34);
+
+  --color-warm-cream: rgba(245, 158, 11, 0.16);
+  --color-accent-amber: #fbbf24;
+  --color-accent-amber-soft: rgba(245, 158, 11, 0.15);
+  --color-accent-amber-border: rgba(251, 191, 36, 0.34);
+
+  --color-soft-coral: rgba(248, 113, 113, 0.18);
+  --color-accent-rose: #f87171;
+  --color-accent-rose-soft: rgba(239, 68, 68, 0.16);
+  --color-accent-rose-hover-bg: rgba(239, 68, 68, 0.25);
+  --color-accent-rose-border: rgba(248, 113, 113, 0.36);
+
+  --color-accent-teal: #4fd1c5;
+  --color-accent-teal-soft: rgba(20, 184, 166, 0.15);
+  --color-accent-teal-border: rgba(79, 209, 197, 0.34);
+
+  --color-online-dot: #34d399;
+  --color-online-ring: #131e33;
+  --color-toggle-thumb: #f1f5f9;
+  --scrollbar-track: #0f172a;
+  --scrollbar-thumb: #475569;
+
+  --color-text-primary: #eef2f8;
+  --color-text-secondary: #b6c2d4;
+  --color-text-muted: #8b9bb4;
+  --color-text-inverse: #ffffff;
+
+  --color-border-subtle: rgba(148, 163, 184, 0.14);
+  --color-border-default: rgba(148, 163, 184, 0.26);
+  --color-border-strong: rgba(148, 163, 184, 0.42);
+
+  --shadow-xs: 0 1px 2px rgba(2, 6, 23, 0.34), inset 0 1px 0 rgba(226, 232, 240, 0.05);
+  --shadow-sm: 0 4px 14px rgba(2, 6, 23, 0.38), 0 1px 3px rgba(2, 6, 23, 0.28),
+    inset 0 1px 0 rgba(226, 232, 240, 0.06);
+  --shadow-md: 0 12px 32px rgba(2, 6, 23, 0.46), 0 2px 6px rgba(2, 6, 23, 0.32),
+    inset 0 1px 0 rgba(226, 232, 240, 0.08);
+  --shadow-lg: 0 24px 60px rgba(2, 6, 23, 0.6), 0 4px 12px rgba(2, 6, 23, 0.38),
+    inset 0 1px 0 rgba(226, 232, 240, 0.09);
+  --shadow-glass: 0 10px 30px rgba(2, 6, 23, 0.44), 0 1px 2px rgba(2, 6, 23, 0.3),
+    inset 0 1px 0 rgba(226, 232, 240, 0.07);
+  --shadow-btn-primary: 0 6px 18px rgba(29, 78, 216, 0.32), 0 1px 2px rgba(2, 6, 23, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --shadow-btn-primary-hover: 0 10px 26px rgba(37, 99, 235, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --shadow-btn-solve: 0 4px 14px rgba(13, 130, 89, 0.32);
+}
+
+/* Automatic OS Dark Mode scoped strictly to [data-theme="system"] */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --color-bg-milky: #0b1220;
+    --color-bg-canvas: #0f172a;
+    --color-bg-surface: #131e33;
+    --color-bg-ice: #1b2842;
+    --color-bg-subtle: #243554;
+    --color-bg-sky: #1e3a5f;
+
+    --bg-canvas-gradient:
+      radial-gradient(ellipse 68% 42% at 14% -6%, rgba(30, 64, 115, 0.32), transparent 62%),
+      radial-gradient(ellipse 56% 36% at 92% 4%, rgba(16, 78, 72, 0.2), transparent 62%),
+      radial-gradient(ellipse 70% 45% at 50% 50%, rgba(15, 23, 42, 0.4), transparent 72%),
+      radial-gradient(ellipse 60% 38% at 86% 94%, rgba(30, 58, 95, 0.22), transparent 66%);
+
+    --color-glass-header: rgba(11, 18, 32, 0.78);
+    --color-glass-card: rgba(19, 30, 51, 0.78);
+    --color-glass-strong: rgba(21, 34, 58, 0.92);
+    --color-glass-border: rgba(148, 163, 184, 0.16);
+    --color-glass-edge: rgba(148, 163, 184, 0.18);
+    --color-glass-highlight: rgba(226, 232, 240, 0.08);
+    --color-header-inset: rgba(226, 232, 240, 0.06);
+    --color-floating-glass-start: rgba(22, 34, 56, 0.88);
+    --color-floating-glass-end: rgba(15, 24, 42, 0.84);
+    --color-surface-glass: rgba(19, 30, 51, 0.86);
+    --color-surface-muted: rgba(27, 40, 66, 0.72);
+    --color-glass-pill-bg: rgba(27, 40, 66, 0.76);
+    --color-glass-pill-hover: rgba(36, 53, 84, 0.94);
+    --color-control-outline-bg: rgba(19, 30, 51, 0.9);
+    --color-control-outline-hover-bg: #1b2842;
+    --color-backdrop: rgba(2, 6, 23, 0.62);
+
+    --color-spotlight-core: rgba(96, 165, 250, 0.1);
+    --color-spotlight-edge: rgba(226, 232, 240, 0.04);
+    --color-ripple: rgba(147, 197, 253, 0.18);
+
+    --color-skeleton-base: #1b2842;
+    --color-skeleton-highlight: #26385a;
+
+    --color-royal-blue: #3b82f6;
+    --color-royal-blue-deep: #2563eb;
+    --color-royal-blue-bright: #60a5fa;
+    --color-soft-blue: #60a5fa;
+    --color-sky-blue: #93c5fd;
+    --color-light-blue: rgba(59, 130, 246, 0.16);
+    --color-accent-blue: #60a5fa;
+    --color-accent-blue-hover: #93c5fd;
+    --color-accent-blue-soft: rgba(59, 130, 246, 0.16);
+    --color-accent-blue-border: rgba(96, 165, 250, 0.34);
+
+    --color-btn-primary-start: #2563eb;
+    --color-btn-primary-end: #1d4ed8;
+    --color-btn-primary-border: rgba(96, 165, 250, 0.42);
+    --color-btn-primary-hover-start: #3b82f6;
+    --color-btn-primary-hover-end: #2563eb;
+    --color-btn-primary-sheen: rgba(255, 255, 255, 0.16);
+
+    --color-progress-start: #3b82f6;
+    --color-progress-mid: #38bdf8;
+    --color-progress-end: #34d399;
+
+    --color-soft-green: rgba(52, 211, 153, 0.22);
+    --color-accent-green: #34d399;
+    --color-accent-green-hover: #6ee7b7;
+    --color-accent-green-solid: #0d8259;
+    --color-accent-green-solid-hover: #0a6b49;
+    --color-accent-green-soft: rgba(16, 185, 129, 0.15);
+    --color-accent-green-border: rgba(52, 211, 153, 0.34);
+
+    --color-warm-cream: rgba(245, 158, 11, 0.16);
+    --color-accent-amber: #fbbf24;
+    --color-accent-amber-soft: rgba(245, 158, 11, 0.15);
+    --color-accent-amber-border: rgba(251, 191, 36, 0.34);
+
+    --color-soft-coral: rgba(248, 113, 113, 0.18);
+    --color-accent-rose: #f87171;
+    --color-accent-rose-soft: rgba(239, 68, 68, 0.16);
+    --color-accent-rose-hover-bg: rgba(239, 68, 68, 0.25);
+    --color-accent-rose-border: rgba(248, 113, 113, 0.36);
+
+    --color-accent-teal: #4fd1c5;
+    --color-accent-teal-soft: rgba(20, 184, 166, 0.15);
+    --color-accent-teal-border: rgba(79, 209, 197, 0.34);
+
+    --color-online-dot: #34d399;
+    --color-online-ring: #131e33;
+    --color-toggle-thumb: #f1f5f9;
+    --scrollbar-track: #0f172a;
+    --scrollbar-thumb: #475569;
+
+    --color-text-primary: #eef2f8;
+    --color-text-secondary: #b6c2d4;
+    --color-text-muted: #8b9bb4;
+    --color-text-inverse: #ffffff;
+
+    --color-border-subtle: rgba(148, 163, 184, 0.14);
+    --color-border-default: rgba(148, 163, 184, 0.26);
+    --color-border-strong: rgba(148, 163, 184, 0.42);
+
+    --shadow-xs: 0 1px 2px rgba(2, 6, 23, 0.34), inset 0 1px 0 rgba(226, 232, 240, 0.05);
+    --shadow-sm: 0 4px 14px rgba(2, 6, 23, 0.38), 0 1px 3px rgba(2, 6, 23, 0.28),
+      inset 0 1px 0 rgba(226, 232, 240, 0.06);
+    --shadow-md: 0 12px 32px rgba(2, 6, 23, 0.46), 0 2px 6px rgba(2, 6, 23, 0.32),
+      inset 0 1px 0 rgba(226, 232, 240, 0.08);
+    --shadow-lg: 0 24px 60px rgba(2, 6, 23, 0.6), 0 4px 12px rgba(2, 6, 23, 0.38),
+      inset 0 1px 0 rgba(226, 232, 240, 0.09);
+    --shadow-glass: 0 10px 30px rgba(2, 6, 23, 0.44), 0 1px 2px rgba(2, 6, 23, 0.3),
+      inset 0 1px 0 rgba(226, 232, 240, 0.07);
+    --shadow-btn-primary: 0 6px 18px rgba(29, 78, 216, 0.32), 0 1px 2px rgba(2, 6, 23, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    --shadow-btn-primary-hover: 0 10px 26px rgba(37, 99, 235, 0.38),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    --shadow-btn-solve: 0 4px 14px rgba(13, 130, 89, 0.32);
+  }
+}
+
+/* High-Contrast Enhancement Tokens (Light default & OS prefers-contrast: more) */
+:root[data-high-contrast='true'] {
+  --focus-ring-width: 3px;
+  --color-text-primary: #060a14;
+  --color-text-secondary: #1e293b;
+  --color-text-muted: #334155;
+  --color-border-subtle: rgba(15, 23, 42, 0.26);
+  --color-border-default: rgba(15, 23, 42, 0.42);
+  --color-border-strong: rgba(15, 23, 42, 0.68);
+  --color-glass-edge: rgba(15, 23, 42, 0.32);
+  --color-glass-header: rgba(255, 255, 255, 0.96);
+  --color-surface-glass: #ffffff;
+  --color-floating-glass-start: #ffffff;
+  --color-floating-glass-end: #f8fafc;
+  --color-glass-pill-bg: #ffffff;
+  --color-accent-blue: #0047b3;
+  --color-accent-blue-hover: #003580;
+  --color-accent-blue-border: rgba(0, 71, 179, 0.55);
+  --color-accent-green: #065f46;
+  --color-accent-green-border: rgba(6, 95, 70, 0.5);
+  --color-accent-amber: #92400e;
+  --color-accent-amber-border: rgba(146, 64, 14, 0.5);
+  --color-accent-rose: #991b1b;
+  --color-accent-rose-border: rgba(153, 27, 27, 0.5);
+  --color-accent-teal: #115e59;
+  --color-accent-teal-border: rgba(17, 94, 89, 0.5);
+  --scrollbar-thumb: #475569;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --focus-ring-width: 3px;
+    --color-border-subtle: rgba(15, 23, 42, 0.24);
+    --color-border-default: rgba(15, 23, 42, 0.38);
+    --color-border-strong: rgba(15, 23, 42, 0.62);
+    --color-glass-edge: rgba(15, 23, 42, 0.28);
+  }
+}
+
+/* High-Contrast Enhancement Tokens (Dark explicit) */
+:root[data-high-contrast='true'][data-theme='dark'] {
+  --color-bg-milky: #060a14;
+  --color-bg-canvas: #09101f;
+  --color-bg-surface: #0f172a;
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #e2e8f0;
+  --color-text-muted: #cbd5e1;
+  --color-border-subtle: rgba(203, 213, 225, 0.34);
+  --color-border-default: rgba(226, 232, 240, 0.5);
+  --color-border-strong: rgba(241, 245, 249, 0.72);
+  --color-glass-edge: rgba(226, 232, 240, 0.42);
+  --color-glass-header: rgba(6, 10, 20, 0.96);
+  --color-surface-glass: #0f172a;
+  --color-floating-glass-start: #111c33;
+  --color-floating-glass-end: #0c1426;
+  --color-glass-pill-bg: #16223a;
+  --color-accent-blue: #93c5fd;
+  --color-accent-blue-hover: #bfdbfe;
+  --color-accent-blue-border: rgba(147, 197, 253, 0.68);
+  --color-accent-green: #6ee7b7;
+  --color-accent-green-border: rgba(110, 231, 183, 0.62);
+  --color-accent-amber: #fde047;
+  --color-accent-amber-border: rgba(253, 224, 71, 0.62);
+  --color-accent-rose: #fca5a5;
+  --color-accent-rose-border: rgba(252, 165, 165, 0.62);
+  --color-accent-teal: #5eead4;
+  --color-accent-teal-border: rgba(94, 234, 212, 0.62);
+  --scrollbar-thumb: #94a3b8;
+}
+
+/* High-Contrast Enhancement Tokens (Dark via System preference) */
+@media (prefers-color-scheme: dark) {
+  :root[data-high-contrast='true'][data-theme='system'] {
+    --color-bg-milky: #060a14;
+    --color-bg-canvas: #09101f;
+    --color-bg-surface: #0f172a;
+    --color-text-primary: #ffffff;
+    --color-text-secondary: #e2e8f0;
+    --color-text-muted: #cbd5e1;
+    --color-border-subtle: rgba(203, 213, 225, 0.34);
+    --color-border-default: rgba(226, 232, 240, 0.5);
+    --color-border-strong: rgba(241, 245, 249, 0.72);
+    --color-glass-edge: rgba(226, 232, 240, 0.42);
+    --color-glass-header: rgba(6, 10, 20, 0.96);
+    --color-surface-glass: #0f172a;
+    --color-floating-glass-start: #111c33;
+    --color-floating-glass-end: #0c1426;
+    --color-glass-pill-bg: #16223a;
+    --color-accent-blue: #93c5fd;
+    --color-accent-blue-hover: #bfdbfe;
+    --color-accent-blue-border: rgba(147, 197, 253, 0.68);
+    --color-accent-green: #6ee7b7;
+    --color-accent-green-border: rgba(110, 231, 183, 0.62);
+    --color-accent-amber: #fde047;
+    --color-accent-amber-border: rgba(253, 224, 71, 0.62);
+    --color-accent-rose: #fca5a5;
+    --color-accent-rose-border: rgba(252, 165, 165, 0.62);
+    --color-accent-teal: #5eead4;
+    --color-accent-teal-border: rgba(94, 234, 212, 0.62);
+    --scrollbar-thumb: #94a3b8;
+  }
+}
+
+/* Reduced Motion preference override (app-level attribute) */
+:root[data-reduced-motion='true'] {
+  --duration-fast: 0ms;
+  --duration-base: 0ms;
+  --duration-slow: 0ms;
 }
