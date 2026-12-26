@@ -141,7 +141,7 @@ export function LoginPage() {
 
   return (
     <PageReveal>
-      <Card padding="lg" className="flex flex-col gap-5">
+      <Card glass padding="lg" className="flex flex-col gap-5 rounded-[var(--radius-xl)]">
         <div>
           <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
             Sign in to CrowdSolve
@@ -272,7 +272,7 @@ export function RegisterPage() {
 
   return (
     <PageReveal>
-      <Card padding="lg" className="flex flex-col gap-5">
+      <Card glass padding="lg" className="flex flex-col gap-5 rounded-[var(--radius-xl)]">
         <div>
           <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
             Create your account
@@ -386,7 +386,7 @@ export function ForgotPasswordPage() {
 
   return (
     <PageReveal>
-      <Card padding="lg" className="flex flex-col gap-5">
+      <Card glass padding="lg" className="flex flex-col gap-5 rounded-[var(--radius-xl)]">
         <div>
           <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
             Reset your password
@@ -458,7 +458,7 @@ export function ResetPasswordPage() {
 
   return (
     <PageReveal>
-      <Card padding="lg" className="flex flex-col gap-5">
+      <Card glass padding="lg" className="flex flex-col gap-5 rounded-[var(--radius-xl)]">
         <div>
           <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">
             Choose a new password

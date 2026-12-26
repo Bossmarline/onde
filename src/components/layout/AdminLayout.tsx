@@ -38,7 +38,7 @@ export function AdminLayout() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--color-bg-canvas)]">
+    <div className="flex min-h-dvh flex-col">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -48,14 +48,14 @@ export function AdminLayout() {
           <div className="flex items-center gap-3">
             <BrandLogo to={ROUTES.ADMIN} />
             <span className="hidden h-4 w-px bg-[var(--color-border-subtle)] sm:inline-block" aria-hidden="true" />
-            <Badge tone="teal" className="hidden sm:inline-flex capitalize">
+            <Badge tone="teal" className="hidden capitalize sm:inline-flex">
               {role.replace('_', ' ')}
             </Badge>
           </div>
           <div className="flex items-center gap-2">
             <Link
               to={ROUTES.HOME}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border-default)] bg-white px-3 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-bg-ice)]"
+              className="cs-glass-pill inline-flex h-8.5 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium text-[var(--color-text-primary)]"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Exit console</span>
@@ -63,7 +63,7 @@ export function AdminLayout() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] px-3 text-xs font-medium text-[var(--color-accent-rose)] transition-colors hover:bg-[#fee2e2] cursor-pointer"
+              className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] px-3.5 text-xs font-medium text-[var(--color-accent-rose)] transition-colors hover:bg-[#fee2e2] cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign Out</span>
@@ -72,10 +72,10 @@ export function AdminLayout() {
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col md:flex-row">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 p-4 md:flex-row">
         <nav
           aria-label="Administration navigation"
-          className="flex gap-1 overflow-x-auto border-b border-[var(--color-border-subtle)] bg-white p-3 md:w-[var(--sidebar-width)] md:shrink-0 md:flex-col md:border-r md:border-b-0 md:py-5"
+          className="cs-floating-glass flex gap-1 overflow-x-auto rounded-[var(--radius-xl)] p-2.5 md:sticky md:top-[calc(var(--header-height)+16px)] md:h-[calc(100dvh-var(--header-height)-32px)] md:w-[var(--sidebar-width)] md:shrink-0 md:flex-col md:p-3"
         >
           {visibleLinks.map((item) => {
             const Icon = item.icon;
@@ -86,21 +86,21 @@ export function AdminLayout() {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    'flex shrink-0 items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-2 text-[13.5px] font-medium transition-colors',
+                    'flex shrink-0 items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-[13.5px] font-medium transition-colors',
                     isActive
-                      ? 'bg-[var(--color-bg-ice)] text-[var(--color-text-primary)]'
-                      : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-canvas)] hover:text-[var(--color-text-primary)]',
+                      ? 'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
+                      : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]',
                   )
                 }
               >
-                <Icon className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             );
           })}
         </nav>
 
-        <main id="main-content" className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main id="main-content" className="min-w-0 flex-1 py-2">
           <Outlet />
         </main>
       </div>

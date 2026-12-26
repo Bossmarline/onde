@@ -10,7 +10,7 @@ import {
   MessageSquare,
   Users,
 } from 'lucide-react';
-import { ROUTES } from '@/constants';
+import { ROUTES, getTopicImage } from '@/constants';
 import {
   FIXTURE_CHALLENGES,
   FIXTURE_COMMUNITIES,
@@ -93,28 +93,39 @@ export function CommunityDetailPage() {
 
       <FixtureNotice />
 
-      <Card padding="lg" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <CategoryBadge category={community.category} />
-            <h1 className="mt-2.5 text-2xl font-semibold text-[var(--color-text-primary)]">
-              {community.name}
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--color-text-secondary)]">
-              {community.description}
-            </p>
-            <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
-              <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              {community.membersCount.toLocaleString()} members · {community.activeThreads} active
-              threads
-            </p>
+      <Card padding="none" className="overflow-hidden rounded-[var(--radius-2xl)]">
+        <div className="relative h-48 overflow-hidden bg-[var(--color-bg-ice)] sm:h-56">
+          <img
+            src={getTopicImage(community.category)}
+            alt={community.name}
+            fetchPriority="high"
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/75 via-[#0d1526]/18 to-transparent" />
+          <div className="absolute inset-x-6 bottom-5 flex flex-wrap items-end justify-between gap-4 text-white">
+            <div>
+              <CategoryBadge category={community.category} />
+              <h1 className="mt-2 text-2xl font-semibold !text-white sm:text-3xl">
+                {community.name}
+              </h1>
+            </div>
+            <Button
+              variant={joined ? 'glass' : 'primary'}
+              onClick={() => setJoined((j) => !j)}
+              className="rounded-full"
+            >
+              {joined ? 'Joined' : 'Join Community'}
+            </Button>
           </div>
-          <Button
-            variant={joined ? 'secondary' : 'primary'}
-            onClick={() => setJoined((j) => !j)}
-          >
-            {joined ? 'Joined' : 'Join Community'}
-          </Button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+          <p className="max-w-2xl text-sm leading-relaxed text-[var(--color-text-secondary)]">
+            {community.description}
+          </p>
+          <p className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--color-bg-ice)] px-3 py-1 text-xs font-medium text-[var(--color-text-secondary)]">
+            <Users className="h-3.5 w-3.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
+            {community.membersCount.toLocaleString()} members · {community.activeThreads} active
+          </p>
         </div>
       </Card>
 

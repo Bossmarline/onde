@@ -7,6 +7,7 @@ export type ButtonVariant =
   | 'solve'
   | 'secondary'
   | 'outline'
+  | 'glass'
   | 'ghost'
   | 'danger';
 
@@ -23,21 +24,22 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const variantClasses: Record<ButtonVariant, string> = {
   primary: 'cs-btn-primary',
   solve:
-    'bg-[var(--color-accent-green)] text-white border border-transparent hover:bg-[var(--color-accent-green-hover)] shadow-[var(--shadow-xs)]',
+    'bg-[var(--color-accent-green)] text-white border border-transparent hover:bg-[var(--color-accent-green-hover)] shadow-[0_4px_14px_rgba(13,130,89,0.22)] active:scale-[0.975]',
   secondary:
-    'bg-[var(--color-bg-ice)] text-[var(--color-text-primary)] border border-[var(--color-border-subtle)] hover:bg-[var(--color-bg-subtle)]',
+    'bg-[var(--color-bg-ice)] text-[var(--color-text-primary)] border border-[var(--color-border-subtle)] hover:bg-[var(--color-bg-subtle)] active:scale-[0.975]',
   outline:
-    'bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] border border-[var(--color-border-default)] hover:bg-[var(--color-bg-canvas)] hover:border-[var(--color-border-strong)] shadow-[var(--shadow-xs)]',
+    'bg-white/90 text-[var(--color-text-primary)] border border-[var(--color-border-default)] hover:bg-white hover:border-[var(--color-border-strong)] shadow-[var(--shadow-xs)] active:scale-[0.975]',
+  glass: 'cs-glass-pill text-[var(--color-text-primary)]',
   ghost:
-    'bg-transparent text-[var(--color-text-secondary)] border border-transparent hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]',
+    'bg-transparent text-[var(--color-text-secondary)] border border-transparent hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)] active:scale-[0.975]',
   danger:
-    'bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)] border border-[var(--color-accent-rose-border)] hover:bg-[#fee2e2]',
+    'bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)] border border-[var(--color-accent-rose-border)] hover:bg-[#fee2e2] active:scale-[0.975]',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
   sm: 'h-8 px-3 text-xs rounded-[var(--radius-sm)] gap-1.5',
-  md: 'h-9 px-4 text-sm rounded-[var(--radius-sm)] gap-2',
-  lg: 'h-10 px-5 text-sm rounded-[var(--radius-sm)] gap-2',
+  md: 'h-9.5 px-4 text-sm rounded-[var(--radius-sm)] gap-2',
+  lg: 'h-11 px-5 text-sm rounded-[var(--radius-md)] gap-2',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -65,8 +67,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={isDisabled}
         aria-busy={isLoading || undefined}
         className={cn(
-          'inline-flex items-center justify-center font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer',
-          'disabled:opacity-50 disabled:cursor-not-allowed active:translate-y-px',
+          'inline-flex items-center justify-center font-medium whitespace-nowrap transition-all duration-150 cursor-pointer',
+          'disabled:opacity-50 disabled:cursor-not-allowed',
           variantClasses[variant],
           sizeClasses[size],
           className,

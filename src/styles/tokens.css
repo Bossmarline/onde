@@ -1,101 +1,110 @@
-/* CrowdSolve Centralized Design Tokens
- * Clean, human-crafted light neutral palette inspired by modern productivity tools.
+/* CrowdSolve Next-Generation Design Tokens
+ * macOS / Apple / Linear / Arc Browser inspired liquid-glass light system.
+ * Milky-white canvas, whisper-soft ice-blue lighting, realistic translucent glass,
+ * crisp hairline borders, and disciplined natural accents.
  */
 
 :root {
   color-scheme: light;
 
-  /* Neutral Canvas & Surfaces */
-  --color-bg-milky: #fafafb;
-  --color-bg-canvas: #f8fafc;
+  /* Milky-White & Daylight Neutral Surfaces */
+  --color-bg-milky: #f8fafd;
+  --color-bg-canvas: #f5f7fb;
   --color-bg-surface: #ffffff;
-  --color-bg-ice: #f1f5f9;
-  --color-bg-subtle: #e2e8f0;
-  --color-bg-sky: #dbeafe;
+  --color-bg-ice: #eef3fa;
+  --color-bg-subtle: #e4ebf5;
+  --color-bg-sky: #dbe9fe;
 
-  /* Subtle Elevated Header Surface */
-  --color-glass-header: rgba(255, 255, 255, 0.92);
-  --color-glass-card: #ffffff;
-  --color-glass-strong: #ffffff;
-  --color-glass-border: #e2e8f0;
-  --color-glass-edge: #e2e8f0;
+  /* Realistic Translucent Liquid-Glass Surfaces */
+  --color-glass-header: rgba(255, 255, 255, 0.72);
+  --color-glass-card: rgba(255, 255, 255, 0.78);
+  --color-glass-strong: rgba(255, 255, 255, 0.9);
+  --color-glass-border: rgba(255, 255, 255, 0.88);
+  --color-glass-edge: rgba(15, 23, 42, 0.08);
+  --color-glass-highlight: rgba(255, 255, 255, 0.96);
 
-  /* Restrained Primary Blue Accent */
-  --color-royal-blue: #1d4ed8;
-  --color-royal-blue-deep: #1e40af;
-  --color-royal-blue-bright: #2563eb;
+  /* Primary Azure Blue (Apple / Linear inspired, zero purple) */
+  --color-royal-blue: #0066ff;
+  --color-royal-blue-deep: #0050cc;
+  --color-royal-blue-bright: #2a7fff;
   --color-soft-blue: #60a5fa;
   --color-sky-blue: #93c5fd;
-  --color-light-blue: #eff6ff;
-  --color-accent-blue: #1d4ed8;
-  --color-accent-blue-hover: #1e40af;
-  --color-accent-blue-soft: #eff6ff;
-  --color-accent-blue-border: #bfdbfe;
+  --color-light-blue: #edf4ff;
+  --color-accent-blue: #0062f5;
+  --color-accent-blue-hover: #004ec4;
+  --color-accent-blue-soft: #ecf3ff;
+  --color-accent-blue-border: rgba(0, 98, 245, 0.22);
 
-  /* Muted Semantic Accents */
-  --color-soft-green: #bbf7d0;
-  --color-accent-green: #15803d;
-  --color-accent-green-hover: #166534;
-  --color-accent-green-soft: #f0fdf4;
-  --color-accent-green-border: #bbf7d0;
+  /* Subtle Multi-Colour Semantic Accents */
+  --color-soft-green: #b7ebd0;
+  --color-accent-green: #0d8259;
+  --color-accent-green-hover: #0a6b49;
+  --color-accent-green-soft: #edf9f4;
+  --color-accent-green-border: rgba(13, 130, 89, 0.22);
 
-  --color-warm-cream: #fef3c7;
-  --color-accent-amber: #b45309;
-  --color-accent-amber-soft: #fffbeb;
-  --color-accent-amber-border: #fde68a;
+  --color-warm-cream: #fef3dc;
+  --color-accent-amber: #b8620b;
+  --color-accent-amber-soft: #fff8eb;
+  --color-accent-amber-border: rgba(184, 98, 11, 0.22);
 
-  --color-soft-coral: #fecaca;
-  --color-accent-rose: #b91c1c;
+  --color-soft-coral: #fdd5d0;
+  --color-accent-rose: #c43232;
   --color-accent-rose-soft: #fef2f2;
-  --color-accent-rose-border: #fecaca;
+  --color-accent-rose-border: rgba(196, 50, 50, 0.22);
 
-  --color-accent-teal: #0f766e;
-  --color-accent-teal-soft: #f0fdfa;
-  --color-accent-teal-border: #99f6e4;
+  --color-accent-teal: #0b7a80;
+  --color-accent-teal-soft: #edf8f8;
+  --color-accent-teal-border: rgba(11, 122, 128, 0.22);
 
-  /* Neutral Text Hierarchy */
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-muted: #64748b;
+  /* High-Contrast Ink Hierarchy */
+  --color-text-primary: #0d1526;
+  --color-text-secondary: #435066;
+  --color-text-muted: #647287;
   --color-text-inverse: #ffffff;
 
   /* Hairline Borders */
-  --color-border-subtle: #e2e8f0;
-  --color-border-default: #cbd5e1;
-  --color-border-strong: #94a3b8;
+  --color-border-subtle: rgba(15, 23, 42, 0.075);
+  --color-border-default: rgba(15, 23, 42, 0.13);
+  --color-border-strong: rgba(15, 23, 42, 0.22);
 
-  /* System Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  /* System SF-first Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+    'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'SF Mono', 'SFMono-Regular', ui-monospace, Menlo, Monaco, Consolas, monospace;
 
-  /* Controlled Radii */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  /* Consistent Apple-Proportioned Radii */
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --radius-2xl: 32px;
   --radius-full: 9999px;
 
-  /* Minimal Crisp Shadows */
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 10px 28px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --shadow-glass: 0 1px 3px rgba(15, 23, 42, 0.05);
-  --shadow-btn-primary: 0 1px 2px rgba(15, 23, 42, 0.08);
+  /* Layered Realistic Daylight Shadows & Specular Insets */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.11), 0 4px 12px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-glass: 0 10px 30px rgba(15, 35, 75, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --shadow-btn-primary: 0 6px 18px rgba(0, 98, 245, 0.24), 0 1px 2px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
 
   /* Layout Metrics */
-  --header-height: 60px;
-  --sidebar-width: 240px;
-  --right-panel-width: 300px;
-  --mobile-nav-height: 64px;
-  --content-max-width: 1120px;
+  --header-height: 68px;
+  --sidebar-width: 248px;
+  --right-panel-width: 316px;
+  --mobile-nav-height: 68px;
+  --content-max-width: 1240px;
 
-  /* Restrained Motion Curves */
+  /* Spring & Liquid Motion Curves */
   --ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-fast: 140ms;
-  --duration-base: 220ms;
-  --duration-slow: 320ms;
+  --duration-fast: 150ms;
+  --duration-base: 260ms;
+  --duration-slow: 420ms;
 }

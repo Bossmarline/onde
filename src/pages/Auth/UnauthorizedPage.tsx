@@ -10,7 +10,7 @@ export function UnauthorizedPage() {
 
   return (
     <PageReveal className="flex min-h-[65dvh] items-center justify-center px-4 py-12">
-      <Card padding="lg" className="w-full max-w-md text-center">
+      <Card glass padding="lg" className="w-full max-w-md rounded-[var(--radius-xl)] text-center">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-accent-rose-border)] bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)]">
           <ShieldAlert className="h-6 w-6" aria-hidden="true" />
         </div>

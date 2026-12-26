@@ -11,6 +11,7 @@ import {
   Trophy,
   UserPlus,
 } from 'lucide-react';
+import { EDITORIAL_IMAGES } from '@/constants';
 import {
   FIXTURE_CONVERSATIONS,
   FIXTURE_NOTIFICATIONS,
@@ -129,11 +130,19 @@ export function ProfilePage() {
   return (
     <PageReveal className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       <FixtureNotice />
-      <Card padding="none" className="overflow-hidden">
-        <div className="h-28 bg-gradient-to-r from-[#dceeff] via-[#eff7ff] to-[#e6f8ee]" />
+      <Card padding="none" className="overflow-hidden rounded-[var(--radius-2xl)]">
+        <div className="relative h-40 overflow-hidden bg-[var(--color-bg-ice)] sm:h-48">
+          <img
+            src={EDITORIAL_IMAGES.heroStudio}
+            alt="Profile cover backdrop"
+            fetchPriority="high"
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0d1526]/45 via-transparent to-transparent" />
+        </div>
         <div className="px-6 pb-6">
-          <div className="-mt-10 flex flex-wrap items-end justify-between gap-4">
-            <Avatar name={user.displayName} src={user.avatarUrl} size="lg" className="h-20 w-20 text-xl ring-4 ring-white" />
+          <div className="-mt-11 flex flex-wrap items-end justify-between gap-4">
+            <Avatar name={user.displayName} src={user.avatarUrl} size="lg" className="h-22 w-22 text-xl ring-4 ring-white shadow-[var(--shadow-md)]" />
             <div className="flex gap-2">
               <Button
                 variant={following ? 'secondary' : 'primary'}
