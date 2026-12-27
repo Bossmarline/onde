@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AtSign,
   Award,
@@ -12,6 +12,7 @@ import {
   Heart,
   ImagePlus,
   KeyRound,
+  Laptop,
   Lightbulb,
   LogOut,
   MessageCircle,
@@ -20,6 +21,7 @@ import {
   Moon,
   Palette,
   Repeat2,
+  RotateCcw,
   Settings,
   Shield,
   ShieldAlert,
@@ -50,6 +52,7 @@ import {
   privacyService,
   profileService,
   recommendationService,
+  securityService,
   type LeaderboardPeriod,
   type MfaFactorSummary,
   type NotificationPrefs,
@@ -58,13 +61,15 @@ import {
   type PersonalizedCategory,
   type SafetyUserSummary,
   type TotpEnrollmentResult,
+  type UserSessionRecord,
 } from '@/services';
 import type { CategoryRow } from '@/services/categoryService';
 import type { FontSizePreferenceDb, ThemePreferenceDb } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
 import { usePreferences } from '@/app/providers/PreferencesContext';
 import { SUPPORTED_LOCALES, useTranslation, type Locale } from '@/lib/i18n';
-import { PageReveal } from '@/components/common';
+import { formatDateByLocale } from '@/lib/i18n/localeFormat';
+import { PageReveal, resetOnboardingTour } from '@/components/common';
 import { VerifiedBadge } from '@/components/social';
 import {
   Alert,
@@ -95,14 +100,44 @@ function toSafeQrSrc(raw: string): string | null {
   return null;
 }
 
+function parseLeaderboardPeriod(raw: string | null): LeaderboardPeriod {
+  if (raw === 'weekly' || raw === 'monthly') return raw;
+  return 'all';
+}
+
 export function LeaderboardPage() {
-  const [period, setPeriod] = useState<LeaderboardPeriod>('all');
-  const [categoryId, setCategoryId] = useState<string>('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [period, setPeriodState] = useState<LeaderboardPeriod>(() =>
+    parseLeaderboardPeriod(searchParams.get('period')),
+  );
+  const [categoryId, setCategoryIdState] = useState<string>(() => searchParams.get('category') ?? '');
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [rows, setRows] = useState<PeriodLeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const setPeriod = useCallback(
+    (next: LeaderboardPeriod) => {
+      setPeriodState(next);
+      const updated = new URLSearchParams(searchParams);
+      if (next === 'all') updated.delete('period');
+      else updated.set('period', next);
+      setSearchParams(updated, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const setCategoryId = useCallback(
+    (next: string) => {
+      setCategoryIdState(next);
+      const updated = new URLSearchParams(searchParams);
+      if (!next) updated.delete('category');
+      else updated.set('category', next);
+      setSearchParams(updated, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
 
   useEffect(() => {
     let active = true;
@@ -332,11 +367,14 @@ export function NotificationsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { push } = useToast();
+  const { locale } = useTranslation();
 
   const [items, setItems] = useState<NotificationRecord[]>([]);
   const [filter, setFilter] = useState<NotifFilter>('all');
   const [loading, setLoading] = useState(true);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) {
@@ -381,6 +419,7 @@ export function NotificationsPage() {
       return;
     }
     setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    setSelectedIds(new Set());
     push({ variant: 'success', title: 'All caught up' });
   };
 
@@ -392,12 +431,19 @@ export function NotificationsPage() {
       return;
     }
     setItems([]);
+    setSelectedIds(new Set());
     push({ variant: 'success', title: 'Notifications cleared' });
   };
 
   const handleDeleteOne = async (id: string) => {
     const prev = items;
     setItems((list) => list.filter((x) => x.id !== id));
+    setSelectedIds((prevSet) => {
+      if (!prevSet.has(id)) return prevSet;
+      const next = new Set(prevSet);
+      next.delete(id);
+      return next;
+    });
     const res = await notificationService.deleteNotification(id);
     if (!res.ok) {
       setItems(prev);
@@ -429,6 +475,53 @@ export function NotificationsPage() {
   }, [items, filter]);
 
   const unreadCount = items.filter((n) => !n.is_read).length;
+  const visibleSelectedIds = useMemo(
+    () => filtered.map((n) => n.id).filter((id) => selectedIds.has(id)),
+    [filtered, selectedIds],
+  );
+  const allVisibleSelected =
+    filtered.length > 0 && visibleSelectedIds.length === filtered.length;
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map((n) => n.id)));
+    }
+  };
+
+  const handleBulkMarkRead = async () => {
+    if (visibleSelectedIds.length === 0) return;
+    setBulkBusy(true);
+    const idSet = new Set(visibleSelectedIds);
+    await Promise.allSettled(visibleSelectedIds.map((id) => notificationService.markRead(id)));
+    setItems((prev) => prev.map((n) => (idSet.has(n.id) ? { ...n, is_read: true } : n)));
+    setSelectedIds(new Set());
+    setBulkBusy(false);
+    push({ variant: 'success', title: `Marked ${idSet.size} as read` });
+  };
+
+  const handleBulkDelete = async () => {
+    if (visibleSelectedIds.length === 0) return;
+    setBulkBusy(true);
+    const idSet = new Set(visibleSelectedIds);
+    await Promise.allSettled(
+      visibleSelectedIds.map((id) => notificationService.deleteNotification(id)),
+    );
+    setItems((prev) => prev.filter((n) => !idSet.has(n.id)));
+    setSelectedIds(new Set());
+    setBulkBusy(false);
+    push({ variant: 'success', title: `Deleted ${idSet.size} notifications` });
+  };
 
   return (
     <PageReveal className="flex flex-col gap-5">
@@ -480,6 +573,48 @@ export function NotificationsPage() {
         />
       )}
 
+      {user && filtered.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3.5 py-2">
+          <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--color-text-primary)]">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={toggleSelectAllVisible}
+              className="h-4 w-4 accent-[var(--color-accent-blue)]"
+            />
+            <span>
+              {visibleSelectedIds.length > 0
+                ? `${visibleSelectedIds.length} selected`
+                : 'Select all'}
+            </span>
+          </label>
+          {visibleSelectedIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={bulkBusy}
+                onClick={() => void handleBulkMarkRead()}
+                className="min-h-[36px]"
+              >
+                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> Mark Selected Read
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                loading={bulkBusy}
+                onClick={() => void handleBulkDelete()}
+                className="min-h-[36px]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete Selected
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {!user ? (
         <EmptyState
           icon={<Bell className="h-6 w-6" />}
@@ -504,66 +639,88 @@ export function NotificationsPage() {
         />
       ) : (
         <div className="flex flex-col gap-2">
-          {filtered.map((n) => (
-            <div
-              key={n.id}
-              className={cn(
-                'flex items-start gap-3 rounded-[var(--radius-lg)] border p-3.5 transition-colors',
-                n.is_read
-                  ? 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)]'
-                  : 'border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)]',
-              )}
-            >
-              <button
-                type="button"
-                onClick={() => void handleClickRow(n)}
-                className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left"
-              >
-                <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-xs)]">
-                  {notifIcon(n.type)}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                    <span className="truncate text-sm font-semibold text-[var(--color-text-primary)]">
-                      {n.title}
-                    </span>
-                    <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">
-                      {formatRelativeTime(n.created_at)}
-                    </span>
-                  </span>
-                  <span className="mt-0.5 block line-clamp-2 text-xs text-[var(--color-text-secondary)]">
-                    {n.message}
-                  </span>
-                </span>
-              </button>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {!n.is_read && (
-                  <button
-                    type="button"
-                    aria-label="Mark notification as read"
-                    title="Mark as read"
-                    onClick={() => {
-                      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
-                      void notificationService.markRead(n.id);
-                    }}
-                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--color-accent-blue)] transition-colors hover:bg-[var(--color-bg-ice)]"
-                  >
-                    <CheckCheck className="h-4 w-4" aria-hidden="true" />
-                  </button>
+          {filtered.map((n) => {
+            const isSelected = selectedIds.has(n.id);
+            const localizedDate = formatDateByLocale(n.created_at, {
+              locale,
+              style: 'datetime',
+            });
+            return (
+              <div
+                key={n.id}
+                className={cn(
+                  'flex items-start gap-3 rounded-[var(--radius-lg)] border p-3.5 transition-colors',
+                  n.is_read
+                    ? 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)]'
+                    : 'border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)]',
+                  isSelected && 'ring-2 ring-[var(--color-accent-blue)]/40',
                 )}
+              >
+                <label className="mt-2.5 inline-flex shrink-0 cursor-pointer items-center justify-center">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelectOne(n.id)}
+                    aria-label={`Select notification: ${n.title}`}
+                    className="h-4 w-4 accent-[var(--color-accent-blue)]"
+                  />
+                </label>
+
                 <button
                   type="button"
-                  aria-label="Delete notification"
-                  title="Delete"
-                  onClick={() => void handleDeleteOne(n.id)}
-                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-accent-rose-soft)] hover:text-[var(--color-accent-rose)]"
+                  onClick={() => void handleClickRow(n)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left"
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-xs)]">
+                    {notifIcon(n.type)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                      <span className="truncate text-sm font-semibold text-[var(--color-text-primary)]">
+                        {n.title}
+                      </span>
+                      <time
+                        dateTime={n.created_at}
+                        title={localizedDate}
+                        className="shrink-0 text-[11px] text-[var(--color-text-muted)]"
+                      >
+                        {formatRelativeTime(n.created_at)} · {localizedDate}
+                      </time>
+                    </span>
+                    <span className="mt-0.5 block line-clamp-2 text-xs text-[var(--color-text-secondary)]">
+                      {n.message}
+                    </span>
+                  </span>
                 </button>
+
+                <div className="flex shrink-0 items-center gap-1">
+                  {!n.is_read && (
+                    <button
+                      type="button"
+                      aria-label="Mark notification as read"
+                      title="Mark as read"
+                      onClick={() => {
+                        setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+                        void notificationService.markRead(n.id);
+                      }}
+                      className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--color-accent-blue)] transition-colors hover:bg-[var(--color-bg-ice)]"
+                    >
+                      <CheckCheck className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Delete notification"
+                    title="Delete"
+                    onClick={() => void handleDeleteOne(n.id)}
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-accent-rose-soft)] hover:text-[var(--color-accent-rose)]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -604,14 +761,92 @@ const NOTIF_PREF_FIELDS: Array<{ key: keyof NotificationPrefs; label: string; de
   { key: 'reputation', label: 'Reputation updates', desc: 'When your reputation score changes.' },
 ];
 
+function parseSettingsTabParam(raw: string | null): SettingsTab {
+  if (raw === 'interests' || raw === 'appearance' || raw === 'notifications') return raw;
+  if (raw === 'privacy' || raw === 'security') return 'security';
+  return 'profile';
+}
+
+function settingsTabToParam(tab: SettingsTab): string {
+  return tab === 'security' ? 'privacy' : tab;
+}
+
 export function SettingsPage() {
   const { user, profile, refreshProfile } = useAuth();
   const { preferences, updatePreferences } = usePreferences();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const navigate = useNavigate();
   const { push } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<SettingsTab>('profile');
+  const [tab, setTabState] = useState<SettingsTab>(() =>
+    parseSettingsTabParam(searchParams.get('tab')),
+  );
+
+  const setTab = useCallback(
+    (next: SettingsTab) => {
+      setTabState(next);
+      const updated = new URLSearchParams(searchParams);
+      if (next === 'profile') updated.delete('tab');
+      else updated.set('tab', settingsTabToParam(next));
+      setSearchParams(updated, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  // Logged-in devices state
+  const [deviceSessions, setDeviceSessions] = useState<UserSessionRecord[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [revokingOthers, setRevokingOthers] = useState(false);
+
+  const loadDeviceSessions = useCallback(async () => {
+    if (!user) {
+      setDeviceSessions([]);
+      return;
+    }
+    setDevicesLoading(true);
+    try {
+      const res = await securityService.listMySessions();
+      if (res.ok) setDeviceSessions(res.data);
+    } catch {
+      // Ignore gracefully before M010 is applied.
+    } finally {
+      setDevicesLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (tab !== 'security' || !user) return;
+    const tId = window.setTimeout(() => {
+      void loadDeviceSessions();
+    }, 0);
+    return () => window.clearTimeout(tId);
+  }, [tab, user, loadDeviceSessions]);
+
+  const handleRevokeDevice = async (sessionId: string) => {
+    setRevokingId(sessionId);
+    const res = await securityService.revokeMySession(sessionId);
+    setRevokingId(null);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Could not revoke session', description: res.error.message });
+      return;
+    }
+    setDeviceSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    push({ variant: 'success', title: 'Session revoked' });
+  };
+
+  const handleRevokeOtherDevices = async () => {
+    setRevokingOthers(true);
+    const res = await securityService.revokeOtherSessions();
+    setRevokingOthers(false);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Could not revoke other sessions', description: res.error.message });
+      return;
+    }
+    await loadDeviceSessions();
+    push({ variant: 'success', title: 'Signed out of other devices' });
+  };
 
   // Profile form states
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
@@ -1380,6 +1615,21 @@ export function SettingsPage() {
               checked={preferences.high_contrast}
               onChange={(checked) => void handleUpdatePref({ high_contrast: checked })}
             />
+            <div className="border-t border-[var(--color-border-subtle)] pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => {
+                  resetOnboardingTour();
+                  push({ variant: 'success', title: 'Tour restarted', description: 'Follow the guided steps.' });
+                }}
+                className="min-h-[40px]"
+              >
+                Replay Onboarding Tour
+              </Button>
+            </div>
           </Card>
         </div>
       )}
@@ -1646,10 +1896,85 @@ export function SettingsPage() {
                   {sessionInfo.email ?? user.email} ({sessionInfo.provider})
                 </p>
                 {sessionInfo.lastSignInAt && (
-                  <p className="mt-1">Last sign-in: {new Date(sessionInfo.lastSignInAt).toLocaleString()}</p>
+                  <p className="mt-1">
+                    Last sign-in:{' '}
+                    {formatDateByLocale(sessionInfo.lastSignInAt, {
+                      locale,
+                      style: 'datetime',
+                    })}
+                  </p>
                 )}
               </div>
             )}
+
+            {/* Logged-in Devices (user_sessions) */}
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-primary)]">
+                  <Laptop className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
+                  Logged-in Devices
+                </h3>
+                {deviceSessions.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    loading={revokingOthers}
+                    onClick={() => void handleRevokeOtherDevices()}
+                    className="min-h-[36px]"
+                  >
+                    Revoke other sessions
+                  </Button>
+                )}
+              </div>
+
+              {devicesLoading ? (
+                <Skeleton className="h-14 w-full rounded-xl" />
+              ) : deviceSessions.length === 0 ? (
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  No additional tracked device sessions yet.
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {deviceSessions.map((dev) => (
+                    <li
+                      key={dev.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[var(--color-text-primary)]">
+                          {dev.device_label || 'Browser Session'}
+                          {dev.is_revoked && (
+                            <Badge tone="neutral" className="ml-2">
+                              Revoked
+                            </Badge>
+                          )}
+                        </p>
+                        <p className="mt-0.5 text-[var(--color-text-muted)]">
+                          Last active:{' '}
+                          {formatDateByLocale(dev.last_active_at, {
+                            locale,
+                            style: 'datetime',
+                          })}
+                        </p>
+                      </div>
+                      {!dev.is_revoked && (
+                        <Button
+                          type="button"
+                          variant="danger"
+                          size="sm"
+                          loading={revokingId === dev.id}
+                          onClick={() => void handleRevokeDevice(dev.id)}
+                          className="min-h-[36px]"
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="secondary"

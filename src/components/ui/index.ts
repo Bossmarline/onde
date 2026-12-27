@@ -16,3 +16,4 @@ export { Pagination } from './Pagination';
 export { Alert, type AlertTone } from './Alert';
 export { Toggle } from './Toggle';
 export { ConfirmationDialog } from './ConfirmationDialog';
+export { Tooltip, type TooltipProps, type TooltipSide } from './Tooltip';

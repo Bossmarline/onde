@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '@/constants';
 import { authService } from '@/services';
+import { GENERIC_LOGIN_ERROR, GENERIC_RESET_MESSAGE } from '@/services/authService';
 import { Alert, Button, Card, Input } from '@/components/ui';
 import { PageReveal } from '@/components/common';
 
@@ -119,7 +120,10 @@ export function LoginPage() {
     if (!result.ok) {
       setStatus({
         tone: result.error.code === 'SUPABASE_NOT_CONFIGURED' ? 'warning' : 'error',
-        message: result.error.message,
+        message:
+          result.error.code === 'SUPABASE_NOT_CONFIGURED'
+            ? result.error.message
+            : GENERIC_LOGIN_ERROR,
       });
       return;
     }
@@ -370,9 +374,9 @@ export function ForgotPasswordPage() {
     const result = await authService.resetPassword(email, redirectTo);
     setSubmitting(false);
 
-    if (!result.ok) {
+    if (!result.ok && result.error.code === 'SUPABASE_NOT_CONFIGURED') {
       setStatus({
-        tone: result.error.code === 'SUPABASE_NOT_CONFIGURED' ? 'warning' : 'error',
+        tone: 'warning',
         message: result.error.message,
       });
       return;
@@ -380,7 +384,7 @@ export function ForgotPasswordPage() {
 
     setStatus({
       tone: 'success',
-      message: 'If an account matches that email, a password recovery link has been sent.',
+      message: GENERIC_RESET_MESSAGE,
     });
   };
 

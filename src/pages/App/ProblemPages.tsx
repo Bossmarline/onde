@@ -68,6 +68,7 @@ import {
 import type { SearchProblemResult } from '@/services/searchService';
 import type { ProblemVisibilityDb } from '@/types/database';
 import { getSupabaseClient } from '@/lib/supabase';
+import { validateExternalUrl } from '@/lib/security';
 import { useAuth } from '@/hooks/useAuth';
 import { LiveFeedCard, RealCommentsSection } from '@/components/domain';
 import { LIQUID_SPRING } from '@/components/common';
@@ -442,6 +443,58 @@ interface LocalMediaItem {
   progress: number;
 }
 
+const DRAFT_AUTOSAVE_KEY = 'cs_problem_draft_autosave_v1';
+
+interface DraftAutosaveData {
+  title: string;
+  description: string;
+  categoryId: string;
+  communityId: string;
+  tagsText: string;
+  visibility: ProblemVisibilityDb;
+  isAnonymous: boolean;
+  bountyPoints: number;
+  links: ProblemLinkItem[];
+  enablePoll: boolean;
+  pollQuestion: string;
+  pollOptions: string[];
+  savedAt: string;
+}
+
+function readLocalAutosave(): DraftAutosaveData | null {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_AUTOSAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DraftAutosaveData>;
+    if (!parsed || (!parsed.title?.trim() && !parsed.description?.trim())) return null;
+    return {
+      title: typeof parsed.title === 'string' ? parsed.title : '',
+      description: typeof parsed.description === 'string' ? parsed.description : '',
+      categoryId: typeof parsed.categoryId === 'string' ? parsed.categoryId : '',
+      communityId: typeof parsed.communityId === 'string' ? parsed.communityId : '',
+      tagsText: typeof parsed.tagsText === 'string' ? parsed.tagsText : '',
+      visibility: (parsed.visibility as ProblemVisibilityDb) ?? 'public',
+      isAnonymous: Boolean(parsed.isAnonymous),
+      bountyPoints: typeof parsed.bountyPoints === 'number' ? Math.max(0, parsed.bountyPoints) : 0,
+      links: Array.isArray(parsed.links) ? parsed.links : [],
+      enablePoll: Boolean(parsed.enablePoll),
+      pollQuestion: typeof parsed.pollQuestion === 'string' ? parsed.pollQuestion : '',
+      pollOptions: Array.isArray(parsed.pollOptions) && parsed.pollOptions.length >= 2 ? parsed.pollOptions : ['', ''],
+      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearLocalAutosave(): void {
+  try {
+    window.localStorage.removeItem(DRAFT_AUTOSAVE_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 export function CreateProblemPage() {
   const { user, profile } = useAuth();
   const { push } = useToast();
@@ -450,7 +503,10 @@ export function CreateProblemPage() {
   const draftParamId = searchParams.get('draft');
 
   const [composerMode, setComposerMode] = useState<'post' | 'story'>('post');
-  const [editorView, setEditorView] = useState<'write' | 'preview'>('write');
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [pendingAutosave, setPendingAutosave] = useState<DraftAutosaveData | null>(() =>
+    draftParamId ? null : readLocalAutosave(),
+  );
 
   const [draftId, setDraftId] = useState<string | null>(draftParamId);
   const [savedDraftBanner, setSavedDraftBanner] = useState(false);
@@ -617,12 +673,80 @@ export function CreateProblemPage() {
     });
   };
 
+  // Debounced localStorage draft autosave
+  useEffect(() => {
+    if (draftParamId || composerMode !== 'post') return;
+    if (!title.trim() && !description.trim() && links.length === 0 && !tagsText.trim()) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const snapshot: DraftAutosaveData = {
+          title,
+          description,
+          categoryId,
+          communityId,
+          tagsText,
+          visibility,
+          isAnonymous,
+          bountyPoints,
+          links,
+          enablePoll,
+          pollQuestion,
+          pollOptions,
+          savedAt: new Date().toISOString(),
+        };
+        window.localStorage.setItem(DRAFT_AUTOSAVE_KEY, JSON.stringify(snapshot));
+      } catch {
+        // Ignore quota / storage errors.
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [
+    draftParamId,
+    composerMode,
+    title,
+    description,
+    categoryId,
+    communityId,
+    tagsText,
+    visibility,
+    isAnonymous,
+    bountyPoints,
+    links,
+    enablePoll,
+    pollQuestion,
+    pollOptions,
+  ]);
+
+  const handleRestoreAutosave = () => {
+    if (!pendingAutosave) return;
+    setTitle(pendingAutosave.title);
+    setDescription(pendingAutosave.description);
+    if (pendingAutosave.categoryId) setCategoryId(pendingAutosave.categoryId);
+    setCommunityId(pendingAutosave.communityId);
+    setTagsText(pendingAutosave.tagsText);
+    setVisibility(pendingAutosave.visibility);
+    setIsAnonymous(pendingAutosave.isAnonymous);
+    setBountyPoints(pendingAutosave.bountyPoints);
+    setLinks(pendingAutosave.links);
+    setEnablePoll(pendingAutosave.enablePoll);
+    setPollQuestion(pendingAutosave.pollQuestion);
+    setPollOptions(pendingAutosave.pollOptions);
+    setPendingAutosave(null);
+    push({ variant: 'success', title: 'Draft restored', description: 'Your unsaved changes are back.' });
+  };
+
+  const handleDiscardAutosave = () => {
+    clearLocalAutosave();
+    setPendingAutosave(null);
+  };
+
   const handleAddLink = () => {
-    const valid = validateHttpUrl(linkUrlInput);
-    if (!valid) {
-      setLinkError('Enter a valid URL starting with https:// or http://');
+    const check = validateExternalUrl(linkUrlInput);
+    if (!check.valid || !check.normalized) {
+      setLinkError(check.reason ?? 'Enter a valid public URL starting with https:// or http://');
       return;
     }
+    const valid = check.normalized;
     if (links.some((l) => l.url === valid)) {
       setLinkError('This link has already been added.');
       return;
@@ -755,6 +879,7 @@ export function CreateProblemPage() {
       return;
     }
 
+    clearLocalAutosave();
     push({ variant: 'success', title: 'Published!', description: 'Your post is now live.' });
     navigate(`/problem/${problemId}`);
   };
@@ -814,6 +939,42 @@ export function CreateProblemPage() {
           </Link>{' '}
           to publish posts, save drafts, or share stories.
         </Alert>
+      )}
+
+      {pendingAutosave && composerMode === 'post' && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] px-4 py-3 text-sm"
+        >
+          <div className="min-w-0">
+            <p className="font-semibold text-[var(--color-text-primary)]">
+              Restore unsaved draft?
+            </p>
+            <p className="truncate text-xs text-[var(--color-text-secondary)]">
+              {pendingAutosave.title ? `"${pendingAutosave.title}"` : 'Untitled draft'} saved locally.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleDiscardAutosave}
+              className="min-h-[38px]"
+            >
+              Discard
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleRestoreAutosave}
+              className="min-h-[38px]"
+            >
+              Restore
+            </Button>
+          </div>
+        </div>
       )}
 
       {savedDraftBanner && (
@@ -895,17 +1056,41 @@ export function CreateProblemPage() {
           </div>
         </div>
       ) : (
-        <form onSubmit={(e) => void handleSubmitPost(e)} className="cs-surface flex flex-col gap-4 rounded-[24px] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] pb-3">
-            <Tabs
-              items={[
-                { value: 'write', label: 'Write' },
-                { value: 'preview', label: 'Preview', icon: <Eye className="h-3.5 w-3.5" /> },
-              ]}
-              value={editorView}
-              onChange={(v) => setEditorView(v as 'write' | 'preview')}
-              ariaLabel="Composer view"
-            />
+        <form onSubmit={(e) => void handleSubmitPost(e)} className="cs-surface flex flex-col gap-5 rounded-[24px] p-5">
+          {/* 3-Step Wizard Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-3.5">
+            <nav aria-label="Create post steps" className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { step: 1 as const, label: '1. Basics' },
+                  { step: 2 as const, label: '2. Details & Media' },
+                  { step: 3 as const, label: '3. Review & Publish' },
+                ]
+              ).map((item) => {
+                const active = wizardStep === item.step;
+                const done = wizardStep > item.step;
+                return (
+                  <button
+                    key={item.step}
+                    type="button"
+                    aria-current={active ? 'step' : undefined}
+                    onClick={() => setWizardStep(item.step)}
+                    className={cn(
+                      'inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors sm:min-h-[32px]',
+                      active
+                        ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
+                        : done
+                          ? 'border-[var(--color-accent-green-border)] bg-[var(--color-accent-green-soft)] text-[var(--color-accent-green)]'
+                          : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
+                    )}
+                  >
+                    {done && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
             {user && (
               <Link
                 to="/saved?tab=drafts"
@@ -916,90 +1101,9 @@ export function CreateProblemPage() {
             )}
           </div>
 
-          {editorView === 'preview' ? (
-            <article className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-4 sm:p-5">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
-                <span className="font-semibold text-[var(--color-text-primary)]">
-                  {isAnonymous ? 'Anonymous Member' : profile?.username ?? 'You'}
-                </span>
-                {isAnonymous && (
-                  <Badge tone="neutral">
-                    <EyeOff className="h-3 w-3" aria-hidden="true" /> Anonymous
-                  </Badge>
-                )}
-                <span>•</span>
-                <span className="font-semibold text-[var(--color-accent-blue)]">In {selectedCategoryName}</span>
-                {selectedCommunityName && <span>• {selectedCommunityName}</span>}
-                <Badge tone="blue" className="capitalize">
-                  {visibility}
-                </Badge>
-                {safeBounty > 0 && (
-                  <Badge tone="amber">
-                    <Award className="h-3 w-3" aria-hidden="true" /> {safeBounty} pts bounty
-                  </Badge>
-                )}
-              </div>
-
-              <h2 className="break-words text-xl font-bold text-[var(--color-text-primary)]">
-                {title || 'Untitled problem'}
-              </h2>
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--color-text-secondary)]">
-                {description || 'Your description will appear here.'}
-              </p>
-
-              {links.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {links.map((l) => (
-                    <span
-                      key={l.url}
-                      className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-2.5 py-1 text-xs text-[var(--color-accent-blue)]"
-                    >
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" /> {l.label || l.url}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {parsedTags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {parsedTags.map((t) => (
-                    <span
-                      key={t}
-                      className="rounded-full bg-[var(--color-bg-ice)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-accent-blue)]"
-                    >
-                      #{t}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {mediaItems.length > 0 && (
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {mediaItems.map((m) => (
-                    <div key={m.id} className="aspect-[4/3] overflow-hidden rounded-xl bg-[var(--color-bg-ice)]">
-                      {m.isVideo ? (
-                        <video src={m.previewUrl} className="h-full w-full object-cover" />
-                      ) : (
-                        <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {enablePoll && pollQuestion && (
-                <div className="rounded-xl border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] p-3 text-sm">
-                  <p className="font-semibold text-[var(--color-text-primary)]">{pollQuestion}</p>
-                  <ul className="mt-1 list-disc pl-5 text-xs text-[var(--color-text-secondary)]">
-                    {pollOptions.filter(Boolean).map((o, i) => (
-                      <li key={i}>{o}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </article>
-          ) : (
-            <>
+          {/* Step 1: Basics */}
+          {wizardStep === 1 && (
+            <div className="flex flex-col gap-4">
               <Input
                 label="Title / Question"
                 value={title}
@@ -1043,64 +1147,37 @@ export function CreateProblemPage() {
                 </div>
               )}
 
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)]">
+                Category
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  required
+                  className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+                >
+                  {categories.length === 0 && <option value="">Loading categories...</option>}
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.slug === 'programming' ? 'Coding (Programming)' : c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               <Textarea
                 label="Description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Explain the problem, constraints, what you tried, and what outcome you need... Supports @mentions and #hashtags."
-                rows={5}
+                rows={6}
                 required
               />
+            </div>
+          )}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)]">
-                  Category
-                  <select
-                    value={categoryId}
-                    onChange={(e) => setCategoryId(e.target.value)}
-                    required
-                    className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
-                  >
-                    {categories.length === 0 && <option value="">Loading categories...</option>}
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.slug === 'programming' ? 'Coding (Programming)' : c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)]">
-                  Visibility
-                  <select
-                    value={visibility}
-                    onChange={(e) => setVisibility(e.target.value as ProblemVisibilityDb)}
-                    className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
-                  >
-                    <option value="public">Public (visible in feed)</option>
-                    <option value="unlisted">Unlisted (link only)</option>
-                    <option value="followers">Followers only</option>
-                    <option value="private">Private (only you)</option>
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)] sm:col-span-2 lg:col-span-1">
-                  Community (optional)
-                  <select
-                    value={communityId}
-                    onChange={(e) => setCommunityId(e.target.value)}
-                    className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
-                  >
-                    <option value="">General feed (none)</option>
-                    {communities.map((cm) => (
-                      <option key={cm.id} value={cm.id}>
-                        {cm.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
+          {/* Step 2: Details & Media */}
+          {wizardStep === 2 && (
+            <div className="flex flex-col gap-4">
               <Input
                 label="Hashtags & Tags (comma or space separated)"
                 value={tagsText}
@@ -1109,7 +1186,7 @@ export function CreateProblemPage() {
                 hint={parsedTags.length > 0 ? `Parsed: ${parsedTags.map((t) => `#${t}`).join(' ')}` : 'Up to 8 tags'}
               />
 
-              {/* External Links Builder */}
+              {/* External Links Builder (SSRF-guarded) */}
               <div className="flex flex-col gap-2 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3.5">
                 <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--color-text-primary)]">
                   <Link2 className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
@@ -1167,33 +1244,6 @@ export function CreateProblemPage() {
                 )}
               </div>
 
-              {/* Bounty (Reputation Points Only) + Anonymous Toggle */}
-              <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-3.5 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Input
-                    type="number"
-                    min={0}
-                    max={Math.max(0, userReputation)}
-                    step={1}
-                    label="Problem Bounty (reputation points)"
-                    value={String(bountyPoints)}
-                    onChange={(e) => setBountyPoints(Math.max(0, parseInt(e.target.value || '0', 10) || 0))}
-                    hint={`Reputation points only — zero real money. Your balance: ${userReputation} pts.`}
-                    error={bountyError ?? undefined}
-                    disabled={!user || userReputation === 0}
-                  />
-                </div>
-
-                <div className="flex items-center">
-                  <Toggle
-                    label="Post anonymously"
-                    description="Your name, username, and avatar are hidden from other members. You and moderators can still manage this post."
-                    checked={isAnonymous}
-                    onChange={setIsAnonymous}
-                  />
-                </div>
-              </div>
-
               {/* Real Media Upload Area */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
@@ -1248,99 +1298,289 @@ export function CreateProblemPage() {
                   >
                     <ImagePlus className="h-4 w-4" aria-hidden="true" /> Add Photo / Video
                   </Button>
-                  <Button
-                    type="button"
-                    variant={enablePoll ? 'primary' : 'secondary'}
-                    size="sm"
-                    onClick={() => setEnablePoll((p) => !p)}
-                    className="min-h-[44px] sm:min-h-[36px]"
-                  >
-                    <BarChart3 className="h-4 w-4" aria-hidden="true" /> {enablePoll ? 'Remove Poll' : 'Add Poll'}
-                  </Button>
                 </div>
               </div>
+            </div>
+          )}
 
-              {/* Real Poll Builder */}
-              {enablePoll && (
-                <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] p-4">
-                  <Input
-                    label="Poll question"
-                    value={pollQuestion}
-                    onChange={(e) => setPollQuestion(e.target.value)}
-                    placeholder="e.g. Which approach do you prefer?"
-                    maxLength={240}
-                  />
-                  {pollOptions.map((opt, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={opt}
-                        onChange={(e) =>
-                          setPollOptions((prev) => prev.map((o, i) => (i === idx ? e.target.value : o)))
-                        }
-                        placeholder={`Option ${idx + 1}`}
-                        maxLength={120}
-                        className="h-10 flex-1 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none sm:h-9"
-                      />
-                      {pollOptions.length > 2 && (
-                        <button
-                          type="button"
-                          aria-label="Remove option"
-                          onClick={() => setPollOptions((prev) => prev.filter((_, i) => i !== idx))}
-                          className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)]"
-                        >
-                          <X className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {pollOptions.length < 6 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setPollOptions((prev) => [...prev, ''])}
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add option
-                    </Button>
+          {/* Step 3: Review & Publish + Collapsible Advanced Options */}
+          {wizardStep === 3 && (
+            <div className="flex flex-col gap-4">
+              <article className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-4 sm:p-5">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                  <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-text-primary)]">
+                    <Eye className="h-3.5 w-3.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
+                    Preview:
+                  </span>
+                  <span className="font-semibold text-[var(--color-text-primary)]">
+                    {isAnonymous ? 'Anonymous Member' : profile?.username ?? 'You'}
+                  </span>
+                  {isAnonymous && (
+                    <Badge tone="neutral">
+                      <EyeOff className="h-3 w-3" aria-hidden="true" /> Anonymous
+                    </Badge>
+                  )}
+                  <span>•</span>
+                  <span className="font-semibold text-[var(--color-accent-blue)]">In {selectedCategoryName}</span>
+                  {selectedCommunityName && <span>• {selectedCommunityName}</span>}
+                  <Badge tone="blue" className="capitalize">
+                    {visibility}
+                  </Badge>
+                  {safeBounty > 0 && (
+                    <Badge tone="amber">
+                      <Award className="h-3 w-3" aria-hidden="true" /> {safeBounty} pts bounty
+                    </Badge>
                   )}
                 </div>
-              )}
-            </>
+
+                <h2 className="break-words text-xl font-bold text-[var(--color-text-primary)]">
+                  {title || 'Untitled problem'}
+                </h2>
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                  {description || 'Your description will appear here.'}
+                </p>
+
+                {links.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {links.map((l) => (
+                      <span
+                        key={l.url}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-2.5 py-1 text-xs text-[var(--color-accent-blue)]"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" /> {l.label || l.url}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {parsedTags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {parsedTags.map((t) => (
+                      <span
+                        key={t}
+                        className="rounded-full bg-[var(--color-bg-ice)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-accent-blue)]"
+                      >
+                        #{t}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {mediaItems.length > 0 && (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {mediaItems.map((m) => (
+                      <div key={m.id} className="aspect-[4/3] overflow-hidden rounded-xl bg-[var(--color-bg-ice)]">
+                        {m.isVideo ? (
+                          <video src={m.previewUrl} className="h-full w-full object-cover" />
+                        ) : (
+                          <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {enablePoll && pollQuestion && (
+                  <div className="rounded-xl border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] p-3 text-sm">
+                    <p className="font-semibold text-[var(--color-text-primary)]">{pollQuestion}</p>
+                    <ul className="mt-1 list-disc pl-5 text-xs text-[var(--color-text-secondary)]">
+                      {pollOptions.filter(Boolean).map((o, i) => (
+                        <li key={i}>{o}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </article>
+
+              {/* Collapsible Advanced Options */}
+              <details className="group rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
+                <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-[var(--color-text-primary)]">
+                  <span>Advanced options</span>
+                  <ChevronDown
+                    className="h-4 w-4 text-[var(--color-text-muted)] transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                    aria-hidden="true"
+                  />
+                </summary>
+
+                <div className="flex flex-col gap-4 border-t border-[var(--color-border-subtle)] p-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)]">
+                      Visibility
+                      <select
+                        value={visibility}
+                        onChange={(e) => setVisibility(e.target.value as ProblemVisibilityDb)}
+                        className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+                      >
+                        <option value="public">Public (visible in feed)</option>
+                        <option value="unlisted">Unlisted (link only)</option>
+                        <option value="followers">Followers only</option>
+                        <option value="private">Private (only you)</option>
+                      </select>
+                    </label>
+
+                    <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)]">
+                      Community (optional)
+                      <select
+                        value={communityId}
+                        onChange={(e) => setCommunityId(e.target.value)}
+                        className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+                      >
+                        <option value="">General feed (none)</option>
+                        {communities.map((cm) => (
+                          <option key={cm.id} value={cm.id}>
+                            {cm.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Input
+                      type="number"
+                      min={0}
+                      max={Math.max(0, userReputation)}
+                      step={1}
+                      label="Problem Bounty (reputation points)"
+                      value={String(bountyPoints)}
+                      onChange={(e) => setBountyPoints(Math.max(0, parseInt(e.target.value || '0', 10) || 0))}
+                      hint={`Reputation points only — zero real money. Your balance: ${userReputation} pts.`}
+                      error={bountyError ?? undefined}
+                      disabled={!user || userReputation === 0}
+                    />
+
+                    <div className="flex items-center">
+                      <Toggle
+                        label="Post anonymously"
+                        description="Your name, username, and avatar are hidden from other members. You and moderators can still manage this post."
+                        checked={isAnonymous}
+                        onChange={setIsAnonymous}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5">
+                    <Button
+                      type="button"
+                      variant={enablePoll ? 'primary' : 'secondary'}
+                      size="sm"
+                      onClick={() => setEnablePoll((p) => !p)}
+                      className="min-h-[44px] w-fit sm:min-h-[36px]"
+                    >
+                      <BarChart3 className="h-4 w-4" aria-hidden="true" /> {enablePoll ? 'Remove Poll' : 'Add Poll'}
+                    </Button>
+
+                    {enablePoll && (
+                      <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] p-4">
+                        <Input
+                          label="Poll question"
+                          value={pollQuestion}
+                          onChange={(e) => setPollQuestion(e.target.value)}
+                          placeholder="e.g. Which approach do you prefer?"
+                          maxLength={240}
+                        />
+                        {pollOptions.map((opt, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) =>
+                                setPollOptions((prev) => prev.map((o, i) => (i === idx ? e.target.value : o)))
+                              }
+                              placeholder={`Option ${idx + 1}`}
+                              maxLength={120}
+                              className="h-10 flex-1 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none sm:h-9"
+                            />
+                            {pollOptions.length > 2 && (
+                              <button
+                                type="button"
+                                aria-label="Remove option"
+                                onClick={() => setPollOptions((prev) => prev.filter((_, i) => i !== idx))}
+                                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)]"
+                              >
+                                <X className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        {pollOptions.length < 6 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setPollOptions((prev) => [...prev, ''])}
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add option
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </details>
+            </div>
           )}
 
           {uploadStatus && (
             <p className="text-xs font-medium text-[var(--color-accent-blue)]">{uploadStatus}</p>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-border-subtle)] pt-3">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={submitting || savingDraft}
-              onClick={() => navigate(-1)}
-              className="min-h-[44px] sm:min-h-[38px]"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              loading={savingDraft}
-              disabled={!user || submitting}
-              onClick={() => void persistPost('draft')}
-              className="min-h-[44px] sm:min-h-[38px]"
-            >
-              <Save className="h-4 w-4" aria-hidden="true" /> Save Draft
-            </Button>
-            <Button
-              type="submit"
-              loading={submitting}
-              disabled={!user || savingDraft || Boolean(bountyError)}
-              className="min-h-[44px] sm:min-h-[38px]"
-            >
-              Publish Post
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-3">
+            <div className="flex items-center gap-2">
+              {wizardStep > 1 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={submitting || savingDraft}
+                  onClick={() => setWizardStep((prev) => (prev === 3 ? 2 : 1))}
+                  className="min-h-[44px] sm:min-h-[38px]"
+                >
+                  Back
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={submitting || savingDraft}
+                  onClick={() => navigate(-1)}
+                  className="min-h-[44px] sm:min-h-[38px]"
+                >
+                  Cancel
+                </Button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                loading={savingDraft}
+                disabled={!user || submitting}
+                onClick={() => void persistPost('draft')}
+                className="min-h-[44px] sm:min-h-[38px]"
+              >
+                <Save className="h-4 w-4" aria-hidden="true" /> Save Draft
+              </Button>
+
+              {wizardStep < 3 ? (
+                <Button
+                  type="button"
+                  onClick={() => setWizardStep((prev) => (prev === 1 ? 2 : 3))}
+                  className="min-h-[44px] sm:min-h-[38px]"
+                >
+                  Next
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  loading={submitting}
+                  disabled={!user || savingDraft || Boolean(bountyError)}
+                  className="min-h-[44px] sm:min-h-[38px]"
+                >
+                  Publish Post
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       )}

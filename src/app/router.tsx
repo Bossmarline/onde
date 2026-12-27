@@ -8,6 +8,7 @@ import {
   PublicLayout,
 } from '@/components/layout';
 import { AdminRoute } from '@/components/auth/RouteGuards';
+import { AdminGateway } from '@/components/auth/AdminGateway';
 import { Skeleton } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFound/NotFoundPage';
 
@@ -280,7 +281,9 @@ export const router = createBrowserRouter([
   {
     element: (
       <AdminRoute ownerOnly allowedRoles={['super_admin']}>
-        <AdminLayout />
+        <AdminGateway>
+          <AdminLayout />
+        </AdminGateway>
       </AdminRoute>
     ),
     children: [

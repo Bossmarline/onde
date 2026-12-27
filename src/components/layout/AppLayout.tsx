@@ -4,6 +4,7 @@ import {
   Bell,
   Bookmark,
   BookOpen,
+  Command,
   Compass,
   Home,
   LayoutDashboard,
@@ -20,8 +21,14 @@ import { usePreferences } from '@/app/providers/PreferencesContext';
 import { useTranslation } from '@/lib/i18n';
 import { messagingService, notificationService } from '@/services';
 import { getSupabaseClient } from '@/lib/supabase';
-import { BrandLogo, MotionBadge, ScrollProgressBar } from '@/components/common';
-import { Avatar } from '@/components/ui';
+import {
+  BrandLogo,
+  CommandPalette,
+  MotionBadge,
+  OnboardingTour,
+  ScrollProgressBar,
+} from '@/components/common';
+import { Avatar, Tooltip } from '@/components/ui';
 import { BottomDock } from './BottomDock';
 import { cn } from '@/lib/utilities';
 
@@ -36,6 +43,18 @@ export function AppLayout() {
   const { pathname } = useLocation();
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const refreshUnreadCounts = useCallback(async () => {
     if (!user) return;
@@ -180,33 +199,48 @@ export function AppLayout() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <Link
-              to={ROUTES.NOTIFICATIONS}
-              aria-label={
-                displayUnreadNotifications > 0
-                  ? `${t('nav.notifications')} (${displayUnreadNotifications} unread)`
-                  : t('nav.notifications')
-              }
-              className="cs-glass-pill relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95"
-            >
-              <Bell className="h-[19px] w-[19px]" strokeWidth={1.9} aria-hidden="true" />
-              {user && displayUnreadNotifications > 0 && (
-                <MotionBadge
-                  count={displayUnreadNotifications}
-                  tone="rose"
-                  size="sm"
-                  className="absolute -right-0.5 -top-0.5"
-                />
-              )}
-            </Link>
+            <Tooltip content="Command Palette (Ctrl+K)" side="bottom">
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                aria-label="Open command palette"
+                className="cs-glass-pill inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95 motion-reduce:transition-none"
+              >
+                <Command className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            </Tooltip>
 
-            <Link
-              to={ROUTES.SEARCH}
-              aria-label="Search CrowdSolve"
-              className="cs-glass-pill inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95"
-            >
-              <Search className="h-[19px] w-[19px]" strokeWidth={2} aria-hidden="true" />
-            </Link>
+            <Tooltip content={t('nav.notifications')} side="bottom">
+              <Link
+                to={ROUTES.NOTIFICATIONS}
+                aria-label={
+                  displayUnreadNotifications > 0
+                    ? `${t('nav.notifications')} (${displayUnreadNotifications} unread)`
+                    : t('nav.notifications')
+                }
+                className="cs-glass-pill relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95 motion-reduce:transition-none"
+              >
+                <Bell className="h-[19px] w-[19px]" strokeWidth={1.9} aria-hidden="true" />
+                {user && displayUnreadNotifications > 0 && (
+                  <MotionBadge
+                    count={displayUnreadNotifications}
+                    tone="rose"
+                    size="sm"
+                    className="absolute -right-0.5 -top-0.5"
+                  />
+                )}
+              </Link>
+            </Tooltip>
+
+            <Tooltip content="Search CrowdSolve" side="bottom">
+              <Link
+                to={ROUTES.SEARCH}
+                aria-label="Search CrowdSolve"
+                className="cs-glass-pill inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95 motion-reduce:transition-none"
+              >
+                <Search className="h-[19px] w-[19px]" strokeWidth={2} aria-hidden="true" />
+              </Link>
+            </Tooltip>
 
             <Link
               to={ROUTES.PROBLEMS_CREATE}
@@ -217,24 +251,26 @@ export function AppLayout() {
               <span>{t('nav.create')}</span>
             </Link>
 
-            <Link
-              to={profilePath}
-              aria-label={user ? displayName : t('nav.signIn')}
-              className="hidden shrink-0 rounded-full ring-2 ring-[var(--color-bg-surface)] shadow-[var(--shadow-xs)] transition-transform hover:scale-105 lg:inline-flex"
-            >
-              {user ? (
-                <Avatar
-                  name={displayName}
-                  src={profile?.avatar_url ?? undefined}
-                  size="sm"
-                  online={preferences.show_online_status ? true : undefined}
-                />
-              ) : (
-                <span className="cs-glass-pill inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-primary)]">
-                  <User className="h-4 w-4" aria-hidden="true" />
-                </span>
-              )}
-            </Link>
+            <Tooltip content={user ? displayName : t('nav.signIn')} side="bottom">
+              <Link
+                to={profilePath}
+                aria-label={user ? displayName : t('nav.signIn')}
+                className="hidden shrink-0 rounded-full ring-2 ring-[var(--color-bg-surface)] shadow-[var(--shadow-xs)] transition-transform hover:scale-105 motion-reduce:transition-none lg:inline-flex"
+              >
+                {user ? (
+                  <Avatar
+                    name={displayName}
+                    src={profile?.avatar_url ?? undefined}
+                    size="sm"
+                    online={preferences.show_online_status ? true : undefined}
+                  />
+                ) : (
+                  <span className="cs-glass-pill inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-primary)]">
+                    <User className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                )}
+              </Link>
+            </Tooltip>
           </div>
         </div>
         <ScrollProgressBar />
@@ -258,6 +294,9 @@ export function AppLayout() {
           unreadMessages={displayUnreadMessages}
         />
       </div>
+
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+      <OnboardingTour />
     </div>
   );
 }

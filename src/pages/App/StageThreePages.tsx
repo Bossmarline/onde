@@ -61,6 +61,8 @@ import {
 import type { CategoryRow } from '@/services/categoryService';
 import type { ProblemVisibilityDb } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
+import { useTranslation } from '@/lib/i18n';
+import { formatDateByLocale, formatNumberByLocale } from '@/lib/i18n/localeFormat';
 import { AnimatedCounter, PageReveal } from '@/components/common';
 import {
   Alert,
@@ -264,6 +266,7 @@ function ActivityChart({
 
 export function DashboardPage() {
   const { user, profile } = useAuth();
+  const { locale } = useTranslation();
   const [stats, setStats] = useState<UserDashboardStats | null>(null);
   const [badges, setBadges] = useState<UserBadgeDetail[]>([]);
   const [myProblems, setMyProblems] = useState<ProblemRow[]>([]);
@@ -431,7 +434,10 @@ export function DashboardPage() {
                   <span className="text-xs font-medium text-[var(--color-text-secondary)]">{label}</span>
                   <Icon className={cn('h-4 w-4 shrink-0', tone)} aria-hidden="true" />
                 </div>
-                <p className="text-2xl font-bold tabular-nums text-[var(--color-text-primary)]">
+                <p
+                  className="text-2xl font-bold tabular-nums text-[var(--color-text-primary)]"
+                  title={formatNumberByLocale(value, locale)}
+                >
                   <AnimatedCounter value={value} />
                 </p>
               </Card>
@@ -561,16 +567,18 @@ export function DashboardPage() {
                             </Badge>
                           </td>
                           <td className="py-2.5 pr-3 text-right tabular-nums text-[var(--color-text-secondary)]">
-                            {p.votes_score}
+                            {formatNumberByLocale(p.votes_score, locale)}
                           </td>
                           <td className="py-2.5 pr-3 text-right tabular-nums text-[var(--color-text-secondary)]">
-                            {p.solutions_count}
+                            {formatNumberByLocale(p.solutions_count, locale)}
                           </td>
                           <td className="py-2.5 pr-3 text-right tabular-nums text-[var(--color-text-secondary)]">
-                            {p.comments_count}
+                            {formatNumberByLocale(p.comments_count, locale)}
                           </td>
                           <td className="py-2.5 text-right text-xs whitespace-nowrap text-[var(--color-text-muted)]">
-                            {formatRelativeTime(p.updated_at)}
+                            <time dateTime={p.updated_at}>
+                              {formatDateByLocale(p.updated_at, { locale, style: 'medium' })}
+                            </time>
                           </td>
                         </tr>
                       ))}
@@ -600,9 +608,13 @@ export function DashboardPage() {
                           <Badge tone={entry.type === 'solution' ? 'green' : entry.type === 'repost' ? 'teal' : 'blue'}>
                             {entry.type}
                           </Badge>
-                          <span className="text-[11px] text-[var(--color-text-muted)]">
-                            {formatRelativeTime(entry.created_at)}
-                          </span>
+                          <time
+                            dateTime={entry.created_at}
+                            title={formatDateByLocale(entry.created_at, { locale, style: 'datetime' })}
+                            className="text-[11px] text-[var(--color-text-muted)]"
+                          >
+                            {formatDateByLocale(entry.created_at, { locale, style: 'medium' })}
+                          </time>
                         </div>
                         <p className="mt-1 line-clamp-1 text-xs font-semibold text-[var(--color-text-primary)]">
                           {entry.title}
@@ -720,6 +732,66 @@ export function SavedItemsPage({ initialTab }: { initialTab?: SavedHubTab }) {
   const [colDesc, setColDesc] = useState('');
   const [colPrivate, setColPrivate] = useState(true);
   const [colSaving, setColSaving] = useState(false);
+
+  // Bulk actions on Saved Posts
+  const [selectedSavedIds, setSelectedSavedIds] = useState<Set<string>>(() => new Set());
+  const [bulkSavedBusy, setBulkSavedBusy] = useState(false);
+  const [targetCollectionId, setTargetCollectionId] = useState('');
+
+  useEffect(() => {
+    if (!user || tab !== 'saved_posts' || collections.length > 0) return;
+    let active = true;
+    void collectionService.listMyCollections().then((res) => {
+      if (active && res.ok) setCollections(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, tab, collections.length]);
+
+  const toggleSavedSelect = (problemId: string) => {
+    setSelectedSavedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(problemId)) next.delete(problemId);
+      else next.add(problemId);
+      return next;
+    });
+  };
+
+  const allSavedSelected =
+    savedPosts.length > 0 && savedPosts.every((p) => selectedSavedIds.has(p.problem_id));
+
+  const toggleSelectAllSaved = () => {
+    if (allSavedSelected) {
+      setSelectedSavedIds(new Set());
+    } else {
+      setSelectedSavedIds(new Set(savedPosts.map((p) => p.problem_id)));
+    }
+  };
+
+  const handleBulkRemoveSaved = async () => {
+    const ids = Array.from(selectedSavedIds);
+    if (ids.length === 0) return;
+    setBulkSavedBusy(true);
+    await Promise.allSettled(ids.map((id) => savedService.unsaveProblem(id)));
+    const idSet = new Set(ids);
+    setSavedPosts((prev) => prev.filter((p) => !idSet.has(p.problem_id)));
+    setSelectedSavedIds(new Set());
+    setBulkSavedBusy(false);
+    push({ variant: 'success', title: `Removed ${ids.length} saved post${ids.length === 1 ? '' : 's'}` });
+  };
+
+  const handleBulkMoveToCollection = async () => {
+    const ids = Array.from(selectedSavedIds);
+    if (ids.length === 0 || !targetCollectionId) return;
+    setBulkSavedBusy(true);
+    await Promise.allSettled(
+      ids.map((id) => collectionService.addProblemToCollection(targetCollectionId, id)),
+    );
+    setSelectedSavedIds(new Set());
+    setBulkSavedBusy(false);
+    push({ variant: 'success', title: `Moved ${ids.length} post${ids.length === 1 ? '' : 's'} to collection` });
+  };
 
   // Confirmations
   const [deleteTarget, setDeleteTarget] = useState<
@@ -1064,29 +1136,115 @@ export function SavedItemsPage({ initialTab }: { initialTab?: SavedHubTab }) {
               />
             ) : (
               <div className="flex flex-col gap-2.5">
-                {savedPosts.map((item) => (
-                  <Card key={item.problem_id} padding="sm" className="flex flex-wrap items-center justify-between gap-3">
-                    <Link to={`/problem/${item.problem_id}`} className="min-w-0 flex-1 no-underline">
-                      <p className="truncate text-sm font-bold text-[var(--color-text-primary)]">{item.title}</p>
-                      <div className="mt-1 flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
-                        <Badge tone={item.status === 'solved' ? 'green' : 'blue'}>{item.status}</Badge>
-                        <span>Saved {formatRelativeTime(item.created_at)}</span>
-                      </div>
-                    </Link>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        void savedService.unsaveProblem(item.problem_id).then((res) => {
-                          if (res.ok) setSavedPosts((prev) => prev.filter((p) => p.problem_id !== item.problem_id));
-                          else push({ variant: 'error', title: 'Remove failed', description: res.error.message });
-                        });
-                      }}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3.5 py-2">
+                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--color-text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={allSavedSelected}
+                      onChange={toggleSelectAllSaved}
+                      className="h-4 w-4 accent-[var(--color-accent-blue)]"
+                    />
+                    <span>
+                      {selectedSavedIds.size > 0
+                        ? `${selectedSavedIds.size} selected`
+                        : 'Select all'}
+                    </span>
+                  </label>
+                  {selectedSavedIds.size > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {collections.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label="Choose collection"
+                            value={targetCollectionId}
+                            onChange={(e) => setTargetCollectionId(e.target.value)}
+                            className="min-h-[36px] rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+                          >
+                            <option value="">Collection...</option>
+                            {collections.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            loading={bulkSavedBusy}
+                            disabled={!targetCollectionId}
+                            onClick={() => void handleBulkMoveToCollection()}
+                            className="min-h-[36px]"
+                          >
+                            <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" /> Move to Collection
+                          </Button>
+                        </div>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="danger"
+                        loading={bulkSavedBusy}
+                        onClick={() => void handleBulkRemoveSaved()}
+                        className="min-h-[36px]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Remove Selected
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {savedPosts.map((item) => {
+                  const isSelected = selectedSavedIds.has(item.problem_id);
+                  return (
+                    <Card
+                      key={item.problem_id}
+                      padding="sm"
+                      className={cn(
+                        'flex flex-wrap items-center justify-between gap-3',
+                        isSelected && 'ring-2 ring-[var(--color-accent-blue)]/40',
+                      )}
                     >
-                      Remove
-                    </Button>
-                  </Card>
-                ))}
+                      <label className="inline-flex shrink-0 cursor-pointer items-center justify-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSavedSelect(item.problem_id)}
+                          aria-label={`Select saved post: ${item.title}`}
+                          className="h-4 w-4 accent-[var(--color-accent-blue)]"
+                        />
+                      </label>
+                      <Link to={`/problem/${item.problem_id}`} className="min-w-0 flex-1 no-underline">
+                        <p className="truncate text-sm font-bold text-[var(--color-text-primary)]">{item.title}</p>
+                        <div className="mt-1 flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                          <Badge tone={item.status === 'solved' ? 'green' : 'blue'}>{item.status}</Badge>
+                          <span>Saved {formatRelativeTime(item.created_at)}</span>
+                        </div>
+                      </Link>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          void savedService.unsaveProblem(item.problem_id).then((res) => {
+                            if (res.ok) {
+                              setSavedPosts((prev) => prev.filter((p) => p.problem_id !== item.problem_id));
+                              setSelectedSavedIds((prev) => {
+                                if (!prev.has(item.problem_id)) return prev;
+                                const next = new Set(prev);
+                                next.delete(item.problem_id);
+                                return next;
+                              });
+                            } else {
+                              push({ variant: 'error', title: 'Remove failed', description: res.error.message });
+                            }
+                          });
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </Card>
+                  );
+                })}
               </div>
             )
           )}

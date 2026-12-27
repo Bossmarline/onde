@@ -24,3 +24,10 @@ export {
   type PageTransitionProps,
   type AnimatedCounterProps,
 } from './MotionPrimitives';
+export { CommandPalette, type CommandPaletteProps } from './CommandPalette';
+export {
+  OnboardingTour,
+  ONBOARDING_TOUR_STORAGE_KEY,
+  ONBOARDING_TOUR_REPLAY_EVENT,
+  resetOnboardingTour,
+} from './OnboardingTour';

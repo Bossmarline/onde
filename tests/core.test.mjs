@@ -236,3 +236,53 @@ test('Source files reject sb_secret_ keys and contain zero unsafe HTML sinks', (
     assert.doesNotMatch(content, /dangerouslySetInnerHTML|service_role|SUPABASE_SERVICE/);
   }
 });
+
+test('Migration 010 enables RLS on new tables, defines materialized views, and grants has_role to anon', () => {
+  const m10Path = path.join(root, 'supabase', 'migrations', '202612270010_security_reliability_platform.sql');
+  assert.equal(fs.existsSync(m10Path), true, 'Missing Migration 010 SQL file');
+  const m10 = fs.readFileSync(m10Path, 'utf8');
+
+  const m10Tables = [
+    'user_sessions',
+    'audit_log_chain',
+    'customer_rate_limits',
+    'job_queue',
+    'platform_events',
+    'archived_notifications',
+    'archived_engagement_events',
+  ];
+
+  for (const table of m10Tables) {
+    assert.match(
+      m10,
+      new RegExp(`ALTER TABLE public\\.${table} ENABLE ROW LEVEL SECURITY;`),
+      `Missing RLS enablement for Migration 010 table public.${table}`,
+    );
+  }
+
+  assert.match(m10, /mv_category_stats/);
+  assert.match(m10, /mv_daily_activity_stats/);
+  assert.match(m10, /GRANT EXECUTE ON FUNCTION public\.has_role\(text\[\]\) TO anon, authenticated;/);
+  assert.doesNotMatch(m10, /service_role/i);
+});
+
+test('Security utilities, uniform auth errors, CommandPalette, and AdminGateway meet contracts', () => {
+  const urlGuard = fs.readFileSync(path.join(root, 'src', 'lib', 'security', 'urlGuard.ts'), 'utf8');
+  assert.match(urlGuard, /export function validateExternalUrl/);
+  assert.match(urlGuard, /export function isSafeExternalUrl/);
+
+  const authService = fs.readFileSync(path.join(root, 'src', 'services', 'authService.ts'), 'utf8');
+  assert.match(authService, /export const GENERIC_LOGIN_ERROR/);
+  assert.match(authService, /export const GENERIC_RESET_MESSAGE/);
+
+  const commandPalette = fs.readFileSync(path.join(root, 'src', 'components', 'common', 'CommandPalette.tsx'), 'utf8');
+  assert.doesNotMatch(commandPalette, /ROUTES\.ADMIN|\/admin/);
+
+  const onboardingTour = fs.readFileSync(path.join(root, 'src', 'components', 'common', 'OnboardingTour.tsx'), 'utf8');
+  assert.doesNotMatch(onboardingTour, /ROUTES\.ADMIN|\/admin/);
+
+  const router = fs.readFileSync(path.join(root, 'src', 'app', 'router.tsx'), 'utf8');
+  assert.match(router, /<AdminGateway>/);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'components', 'auth', 'AdminGateway.tsx')), true);
+});
+

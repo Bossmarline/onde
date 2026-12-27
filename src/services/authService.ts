@@ -24,6 +24,35 @@ export interface UserProfileRecord {
 
 const VALID_ROLES = new Set<UserRole>(['super_admin', 'admin', 'moderator', 'user']);
 
+export const GENERIC_LOGIN_ERROR =
+  'Invalid email or password. Please check your credentials and try again.';
+export const GENERIC_RESET_MESSAGE =
+  'If an account exists for that email, a password reset link has been sent.';
+
+function recordSessionFireAndForget(client: ReturnType<typeof getSupabaseClient>): void {
+  if (!client) return;
+  const userAgent =
+    typeof navigator !== 'undefined' ? (navigator.userAgent || '').slice(0, 500) : '';
+  const deviceLabel = /Edg\//.test(userAgent)
+    ? 'Edge'
+    : /Chrome\//.test(userAgent)
+      ? 'Chrome'
+      : /Firefox\//.test(userAgent)
+        ? 'Firefox'
+        : /Safari\//.test(userAgent)
+          ? 'Safari'
+          : 'Browser';
+
+  void (client as unknown as {
+    rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
+  })
+    .rpc('record_my_session', {
+      p_device_label: deviceLabel,
+      p_user_agent: userAgent,
+    })
+    .catch(() => undefined);
+}
+
 export const authService = {
   async register(input: RegisterInput): Promise<ServiceResult<{ user: User | null; session: Session | null }>> {
     const client = getSupabaseClient();
@@ -63,8 +92,9 @@ export const authService = {
       password: credentials.password,
     });
     if (error || !data.user || !data.session) {
-      return { ok: false, error: normalizeServiceError(error, 'Invalid email or password.') };
+      return fail('INVALID_CREDENTIALS', GENERIC_LOGIN_ERROR, 401);
     }
+    recordSessionFireAndForget(client);
     return ok({ user: data.user, session: data.session });
   },
 

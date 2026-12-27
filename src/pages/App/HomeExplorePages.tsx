@@ -1181,13 +1181,50 @@ export function ExplorePage() {
 }
 
 type SearchTab = 'all' | 'problems' | 'users' | 'solutions' | 'topics' | 'hashtags';
+type SearchStatusFilter = 'all' | 'open' | 'solved' | 'unsolved';
+type SearchSortFilter = 'relevance' | 'latest' | 'most_voted';
+
+function parseSearchTabParam(raw: string | null, query: string): SearchTab {
+  if (raw === 'problems' || raw === 'solutions' || raw === 'topics' || raw === 'hashtags') {
+    return raw;
+  }
+  if (raw === 'people' || raw === 'users') return 'users';
+  if (raw === 'all') return 'all';
+  return query.trim().startsWith('#') ? 'hashtags' : 'all';
+}
+
+function tabToUrlType(tab: SearchTab): string {
+  return tab === 'users' ? 'people' : tab;
+}
+
+function parseStatusParam(raw: string | null): SearchStatusFilter {
+  if (raw === 'open' || raw === 'solved' || raw === 'unsolved') return raw;
+  return 'all';
+}
+
+function parseSortParam(raw: string | null): SearchSortFilter {
+  if (raw === 'latest' || raw === 'most_voted') return raw;
+  return 'relevance';
+}
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const urlQuery = params.get('q') ?? '';
+  const urlType = params.get('type');
+  const urlStatus = parseStatusParam(params.get('status'));
+  const urlCategory = params.get('category') ?? '';
+  const urlSort = parseSortParam(params.get('sort'));
+
   const [inputValue, setInputValue] = useState(urlQuery);
   const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
-  const [activeTab, setActiveTab] = useState<SearchTab>(urlQuery.trim().startsWith('#') ? 'hashtags' : 'all');
+  const [activeTab, setActiveTab] = useState<SearchTab>(() => parseSearchTabParam(urlType, urlQuery));
+  const [prevUrlType, setPrevUrlType] = useState(urlType);
+  const [statusFilter, setStatusFilter] = useState<SearchStatusFilter>(urlStatus);
+  const [categoryFilter, setCategoryFilter] = useState<string>(urlCategory);
+  const [sortFilter, setSortFilter] = useState<SearchSortFilter>(urlSort);
+  const [categories, setCategories] = useState<PersonalizedCategory[]>([]);
+  const [filteredProblems, setFilteredProblems] = useState<SearchProblemResult[] | null>(null);
+
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [trendingSearches, setTrendingSearches] = useState<TrendingSearchTerm[]>([]);
   const [results, setResults] = useState<UnifiedSearchResult>({
@@ -1198,16 +1235,58 @@ export function SearchPage() {
   });
   const [hashtagResults, setHashtagResults] = useState<HashtagSearchResultItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [hasSearched, setHasSearched] = useState(Boolean(urlQuery.trim()));
+  const [hasSearched, setHasSearched] = useState(
+    Boolean(urlQuery.trim() || urlStatus !== 'all' || urlCategory),
+  );
   const { user } = useAuth();
 
   if (urlQuery !== prevUrlQuery) {
     setPrevUrlQuery(urlQuery);
     setInputValue(urlQuery);
-    if (urlQuery.trim().startsWith('#')) {
+    if (urlQuery.trim().startsWith('#') && !urlType) {
       setActiveTab('hashtags');
     }
   }
+
+  if (urlType !== prevUrlType) {
+    setPrevUrlType(urlType);
+    setActiveTab(parseSearchTabParam(urlType, urlQuery));
+  }
+
+  const updateUrlParams = useCallback(
+    (patch: {
+      q?: string;
+      type?: SearchTab;
+      status?: SearchStatusFilter;
+      category?: string;
+      sort?: SearchSortFilter;
+    }) => {
+      const next = new URLSearchParams(params);
+      const q = patch.q !== undefined ? patch.q : inputValue.trim();
+      const type = patch.type !== undefined ? patch.type : activeTab;
+      const status = patch.status !== undefined ? patch.status : statusFilter;
+      const category = patch.category !== undefined ? patch.category : categoryFilter;
+      const sort = patch.sort !== undefined ? patch.sort : sortFilter;
+
+      if (q) next.set('q', q);
+      else next.delete('q');
+
+      if (type !== 'all') next.set('type', tabToUrlType(type));
+      else next.delete('type');
+
+      if (status !== 'all') next.set('status', status);
+      else next.delete('status');
+
+      if (category) next.set('category', category);
+      else next.delete('category');
+
+      if (sort !== 'relevance') next.set('sort', sort);
+      else next.delete('sort');
+
+      setParams(next, { replace: true });
+    },
+    [params, setParams, inputValue, activeTab, statusFilter, categoryFilter, sortFilter],
+  );
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -1215,78 +1294,122 @@ export function SearchPage() {
       void searchService.getTrendingSearches(10).then((res) => {
         if (res.ok) setTrendingSearches(res.data);
       });
+      void recommendationService.getPersonalizedCategories().then((res) => {
+        if (res.ok) setCategories(res.data);
+      });
     }, 0);
     return () => window.clearTimeout(t);
   }, [user]);
 
-  const executeSearch = useCallback(async (raw: string) => {
-    const clean = raw.trim();
-    if (!clean) {
-      setResults({ problems: [], users: [], solutions: [], topics: [] });
-      setHashtagResults([]);
-      setHasSearched(false);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setHasSearched(true);
+  const executeSearch = useCallback(
+    async (
+      raw: string,
+      status: SearchStatusFilter,
+      category: string,
+      sort: SearchSortFilter,
+    ) => {
+      const clean = raw.trim();
+      const hasProblemFilters = status !== 'all' || Boolean(category) || sort !== 'relevance';
 
-    const isHashtagQuery = clean.startsWith('#');
-    const tagTerm = clean.replace(/^#+/, '');
-
-    if (isHashtagQuery && tagTerm) {
-      const hashRes = await searchService.searchByHashtag(tagTerm, 25);
-      setHashtagResults(hashRes.ok ? hashRes.data : []);
-      setResults({ problems: [], users: [], solutions: [], topics: [] });
-      setLoading(false);
-      return;
-    }
-
-    const [allRes, hashRes] = await Promise.all([
-      searchService.searchAll(clean, 20),
-      tagTerm.length >= 2 && !tagTerm.includes(' ')
-        ? searchService.searchByHashtag(tagTerm, 15)
-        : Promise.resolve(null),
-    ]);
-
-    if (allRes.ok) {
-      setResults(allRes.data);
-      const matchedTopic = allRes.data.topics[0];
-      if (matchedTopic && user) {
-        void engagementService.recordTopicSignal(matchedTopic.id, 0.4);
+      if (!clean && !hasProblemFilters) {
+        setResults({ problems: [], users: [], solutions: [], topics: [] });
+        setHashtagResults([]);
+        setFilteredProblems(null);
+        setHasSearched(false);
+        setLoading(false);
+        return;
       }
-    }
-    setHashtagResults(hashRes && hashRes.ok ? hashRes.data : []);
-    setLoading(false);
-  }, [user]);
 
-  // Debounced live search when query changes
+      setLoading(true);
+      setHasSearched(true);
+
+      const isHashtagQuery = clean.startsWith('#');
+      const tagTerm = clean.replace(/^#+/, '');
+
+      if (isHashtagQuery && tagTerm) {
+        const hashRes = await searchService.searchByHashtag(tagTerm, 25);
+        setHashtagResults(hashRes.ok ? hashRes.data : []);
+        setResults({ problems: [], users: [], solutions: [], topics: [] });
+        setFilteredProblems(null);
+        setLoading(false);
+        return;
+      }
+
+      const rpcSort: ProblemSearchSort =
+        sort === 'most_voted' ? 'most_voted' : 'latest';
+      const rpcStatus = status === 'open' || status === 'solved' ? status : undefined;
+
+      const [allRes, hashRes, probRes] = await Promise.all([
+        clean ? searchService.searchAll(clean, 20) : Promise.resolve(null),
+        clean && tagTerm.length >= 2 && !tagTerm.includes(' ')
+          ? searchService.searchByHashtag(tagTerm, 15)
+          : Promise.resolve(null),
+        hasProblemFilters
+          ? searchService.searchProblems({
+              query: clean || undefined,
+              categorySlug: category || undefined,
+              status: rpcStatus,
+              sort: rpcSort,
+              limit: 24,
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (allRes && allRes.ok) {
+        setResults(allRes.data);
+        const matchedTopic = allRes.data.topics[0];
+        if (matchedTopic && user) {
+          void engagementService.recordTopicSignal(matchedTopic.id, 0.4);
+        }
+      } else if (!clean) {
+        setResults({ problems: [], users: [], solutions: [], topics: [] });
+      }
+
+      if (probRes && probRes.ok) {
+        const rows =
+          status === 'unsolved'
+            ? probRes.data.filter((r) => !r.accepted_solution_id && r.status !== 'solved')
+            : probRes.data;
+        setFilteredProblems(rows);
+      } else if (!hasProblemFilters) {
+        setFilteredProblems(null);
+      }
+
+      setHashtagResults(hashRes && hashRes.ok ? hashRes.data : []);
+      setLoading(false);
+    },
+    [user],
+  );
+
+  // Debounced live search when query or filters change
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void executeSearch(inputValue);
+      void executeSearch(inputValue, statusFilter, categoryFilter, sortFilter);
     }, 280);
     return () => window.clearTimeout(timer);
-  }, [inputValue, executeSearch]);
+  }, [inputValue, statusFilter, categoryFilter, sortFilter, executeSearch]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const clean = inputValue.trim();
-    setParams(clean ? { q: clean } : {});
+    const nextTab: SearchTab = clean.startsWith('#') ? 'hashtags' : activeTab;
+    if (clean.startsWith('#')) setActiveTab('hashtags');
+    updateUrlParams({ q: clean, type: nextTab });
     if (clean) {
       await searchService.addRecentSearch(clean);
       setRecentSearches(await searchService.listRecentSearches());
-      if (clean.startsWith('#')) setActiveTab('hashtags');
-      await executeSearch(clean);
     }
+    await executeSearch(clean, statusFilter, categoryFilter, sortFilter);
   };
 
   const handlePickTerm = async (term: string) => {
+    const nextTab: SearchTab = term.startsWith('#') ? 'hashtags' : 'all';
     setInputValue(term);
-    setParams({ q: term });
-    setActiveTab(term.startsWith('#') ? 'hashtags' : 'all');
+    setActiveTab(nextTab);
+    updateUrlParams({ q: term, type: nextTab });
     await searchService.addRecentSearch(term);
     setRecentSearches(await searchService.listRecentSearches());
-    await executeSearch(term);
+    await executeSearch(term, statusFilter, categoryFilter, sortFilter);
   };
 
   const handleClearHistory = async () => {
@@ -1294,12 +1417,17 @@ export function SearchPage() {
     setRecentSearches([]);
   };
 
+  const displayedProblems = filteredProblems ?? results.problems;
+
   const totalCount =
-    results.problems.length +
+    displayedProblems.length +
     results.users.length +
     results.solutions.length +
     results.topics.length +
     hashtagResults.length;
+
+  const hasAnyActiveFilter =
+    statusFilter !== 'all' || Boolean(categoryFilter) || sortFilter !== 'relevance';
 
   return (
     <div className="flex flex-col gap-5">
@@ -1332,8 +1460,11 @@ export function SearchPage() {
             aria-label="Clear search"
             onClick={() => {
               setInputValue('');
-              setParams({});
               setActiveTab('all');
+              setStatusFilter('all');
+              setCategoryFilter('');
+              setSortFilter('relevance');
+              setParams({}, { replace: true });
             }}
             className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-muted)] hover:bg-[var(--color-bg-ice)]"
           >
@@ -1344,6 +1475,107 @@ export function SearchPage() {
           Search
         </Button>
       </form>
+
+      {/* URL-Synced Filter Chips */}
+      <div className="flex flex-col gap-2.5">
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5" role="group" aria-label="Filter by status">
+          {(
+            [
+              { value: 'all', label: 'All Status' },
+              { value: 'open', label: 'Open' },
+              { value: 'solved', label: 'Solved' },
+              { value: 'unsolved', label: 'Unsolved' },
+            ] as Array<{ value: SearchStatusFilter; label: string }>
+          ).map((opt) => {
+            const active = statusFilter === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setStatusFilter(opt.value);
+                  updateUrlParams({ status: opt.value });
+                }}
+                className={cn(
+                  'inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-xs font-semibold transition-colors sm:min-h-[32px]',
+                  active
+                    ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
+                    : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
+                )}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+
+          <span className="h-4 w-px shrink-0 bg-[var(--color-border-subtle)]" aria-hidden="true" />
+
+          {(
+            [
+              { value: 'relevance', label: 'Relevance' },
+              { value: 'latest', label: 'Latest' },
+              { value: 'most_voted', label: 'Most Voted' },
+            ] as Array<{ value: SearchSortFilter; label: string }>
+          ).map((opt) => {
+            const active = sortFilter === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setSortFilter(opt.value);
+                  updateUrlParams({ sort: opt.value });
+                }}
+                className={cn(
+                  'inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-xs font-semibold transition-colors sm:min-h-[32px]',
+                  active
+                    ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
+                    : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
+                )}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={(e) => {
+              const nextCat = e.target.value;
+              setCategoryFilter(nextCat);
+              updateUrlParams({ category: nextCat });
+            }}
+            className="min-h-[40px] rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3.5 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none sm:min-h-[34px]"
+          >
+            <option value="">All Categories</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.slug}>
+                {cat.slug === 'programming' ? 'Coding' : cat.name}
+              </option>
+            ))}
+          </select>
+
+          {hasAnyActiveFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('all');
+                setCategoryFilter('');
+                setSortFilter('relevance');
+                updateUrlParams({ status: 'all', category: '', sort: 'relevance' });
+              }}
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full px-3 text-xs font-semibold text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" /> Clear filters
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* Trending & Recent Searches when idle */}
       {!hasSearched && (
@@ -1408,14 +1640,18 @@ export function SearchPage() {
           <Tabs
             items={[
               { value: 'all', label: `All`, count: totalCount },
-              { value: 'problems', label: `Problems`, count: results.problems.length },
+              { value: 'problems', label: `Problems`, count: displayedProblems.length },
               { value: 'users', label: `People`, count: results.users.length },
               { value: 'solutions', label: `Solutions`, count: results.solutions.length },
               { value: 'topics', label: `Topics`, count: results.topics.length },
               { value: 'hashtags', label: `#Hashtags`, count: hashtagResults.length },
             ]}
             value={activeTab}
-            onChange={(v) => setActiveTab(v as SearchTab)}
+            onChange={(v) => {
+              const nextTab = v as SearchTab;
+              setActiveTab(nextTab);
+              updateUrlParams({ type: nextTab });
+            }}
           />
 
           {loading ? (
@@ -1426,8 +1662,12 @@ export function SearchPage() {
           ) : totalCount === 0 ? (
             <EmptyState
               icon={<Search className="h-5 w-5" />}
-              title={`No results for "${inputValue.trim()}"`}
-              description="Try broader keywords, a username, a #hashtag, or explore trending topics."
+              title={
+                inputValue.trim()
+                  ? `No results for "${inputValue.trim()}"`
+                  : 'No matching posts found'
+              }
+              description="Try broader keywords, adjust your filters, or explore trending topics."
             />
           ) : (
             <div className="flex flex-col gap-5">
@@ -1531,26 +1771,40 @@ export function SearchPage() {
                 </section>
               )}
 
-              {(activeTab === 'all' || activeTab === 'problems') && results.problems.length > 0 && (
+              {(activeTab === 'all' || activeTab === 'problems') && displayedProblems.length > 0 && (
                 <section className="flex flex-col gap-2.5">
                   <h2 className="text-sm font-semibold text-[var(--color-text-secondary)]">Problems &amp; Posts</h2>
-                  {results.problems.map((p) => (
-                    <Link
-                      key={p.id}
-                      to={`/problem/${p.id}`}
-                      className="cs-surface block rounded-2xl p-4 no-underline transition-shadow hover:shadow-[var(--shadow-md)]"
-                    >
-                      <p className="text-xs font-medium text-[var(--color-accent-blue)]">
-                        @{p.author_username} • {formatRelativeTime(p.created_at)} • In {p.category_name}
-                      </p>
-                      <h3 className="mt-1 break-words text-[15.5px] font-semibold text-[var(--color-text-primary)]">
-                        {p.title}
-                      </h3>
-                      <p className="mt-1 line-clamp-2 break-words text-sm text-[var(--color-text-secondary)]">
-                        {p.description}
-                      </p>
-                    </Link>
-                  ))}
+                  {displayedProblems.map((p) => {
+                    const authorLabel =
+                      'author_username' in p && typeof p.author_username === 'string'
+                        ? `@${p.author_username}`
+                        : null;
+                    const categoryLabel =
+                      'category_name' in p && typeof p.category_name === 'string'
+                        ? p.category_name
+                        : 'category_id' in p && typeof p.category_id === 'string'
+                          ? categories.find((c) => c.id === p.category_id)?.name ?? null
+                          : null;
+                    return (
+                      <Link
+                        key={p.id}
+                        to={`/problem/${p.id}`}
+                        className="cs-surface block rounded-2xl p-4 no-underline transition-shadow hover:shadow-[var(--shadow-md)]"
+                      >
+                        <p className="text-xs font-medium text-[var(--color-accent-blue)]">
+                          {[authorLabel, formatRelativeTime(p.created_at), categoryLabel ? `In ${categoryLabel}` : null]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </p>
+                        <h3 className="mt-1 break-words text-[15.5px] font-semibold text-[var(--color-text-primary)]">
+                          {p.title}
+                        </h3>
+                        <p className="mt-1 line-clamp-2 break-words text-sm text-[var(--color-text-secondary)]">
+                          {p.description}
+                        </p>
+                      </Link>
+                    );
+                  })}
                 </section>
               )}
 

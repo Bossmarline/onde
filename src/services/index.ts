@@ -1,4 +1,9 @@
-export { authService, type UserProfileRecord } from './authService';
+export {
+  authService,
+  GENERIC_LOGIN_ERROR,
+  GENERIC_RESET_MESSAGE,
+  type UserProfileRecord,
+} from './authService';
 export { categoryService } from './categoryService';
 export {
   problemService,
@@ -156,6 +161,13 @@ export {
   type PostMediaRecord,
   type UploadedMessageMedia,
 } from './attachmentService';
+export {
+  securityService,
+  type UserSessionRecord,
+  type AuditChainStatus,
+  type RateLimitResult,
+  type ServiceHealthReport,
+} from './securityService';
 export {
   ok,
   fail,
