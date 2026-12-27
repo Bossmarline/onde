@@ -1084,7 +1084,7 @@ DECLARE
   v_category text := NULLIF(lower(trim(COALESCE(p_category, ''))), '');
   v_result jsonb;
 BEGIN
-  WITH ranked AS (
+  WITH scored AS (
     SELECT
       v,
       (
@@ -1110,7 +1110,8 @@ BEGIN
         (LN(1.0 + v.likes_count * 2.5 + v.comments_count * 3.5 + v.shares_count * 4.5 + v.saves_count * 3.0 + v.views_count * 0.35) * 14.0)
         + ((v.completion_count::numeric / GREATEST(v.views_count, 1)::numeric) * 20.0)
         + (24.0 / POWER(GREATEST(EXTRACT(EPOCH FROM (now() - COALESCE(v.published_at, v.created_at))) / 3600.0, 0) + 1.5, 0.9))
-      )::numeric AS trending_score
+      )::numeric AS trending_score,
+      EXTRACT(EPOCH FROM COALESCE(v.published_at, v.created_at)) AS sort_ts
     FROM public.videos v
     WHERE v.kind = 'reel'
       AND v.processing_status = 'READY'
@@ -1139,11 +1140,15 @@ BEGIN
         OR array_length(p_exclude_ids, 1) IS NULL
         OR NOT (v.id = ANY(p_exclude_ids))
       )
+  ),
+  ranked AS (
+    SELECT s.v, s.rank_score, s.trending_score
+    FROM scored s
     ORDER BY
-      CASE WHEN v_mode = 'latest' THEN EXTRACT(EPOCH FROM COALESCE(v.published_at, v.created_at)) END DESC NULLS LAST,
-      CASE WHEN v_mode = 'trending' THEN trending_score END DESC NULLS LAST,
-      CASE WHEN v_mode NOT IN ('latest', 'trending') THEN rank_score END DESC NULLS LAST,
-      COALESCE(v.published_at, v.created_at) DESC
+      CASE WHEN v_mode = 'latest' THEN s.sort_ts END DESC NULLS LAST,
+      CASE WHEN v_mode = 'trending' THEN s.trending_score END DESC NULLS LAST,
+      CASE WHEN v_mode NOT IN ('latest', 'trending') THEN s.rank_score END DESC NULLS LAST,
+      s.sort_ts DESC
     LIMIT v_limit
     OFFSET v_offset
   )
@@ -1177,7 +1182,7 @@ DECLARE
   v_category text := NULLIF(lower(trim(COALESCE(p_category, ''))), '');
   v_result jsonb;
 BEGIN
-  WITH ranked AS (
+  WITH scored AS (
     SELECT
       v,
       (
@@ -1201,7 +1206,8 @@ BEGIN
       (
         (LN(1.0 + v.likes_count * 2.5 + v.comments_count * 3.5 + v.shares_count * 4.5 + v.saves_count * 3.0 + v.views_count * 0.35) * 14.0)
         + (24.0 / POWER(GREATEST(EXTRACT(EPOCH FROM (now() - COALESCE(v.published_at, v.created_at))) / 3600.0, 0) + 1.5, 0.9))
-      )::numeric AS trending_score
+      )::numeric AS trending_score,
+      EXTRACT(EPOCH FROM COALESCE(v.published_at, v.created_at)) AS sort_ts
     FROM public.videos v
     WHERE (v_kind IS NULL OR v_kind = 'all' OR v.kind = v_kind)
       AND v.processing_status = 'READY'
@@ -1225,11 +1231,15 @@ BEGIN
           AND EXISTS (SELECT 1 FROM public.user_follows uf WHERE uf.follower_id = v_uid AND uf.following_id = v.user_id)
         )
       )
+  ),
+  ranked AS (
+    SELECT s.v, s.rank_score, s.trending_score
+    FROM scored s
     ORDER BY
-      CASE WHEN v_mode = 'latest' THEN EXTRACT(EPOCH FROM COALESCE(v.published_at, v.created_at)) END DESC NULLS LAST,
-      CASE WHEN v_mode = 'trending' THEN trending_score END DESC NULLS LAST,
-      CASE WHEN v_mode NOT IN ('latest', 'trending') THEN rank_score END DESC NULLS LAST,
-      COALESCE(v.published_at, v.created_at) DESC
+      CASE WHEN v_mode = 'latest' THEN s.sort_ts END DESC NULLS LAST,
+      CASE WHEN v_mode = 'trending' THEN s.trending_score END DESC NULLS LAST,
+      CASE WHEN v_mode NOT IN ('latest', 'trending') THEN s.rank_score END DESC NULLS LAST,
+      s.sort_ts DESC
     LIMIT v_limit
     OFFSET v_offset
   )
