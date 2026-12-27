@@ -164,19 +164,26 @@ test('Public and app layouts expose zero Admin links and router locks /admin str
   assert.doesNotMatch(publicLayout, /ROUTES\.ADMIN|to=["']\/admin/);
   assert.doesNotMatch(appLayout, /ROUTES\.ADMIN|to=["']\/admin/);
   assert.match(bottomDock, /to=\{ROUTES\.HOME\}/);
-  assert.match(bottomDock, /to=\{ROUTES\.EXPLORE\}/);
-  assert.match(bottomDock, /to=\{ROUTES\.PROBLEMS_CREATE\}/);
+  assert.match(bottomDock, /to=\{ROUTES\.REELS\}/);
+  assert.match(bottomDock, /CreateActionSheet/);
   assert.match(bottomDock, /to=\{ROUTES\.MESSAGES\}/);
-  assert.match(bottomDock, /to=\{ROUTES\.NOTIFICATIONS\}/);
   assert.match(bottomDock, /const profilePath\s*=[\s\S]*`\/profile\/\$\{profile\.username\}`/);
   assert.match(bottomDock, /to=\{profilePath\}/);
 
   assert.match(routes, /MESSAGES_THREAD:\s*'\/messages\/:conversationId'/);
   assert.match(routes, /KNOWLEDGE:\s*'\/knowledge'/);
   assert.match(routes, /DRAFTS:\s*'\/drafts'/);
+  assert.match(routes, /REELS:\s*'\/reels'/);
+  assert.match(routes, /UPLOAD_VIDEO:\s*'\/upload-video'/);
+  assert.match(routes, /CREATE_REEL:\s*'\/create-reel'/);
+  assert.match(routes, /VIDEO_DETAIL:\s*'\/video\/:id'/);
   assert.match(router, /path:\s*ROUTES\.MESSAGES_THREAD/);
   assert.match(router, /path:\s*ROUTES\.KNOWLEDGE/);
   assert.match(router, /path:\s*ROUTES\.DRAFTS/);
+  assert.match(router, /path:\s*ROUTES\.REELS/);
+  assert.match(router, /path:\s*ROUTES\.UPLOAD_VIDEO/);
+  assert.match(router, /path:\s*ROUTES\.CREATE_REEL/);
+  assert.match(router, /path:\s*ROUTES\.VIDEO_DETAIL/);
 
   assert.match(router, /<AdminRoute ownerOnly allowedRoles=\{\['super_admin'\]\}>/);
   assert.match(router, /ROUTES\.UNAUTHORIZED/);
@@ -285,4 +292,79 @@ test('Security utilities, uniform auth errors, CommandPalette, and AdminGateway 
   assert.match(router, /<AdminGateway>/);
   assert.equal(fs.existsSync(path.join(root, 'src', 'components', 'auth', 'AdminGateway.tsx')), true);
 });
+
+test('Migration 011 defines 5 storage buckets, 9 RLS tables, key RPCs, and zero service_role', () => {
+  const m11Path = path.join(
+    root,
+    'supabase',
+    'migrations',
+    '202612270011_social_video_reels_media_pipeline.sql',
+  );
+  assert.equal(fs.existsSync(m11Path), true, 'Missing Migration 011 SQL file');
+  const m11 = fs.readFileSync(m11Path, 'utf8');
+
+  const buckets = [
+    'post-images',
+    'post-videos',
+    'video-thumbnails',
+    'image-thumbnails',
+    'profile-media',
+  ];
+  for (const bucket of buckets) {
+    assert.ok(m11.includes(`'${bucket}'`), `Missing Migration 011 storage bucket: ${bucket}`);
+  }
+
+  const m11Tables = [
+    'media_assets',
+    'videos',
+    'video_likes',
+    'video_comments',
+    'video_comment_likes',
+    'video_views',
+    'saved_videos',
+    'video_shares',
+    'media_processing_jobs',
+  ];
+  for (const table of m11Tables) {
+    assert.match(
+      m11,
+      new RegExp(`ALTER TABLE public\\.${table} ENABLE ROW LEVEL SECURITY;`),
+      `Missing RLS enablement for Migration 011 table public.${table}`,
+    );
+  }
+
+  assert.match(m11, /FUNCTION public\.get_reels_feed\(/);
+  assert.match(m11, /FUNCTION public\.record_video_view\(/);
+  assert.match(m11, /FUNCTION public\.delete_video_with_media\(/);
+  assert.match(m11, /FUNCTION public\.admin_update_upload_limits\(/);
+  assert.doesNotMatch(m11, /service_role/i);
+});
+
+test('Video pipeline signature check and new social surfaces expose zero /admin links', () => {
+  const sigCheck = fs.readFileSync(
+    path.join(root, 'src', 'lib', 'media', 'signatureCheck.ts'),
+    'utf8',
+  );
+  assert.match(sigCheck, /export (?:async )?function validateFileSignature/);
+
+  const filesToCheck = [
+    'src/pages/App/ReelsPage.tsx',
+    'src/pages/App/VideoUploadPage.tsx',
+    'src/pages/App/VideoDetailPage.tsx',
+    'src/components/social/CreateActionSheet.tsx',
+    'src/components/social/ShareToMessageDialog.tsx',
+    'src/pages/App/ProfilePage.tsx',
+    'src/pages/App/HomeExplorePages.tsx',
+    'src/pages/App/MessagesPage.tsx',
+    'src/components/domain/LiveFeedCard.tsx',
+  ];
+
+  for (const rel of filesToCheck) {
+    const full = path.join(root, rel);
+    assert.equal(fs.existsSync(full), true, `Missing expected file: ${rel}`);
+    const content = fs.readFileSync(full, 'utf8');
+    assert.doesNotMatch(content, /ROUTES\.ADMIN|\/admin/, `Unexpected /admin reference in ${rel}`);
+  }
+});
+
 

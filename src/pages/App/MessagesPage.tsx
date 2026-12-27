@@ -12,9 +12,12 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  ArrowUpRight,
   Check,
   CheckCheck,
   CornerUpLeft,
+  FileText,
+  Film,
   Flag,
   ImagePlus,
   Loader2,
@@ -29,6 +32,7 @@ import {
   SquarePen,
   Trash2,
   User,
+  Video,
   Volume2,
   VolumeX,
   X,
@@ -102,6 +106,119 @@ function isRecentlyOnline(lastSeenIso: string | null | undefined, nowMs: number)
   const ts = Date.parse(lastSeenIso);
   if (!Number.isFinite(ts)) return false;
   return nowMs - ts >= 0 && nowMs - ts <= ONLINE_WINDOW_MS;
+}
+
+interface SharedContentLink {
+  kind: 'post' | 'video' | 'reel';
+  id: string;
+  to: string;
+  label: string;
+  cta: string;
+}
+
+const SHARED_CONTENT_PATTERN =
+  /(?:https?:\/\/[^\s/]+)?\/(problem|video)\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})|(?:https?:\/\/[^\s/]+)?\/reels\?(?:[^\s]*&)?id=([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/gi;
+
+function extractSharedContentLinks(body: string): SharedContentLink[] {
+  if (!body) return [];
+  const results: SharedContentLink[] = [];
+  const seen = new Set<string>();
+  SHARED_CONTENT_PATTERN.lastIndex = 0;
+
+  let match: RegExpExecArray | null = SHARED_CONTENT_PATTERN.exec(body);
+  while (match !== null) {
+    const pathKind = match[1]?.toLowerCase();
+    const pathId = match[2];
+    const reelId = match[3];
+
+    if (pathKind === 'problem' && pathId) {
+      const key = `post:${pathId.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({
+          kind: 'post',
+          id: pathId,
+          to: `/problem/${encodeURIComponent(pathId)}`,
+          label: 'CrowdSolve Post',
+          cta: 'Open Post',
+        });
+      }
+    } else if (pathKind === 'video' && pathId) {
+      const key = `video:${pathId.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({
+          kind: 'video',
+          id: pathId,
+          to: `/video/${encodeURIComponent(pathId)}`,
+          label: 'CrowdSolve Video',
+          cta: 'Watch Video',
+        });
+      }
+    } else if (reelId) {
+      const key = `reel:${reelId.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({
+          kind: 'reel',
+          id: reelId,
+          to: `/reels?id=${encodeURIComponent(reelId)}`,
+          label: 'CrowdSolve Reel',
+          cta: 'Watch Reel',
+        });
+      }
+    }
+
+    match = SHARED_CONTENT_PATTERN.exec(body);
+  }
+
+  return results.slice(0, 3);
+}
+
+function SharedContentPreviewCard({
+  link,
+  isMine,
+}: {
+  link: SharedContentLink;
+  isMine: boolean;
+}) {
+  const Icon = link.kind === 'reel' ? Film : link.kind === 'video' ? Video : FileText;
+  return (
+    <Link
+      to={link.to}
+      className={cn(
+        'mt-2 flex min-h-[48px] min-w-0 items-center justify-between gap-2.5 rounded-[var(--radius-md)] border px-3 py-2 text-left no-underline transition-colors',
+        isMine
+          ? 'border-white/30 bg-white/15 text-white hover:bg-white/25'
+          : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] hover:border-[var(--color-accent-blue-border)] hover:bg-[var(--color-accent-blue-soft)]/50',
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        <span
+          className={cn(
+            'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+            isMine
+              ? 'bg-white/20 text-white'
+              : 'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]',
+          )}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-xs font-semibold leading-tight">{link.label}</span>
+          <span
+            className={cn(
+              'block truncate text-[11px] font-medium leading-tight',
+              isMine ? 'text-white/85' : 'text-[var(--color-accent-blue)]',
+            )}
+          >
+            {link.cta}
+          </span>
+        </span>
+      </span>
+      <ArrowUpRight className="h-4 w-4 shrink-0 opacity-85" aria-hidden="true" />
+    </Link>
+  );
 }
 
 export function MessagesPage() {
@@ -1406,9 +1523,18 @@ export function MessagesPage() {
                                       </div>
                                     ) : (
                                       msg.body && (
-                                        <p className="whitespace-pre-wrap break-words leading-relaxed">
-                                          {msg.body}
-                                        </p>
+                                        <>
+                                          <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                            {msg.body}
+                                          </p>
+                                          {extractSharedContentLinks(msg.body).map((card) => (
+                                            <SharedContentPreviewCard
+                                              key={`${card.kind}-${card.id}`}
+                                              link={card}
+                                              isMine={isMine}
+                                            />
+                                          ))}
+                                        </>
                                       )
                                     )}
                                   </>

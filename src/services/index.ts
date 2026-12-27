@@ -169,6 +169,22 @@ export {
   type ServiceHealthReport,
 } from './securityService';
 export {
+  videoService,
+  DEFAULT_UPLOAD_LIMITS,
+  type VideoKind,
+  type VideoFeedMode,
+  type MediaProcessingStatus,
+  type UploadLimitsConfig,
+  type VideoFeedItem,
+  type VideoCommentItem,
+  type VideoUploadInput,
+  type VideoUploadProgress,
+  type OptimizedImageUploadResult,
+  type UserVideoStats,
+  type AdminVideoRow,
+  type AdminMediaPipelineStats,
+} from './videoService';
+export {
   ok,
   fail,
   normalizeServiceError,

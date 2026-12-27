@@ -4,6 +4,7 @@ import {
   Bell,
   Bookmark,
   BookOpen,
+  Clapperboard,
   Command,
   Compass,
   Home,
@@ -28,13 +29,14 @@ import {
   OnboardingTour,
   ScrollProgressBar,
 } from '@/components/common';
+import { CreateActionSheet } from '@/components/social/CreateActionSheet';
 import { Avatar, Tooltip } from '@/components/ui';
 import { BottomDock } from './BottomDock';
 import { cn } from '@/lib/utilities';
 
 /**
  * Primary application shell with desktop top navigation, live Supabase Realtime
- * unread counters for messages & notifications, and the 6-item mobile bottom dock.
+ * unread counters for messages & notifications, and the 5-item mobile bottom dock.
  */
 export function AppLayout() {
   const { user, profile } = useAuth();
@@ -44,6 +46,7 @@ export function AppLayout() {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -133,21 +136,31 @@ export function AppLayout() {
   const displayName = profile?.display_name ?? user?.email ?? 'Account';
   const isMessagesRoute =
     pathname === ROUTES.MESSAGES || pathname.startsWith(`${ROUTES.MESSAGES}/`);
+  const isReelsRoute =
+    pathname === ROUTES.REELS || pathname.startsWith(`${ROUTES.REELS}/`);
 
   const desktopLinks = [
-    { label: t('nav.home'), to: ROUTES.HOME, icon: Home, badge: 0 },
-    { label: t('nav.explore'), to: ROUTES.EXPLORE, icon: Compass, badge: 0 },
-    { label: t('nav.communities'), to: ROUTES.COMMUNITIES, icon: Users, badge: 0 },
+    { label: t('nav.home'), to: ROUTES.HOME, icon: Home, badge: 0, xlOnly: false },
+    { label: 'Reels', to: ROUTES.REELS, icon: Clapperboard, badge: 0, xlOnly: false },
+    { label: t('nav.explore'), to: ROUTES.EXPLORE, icon: Compass, badge: 0, xlOnly: false },
+    { label: t('nav.communities'), to: ROUTES.COMMUNITIES, icon: Users, badge: 0, xlOnly: false },
     {
       label: t('nav.messages'),
       to: ROUTES.MESSAGES,
       icon: MessageSquare,
       badge: displayUnreadMessages,
+      xlOnly: false,
     },
-    { label: t('nav.saved'), to: ROUTES.SAVED, icon: Bookmark, badge: 0 },
-    { label: t('nav.dashboard'), to: ROUTES.DASHBOARD, icon: LayoutDashboard, badge: 0 },
-    { label: locale === 'hi' ? 'ज्ञान' : 'Knowledge', to: '/knowledge', icon: BookOpen, badge: 0 },
-    { label: t('nav.settings'), to: ROUTES.SETTINGS, icon: Settings, badge: 0 },
+    { label: t('nav.saved'), to: ROUTES.SAVED, icon: Bookmark, badge: 0, xlOnly: false },
+    { label: t('nav.dashboard'), to: ROUTES.DASHBOARD, icon: LayoutDashboard, badge: 0, xlOnly: false },
+    {
+      label: locale === 'hi' ? 'ज्ञान' : 'Knowledge',
+      to: '/knowledge',
+      icon: BookOpen,
+      badge: 0,
+      xlOnly: true,
+    },
+    { label: t('nav.settings'), to: ROUTES.SETTINGS, icon: Settings, badge: 0, xlOnly: true },
   ];
 
   return (
@@ -157,8 +170,8 @@ export function AppLayout() {
       </a>
 
       <header className="cs-header sticky top-0 z-40 safe-area-inset-top">
-        <div className="mx-auto flex h-[60px] w-full max-w-[1280px] items-center justify-between gap-2 px-3 sm:px-5 lg:gap-3 lg:px-6">
-          <div className="flex min-w-0 items-center gap-3 xl:gap-5">
+        <div className="mx-auto flex h-[60px] w-full max-w-[1400px] items-center justify-between gap-2 px-3 sm:px-5 lg:gap-3 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 xl:gap-4">
             <div className="shrink-0">
               <BrandLogo to={ROUTES.HOME} showVerified />
             </div>
@@ -175,14 +188,15 @@ export function AppLayout() {
                     to={item.to}
                     className={({ isActive }) =>
                       cn(
-                        'relative inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12.5px] font-medium transition-colors xl:gap-1.5 xl:px-3 xl:text-[13px]',
+                        'relative shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12.5px] font-medium transition-colors xl:gap-1.5 xl:px-2.5 xl:text-[13px]',
+                        item.xlOnly ? 'hidden xl:inline-flex' : 'inline-flex',
                         isActive
                           ? 'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
                           : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-text-primary)]',
                       )
                     }
                   >
-                    <Icon className="hidden h-3.5 w-3.5 shrink-0 xl:block" aria-hidden="true" />
+                    <Icon className="hidden h-3.5 w-3.5 shrink-0 2xl:block" aria-hidden="true" />
                     <span>{item.label}</span>
                     {item.badge > 0 && (
                       <MotionBadge
@@ -242,14 +256,17 @@ export function AppLayout() {
               </Link>
             </Tooltip>
 
-            <Link
-              to={ROUTES.PROBLEMS_CREATE}
-              aria-label="Create post"
-              className="cs-btn-primary hidden h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[var(--color-btn-primary-start)] to-[var(--color-btn-primary-end)] px-3.5 text-[13px] font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-btn-primary)] lg:inline-flex xl:px-4"
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              aria-label="Open create menu"
+              aria-haspopup="dialog"
+              aria-expanded={createOpen}
+              className="cs-btn-primary hidden h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[var(--color-btn-primary-start)] to-[var(--color-btn-primary-end)] px-3.5 text-[13px] font-semibold text-[var(--color-text-inverse)] shadow-[var(--shadow-btn-primary)] lg:inline-flex xl:px-4"
             >
               <Plus className="h-4 w-4 shrink-0" strokeWidth={2.4} aria-hidden="true" />
               <span>{t('nav.create')}</span>
-            </Link>
+            </button>
 
             <Tooltip content={user ? displayName : t('nav.signIn')} side="bottom">
               <Link
@@ -279,10 +296,12 @@ export function AppLayout() {
       <main
         id="main-content"
         className={cn(
-          'mx-auto w-full flex-1 pb-dock',
-          isMessagesRoute
-            ? 'max-w-[1280px] px-2 py-2 sm:px-4 sm:py-4 lg:px-6 lg:pb-6'
-            : 'max-w-[820px] px-3 py-3 sm:px-5 sm:py-5 lg:pb-14',
+          'mx-auto w-full flex-1',
+          isReelsRoute
+            ? 'max-w-none p-0'
+            : isMessagesRoute
+              ? 'pb-dock max-w-[1280px] px-2 py-2 sm:px-4 sm:py-4 lg:px-6 lg:pb-6'
+              : 'pb-dock max-w-[820px] px-3 py-3 sm:px-5 sm:py-5 lg:pb-14',
         )}
       >
         <Outlet />
@@ -295,6 +314,7 @@ export function AppLayout() {
         />
       </div>
 
+      <CreateActionSheet open={createOpen} onClose={() => setCreateOpen(false)} />
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
       <OnboardingTour />
     </div>

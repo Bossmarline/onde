@@ -1,82 +1,583 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
+  CheckCircle2,
   Download,
+  Film,
+  Flag,
   HardDrive,
   LifeBuoy,
   Lock,
+  RefreshCw,
+  RotateCcw,
   Settings,
   Sliders,
+  Star,
+  Trash2,
   UserCog,
+  Video,
 } from 'lucide-react';
 import type { UserRole } from '@/types';
 import {
+  DEFAULT_UPLOAD_LIMITS,
   adminService,
   exportRowsToCsv,
   getPublicMediaUrl,
   type AdminDashboardStats,
+  type AdminMediaPipelineStats,
   type AdminMediaRow,
   type AdminPlatformSettings,
   type AdminSupportTicketRow,
   type AdminSystemHealth,
   type AdminUserRow,
+  type AdminVideoRow,
+  type UploadLimitsConfig,
 } from '@/services';
-import { Alert, Badge, Button, Card, EmptyState, Input, Skeleton, Textarea, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Input, Skeleton, Tabs, Textarea, useToast } from '@/components/ui';
 import { formatRelativeTime } from '@/lib/utilities';
 
+type AdminMediaTab = 'overview' | 'videos' | 'failures' | 'limits';
+type VideoModerationAction =
+  | 'approve'
+  | 'flag'
+  | 'remove'
+  | 'restore'
+  | 'feature'
+  | 'unfeature'
+  | 'retry';
+
+function formatMb(bytes: number): string {
+  const safe = Math.max(0, Number(bytes) || 0);
+  return `${(safe / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export function AdminMediaPage() {
-  const [rows, setRows] = useState<AdminMediaRow[]>([]);
+  const { push } = useToast();
+  const [tab, setTab] = useState<AdminMediaTab>('overview');
+  const [pipeline, setPipeline] = useState<AdminMediaPipelineStats | null>(null);
+  const [postMedia, setPostMedia] = useState<AdminMediaRow[]>([]);
+  const [videos, setVideos] = useState<AdminVideoRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+
+  const [limitsForm, setLimitsForm] = useState<UploadLimitsConfig>(DEFAULT_UPLOAD_LIMITS);
+  const [videoFormatsText, setVideoFormatsText] = useState<string>(
+    DEFAULT_UPLOAD_LIMITS.allowed_video_formats.join(', '),
+  );
+  const [imageFormatsText, setImageFormatsText] = useState<string>(
+    DEFAULT_UPLOAD_LIMITS.allowed_image_formats.join(', '),
+  );
+  const [savingLimits, setSavingLimits] = useState(false);
+
+  const loadAll = useCallback(async (filterStatus: string) => {
+    setLoading(true);
+    setError(null);
+    const [statsRes, mediaRes, vidsRes] = await Promise.all([
+      adminService.getMediaPipelineStats(),
+      adminService.listMedia(60),
+      adminService.listAdminVideos(filterStatus === 'all' ? null : filterStatus, 100),
+    ]);
+
+    if (statsRes.ok) {
+      setPipeline(statsRes.data);
+      const nextLimits = statsRes.data.limits ?? DEFAULT_UPLOAD_LIMITS;
+      setLimitsForm(nextLimits);
+      setVideoFormatsText(nextLimits.allowed_video_formats.join(', '));
+      setImageFormatsText(nextLimits.allowed_image_formats.join(', '));
+    } else {
+      setError(statsRes.error.message);
+    }
+
+    if (mediaRes.ok) setPostMedia(mediaRes.data);
+    if (vidsRes.ok) setVideos(vidsRes.data);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      void adminService.listMedia(60).then((res) => {
-        if (res.ok) setRows(res.data);
-        setLoading(false);
-      });
+      void loadAll(statusFilter);
     }, 0);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [loadAll, statusFilter]);
 
-  const totalMb = (rows.reduce((s, r) => s + Number(r.size_bytes ?? 0), 0) / (1024 * 1024)).toFixed(2);
+  const handleModerate = async (videoId: string, action: VideoModerationAction) => {
+    setActionBusyId(`${videoId}:${action}`);
+    const res = await adminService.moderateVideo(videoId, action, `Owner action: ${action}`);
+    setActionBusyId(null);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Action failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: `Video ${action} complete` });
+    void loadAll(statusFilter);
+  };
+
+  const handleSaveLimits = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingLimits(true);
+    const allowedVideoFormats = videoFormatsText
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const allowedImageFormats = imageFormatsText
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+
+    const res = await adminService.updateUploadLimits({
+      max_video_mb: Math.max(1, Number(limitsForm.max_video_mb) || 100),
+      max_video_duration_sec: Math.max(10, Number(limitsForm.max_video_duration_sec) || 600),
+      max_reel_duration_sec: Math.max(5, Number(limitsForm.max_reel_duration_sec) || 180),
+      max_image_mb: Math.max(1, Number(limitsForm.max_image_mb) || 15),
+      max_video_resolution: Math.max(360, Number(limitsForm.max_video_resolution) || 1920),
+      allowed_video_formats:
+        allowedVideoFormats.length > 0
+          ? allowedVideoFormats
+          : DEFAULT_UPLOAD_LIMITS.allowed_video_formats,
+      allowed_image_formats:
+        allowedImageFormats.length > 0
+          ? allowedImageFormats
+          : DEFAULT_UPLOAD_LIMITS.allowed_image_formats,
+    });
+    setSavingLimits(false);
+
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Could not save limits', description: res.error.message });
+      return;
+    }
+    setLimitsForm(res.data);
+    setVideoFormatsText(res.data.allowed_video_formats.join(', '));
+    setImageFormatsText(res.data.allowed_image_formats.join(', '));
+    push({ variant: 'success', title: 'Upload limits updated' });
+  };
+
+  const failedVideos = videos.filter(
+    (v) =>
+      v.processing_status === 'FAILED' ||
+      v.processing_status === 'PROCESSING' ||
+      v.processing_status === 'UPLOADING',
+  );
+
+  const postMediaMb = formatMb(
+    postMedia.reduce((sum, r) => sum + Number(r.size_bytes ?? 0), 0),
+  );
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-          <HardDrive className="h-5 w-5 text-[#1D6BFF]" /> Media &amp; Storage
-        </h1>
-        <p className="text-sm text-[var(--color-text-secondary)]">
-          {rows.length} uploaded assets • {totalMb} MB tracked in Supabase Storage.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+            <HardDrive className="h-5 w-5 text-[var(--color-accent-blue)]" aria-hidden="true" />
+            Media, Videos &amp; Upload Limits
+          </h1>
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Owner-only media pipeline metrics, video/reel moderation, failed job retries, and upload guardrails.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={loading}
+          onClick={() => void loadAll(statusFilter)}
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Refresh
+        </Button>
       </div>
 
+      {error && <Alert variant="warning">{error}</Alert>}
+
+      <Tabs
+        ariaLabel="Admin media sections"
+        items={[
+          { value: 'overview', label: 'Overview & Storage' },
+          { value: 'videos', label: 'Videos & Reels', count: videos.length },
+          { value: 'failures', label: 'Processing Failures', count: failedVideos.length },
+          { value: 'limits', label: 'Upload Limits' },
+        ]}
+        value={tab}
+        onChange={(v) => setTab(v as AdminMediaTab)}
+      />
+
       {loading ? (
-        <Skeleton className="h-44 rounded-2xl" />
-      ) : rows.length === 0 ? (
-        <EmptyState title="No media uploaded yet" description="Images and videos uploaded via posts appear here." />
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {rows.map((m) => {
-            const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
-            return (
-              <Card key={m.id} padding="sm" className="overflow-hidden rounded-2xl">
-                {url && m.media_type === 'image' ? (
-                  <img src={url} alt="" className="h-32 w-full rounded-xl object-cover" />
-                ) : (
-                  <div className="flex h-32 items-center justify-center rounded-xl bg-[#EEF4FF] text-xs font-semibold text-[#1D6BFF]">
-                    {m.media_type.toUpperCase()}
-                  </div>
-                )}
-                <p className="mt-2 truncate text-xs font-semibold text-[#0F1E33]">{m.storage_path.split('/').pop()}</p>
-                <p className="text-[11px] text-[var(--color-text-muted)]">
-                  {(m.size_bytes / 1024).toFixed(1)} KB • {m.mime_type}
-                </p>
-              </Card>
-            );
-          })}
+        <Skeleton className="h-52 rounded-2xl" />
+      ) : tab === 'overview' ? (
+        <div className="flex flex-col gap-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <Card padding="md" className="rounded-2xl">
+              <p className="text-xs text-[var(--color-text-muted)]">Total Videos</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-text-primary)]">
+                {pipeline?.total_videos ?? 0}
+              </p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <p className="text-xs text-[var(--color-text-muted)]">Total Reels</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-text-primary)]">
+                {pipeline?.total_reels ?? 0}
+              </p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <p className="text-xs text-[var(--color-text-muted)]">READY / PROCESSING / FAILED</p>
+              <p className="mt-1 text-lg font-bold tabular-nums text-[var(--color-text-primary)]">
+                <span className="text-[var(--color-accent-green)]">{pipeline?.ready_count ?? 0}</span>
+                {' / '}
+                <span className="text-[var(--color-accent-amber)]">{pipeline?.processing_count ?? 0}</span>
+                {' / '}
+                <span className="text-[var(--color-accent-rose)]">{pipeline?.failed_count ?? 0}</span>
+              </p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <p className="text-xs text-[var(--color-text-muted)]">Total Video Views</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-accent-blue)]">
+                {pipeline?.total_views ?? 0}
+              </p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <p className="text-xs text-[var(--color-text-muted)]">Pipeline Storage Used</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[var(--color-text-primary)]">
+                {formatMb(pipeline?.storage_bytes_total ?? 0)}
+              </p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <p className="text-xs text-[var(--color-text-muted)]">Storage Saved (Optimization)</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[var(--color-accent-green)]">
+                {formatMb(pipeline?.bytes_saved ?? 0)}
+              </p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <p className="text-xs text-[var(--color-text-muted)]">Post Media Assets</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-text-primary)]">
+                {postMedia.length}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)]">{postMediaMb}</p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <p className="text-xs text-[var(--color-text-muted)]">Queued / Failed Jobs</p>
+              <p className="mt-1 text-lg font-bold tabular-nums text-[var(--color-text-primary)]">
+                {pipeline?.queued_jobs ?? 0} /{' '}
+                <span className="text-[var(--color-accent-rose)]">{pipeline?.failed_jobs ?? 0}</span>
+              </p>
+            </Card>
+          </div>
+
+          <section className="flex flex-col gap-3">
+            <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
+              Recent Post Media ({postMedia.length})
+            </h2>
+            {postMedia.length === 0 ? (
+              <EmptyState
+                title="No post media uploaded yet"
+                description="Images and videos uploaded via posts appear here."
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {postMedia.slice(0, 12).map((m) => {
+                  const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
+                  return (
+                    <Card key={m.id} padding="sm" className="overflow-hidden rounded-2xl">
+                      {url && m.media_type === 'image' ? (
+                        <img src={url} alt="" className="h-32 w-full rounded-xl object-cover" />
+                      ) : (
+                        <div className="flex h-32 items-center justify-center rounded-xl bg-[var(--color-bg-ice)] text-xs font-semibold text-[var(--color-accent-blue)]">
+                          {m.media_type.toUpperCase()}
+                        </div>
+                      )}
+                      <p className="mt-2 truncate text-xs font-semibold text-[var(--color-text-primary)]">
+                        {m.storage_path.split('/').pop()}
+                      </p>
+                      <p className="text-[11px] text-[var(--color-text-muted)]">
+                        {(m.size_bytes / 1024).toFixed(1)} KB • {m.mime_type}
+                      </p>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </div>
+      ) : tab === 'videos' ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="admin-video-status-filter" className="text-xs font-semibold text-[var(--color-text-secondary)]">
+              Filter status:
+            </label>
+            <select
+              id="admin-video-status-filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="min-h-[40px] rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3.5 text-xs font-semibold text-[var(--color-text-primary)]"
+            >
+              <option value="all">All</option>
+              <option value="READY">READY</option>
+              <option value="PROCESSING">PROCESSING</option>
+              <option value="UPLOADING">UPLOADING</option>
+              <option value="FAILED">FAILED</option>
+              <option value="flagged">Flagged</option>
+              <option value="removed">Removed</option>
+            </select>
+          </div>
+
+          {videos.length === 0 ? (
+            <EmptyState
+              icon={<Video className="h-6 w-6" />}
+              title="No videos match this filter"
+              description="Uploaded videos and reels appear here for moderation."
+            />
+          ) : (
+            <div className="flex flex-col gap-3">
+              {videos.map((v) => {
+                const thumbUrl = getPublicMediaUrl(v.thumbnail_bucket, v.thumbnail_path);
+                const statusTone =
+                  v.processing_status === 'READY'
+                    ? 'success'
+                    : v.processing_status === 'FAILED'
+                      ? 'rose'
+                      : 'amber';
+                const modTone =
+                  v.moderation_status === 'approved'
+                    ? 'success'
+                    : v.moderation_status === 'removed'
+                      ? 'rose'
+                      : 'amber';
+                return (
+                  <Card key={v.id} padding="md" className="rounded-2xl">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                      <div className="relative h-24 w-full shrink-0 overflow-hidden rounded-xl bg-[var(--color-bg-ice)] sm:w-40">
+                        {thumbUrl ? (
+                          <img src={thumbUrl} alt={v.title} className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[var(--color-text-muted)]">
+                            {v.kind === 'reel' ? (
+                              <Film className="h-6 w-6" aria-hidden="true" />
+                            ) : (
+                              <Video className="h-6 w-6" aria-hidden="true" />
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone="blue">{v.kind.toUpperCase()}</Badge>
+                          <Badge tone={statusTone}>{v.processing_status}</Badge>
+                          <Badge tone={modTone}>{v.moderation_status}</Badge>
+                          {v.is_featured && <Badge tone="amber">Featured</Badge>}
+                        </div>
+                        <h3 className="mt-1.5 truncate text-sm font-bold text-[var(--color-text-primary)]">
+                          {v.title}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+                          @{v.author_username} • {formatMb(v.file_size)} • {Math.round(v.duration_sec)}s •{' '}
+                          {v.views_count} views • {v.likes_count} likes • {formatRelativeTime(v.created_at)}
+                        </p>
+                        {v.processing_error && (
+                          <p className="mt-1 text-xs text-[var(--color-accent-rose)]">
+                            Error: {v.processing_error}
+                          </p>
+                        )}
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            loading={actionBusyId === `${v.id}:approve`}
+                            onClick={() => void handleModerate(v.id, 'approve')}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            loading={actionBusyId === `${v.id}:flag`}
+                            onClick={() => void handleModerate(v.id, 'flag')}
+                          >
+                            <Flag className="h-3.5 w-3.5" aria-hidden="true" /> Flag
+                          </Button>
+                          {v.moderation_status === 'removed' ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={actionBusyId === `${v.id}:restore`}
+                              onClick={() => void handleModerate(v.id, 'restore')}
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Restore
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              loading={actionBusyId === `${v.id}:remove`}
+                              onClick={() => void handleModerate(v.id, 'remove')}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Remove
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            loading={
+                              actionBusyId === `${v.id}:${v.is_featured ? 'unfeature' : 'feature'}`
+                            }
+                            onClick={() =>
+                              void handleModerate(v.id, v.is_featured ? 'unfeature' : 'feature')
+                            }
+                          >
+                            <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                            {v.is_featured ? 'Unfeature' : 'Feature'}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : tab === 'failures' ? (
+        failedVideos.length === 0 ? (
+          <EmptyState
+            icon={<AlertTriangle className="h-6 w-6" />}
+            title="No failed or stuck jobs"
+            description="All video and reel uploads completed cleanly."
+          />
+        ) : (
+          <div className="flex flex-col gap-3">
+            {failedVideos.map((v) => (
+              <Card key={v.id} padding="md" className="rounded-2xl">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone={v.processing_status === 'FAILED' ? 'rose' : 'amber'}>
+                        {v.processing_status}
+                      </Badge>
+                      <Badge tone="neutral">{v.kind.toUpperCase()}</Badge>
+                    </div>
+                    <p className="mt-1 truncate text-sm font-bold text-[var(--color-text-primary)]">
+                      {v.title}
+                    </p>
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      @{v.author_username} • {formatRelativeTime(v.created_at)}
+                    </p>
+                    {v.processing_error && (
+                      <p className="mt-1 text-xs text-[var(--color-accent-rose)]">
+                        {v.processing_error}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={actionBusyId === `${v.id}:retry`}
+                    onClick={() => void handleModerate(v.id, 'retry')}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Retry
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )
+      ) : (
+        <Card padding="md" className="rounded-2xl">
+          <form onSubmit={(e) => void handleSaveLimits(e)} className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Input
+                label="Max Video Size (MB)"
+                type="number"
+                min={1}
+                max={500}
+                value={String(limitsForm.max_video_mb)}
+                onChange={(e) =>
+                  setLimitsForm((prev) => ({
+                    ...prev,
+                    max_video_mb: Number(e.target.value) || prev.max_video_mb,
+                  }))
+                }
+              />
+              <Input
+                label="Max Video Duration (sec)"
+                type="number"
+                min={10}
+                max={3600}
+                value={String(limitsForm.max_video_duration_sec)}
+                onChange={(e) =>
+                  setLimitsForm((prev) => ({
+                    ...prev,
+                    max_video_duration_sec:
+                      Number(e.target.value) || prev.max_video_duration_sec,
+                  }))
+                }
+              />
+              <Input
+                label="Max Reel Duration (sec)"
+                type="number"
+                min={5}
+                max={600}
+                value={String(limitsForm.max_reel_duration_sec)}
+                onChange={(e) =>
+                  setLimitsForm((prev) => ({
+                    ...prev,
+                    max_reel_duration_sec:
+                      Number(e.target.value) || prev.max_reel_duration_sec,
+                  }))
+                }
+              />
+              <Input
+                label="Max Image Size (MB)"
+                type="number"
+                min={1}
+                max={50}
+                value={String(limitsForm.max_image_mb)}
+                onChange={(e) =>
+                  setLimitsForm((prev) => ({
+                    ...prev,
+                    max_image_mb: Number(e.target.value) || prev.max_image_mb,
+                  }))
+                }
+              />
+              <Input
+                label="Max Video Resolution (px)"
+                type="number"
+                min={360}
+                max={3840}
+                value={String(limitsForm.max_video_resolution)}
+                onChange={(e) =>
+                  setLimitsForm((prev) => ({
+                    ...prev,
+                    max_video_resolution:
+                      Number(e.target.value) || prev.max_video_resolution,
+                  }))
+                }
+              />
+            </div>
+
+            <Textarea
+              label="Allowed Video MIME Formats (comma-separated)"
+              value={videoFormatsText}
+              onChange={(e) => setVideoFormatsText(e.target.value)}
+              rows={2}
+              placeholder="video/mp4, video/quicktime, video/webm"
+            />
+
+            <Textarea
+              label="Allowed Image MIME Formats (comma-separated)"
+              value={imageFormatsText}
+              onChange={(e) => setImageFormatsText(e.target.value)}
+              rows={2}
+              placeholder="image/jpeg, image/png, image/webp, image/gif, image/heic, image/heif, image/avif"
+            />
+
+            <div className="flex justify-end">
+              <Button type="submit" loading={savingLimits}>
+                Save Upload Limits
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
     </div>
   );
