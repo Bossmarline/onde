@@ -95,8 +95,7 @@
     overflow-wrap: anywhere;
   }
 
-  img,
-  video {
+  img {
     max-inline-size: 100%;
   }
 

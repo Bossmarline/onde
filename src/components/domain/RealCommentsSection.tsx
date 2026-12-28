@@ -23,6 +23,7 @@ import { cn, formatRelativeTime } from '@/lib/utilities';
 export interface RealCommentsSectionProps {
   problemId: string;
   problemAuthorId?: string;
+  commentsLocked?: boolean;
 }
 
 interface HydratedComment {
@@ -99,7 +100,7 @@ function renderCommentText(text: string): ReactNode[] {
   return nodes;
 }
 
-export function RealCommentsSection({ problemId, problemAuthorId }: RealCommentsSectionProps) {
+export function RealCommentsSection({ problemId, problemAuthorId, commentsLocked = false }: RealCommentsSectionProps) {
   const { user, isModeratorOrAdmin } = useAuth();
   const { push } = useToast();
   const [comments, setComments] = useState<HydratedComment[]>([]);
@@ -582,25 +583,31 @@ export function RealCommentsSection({ problemId, problemAuthorId }: RealComments
         </span>
       </div>
 
-      <form onSubmit={(e) => void handleCreateComment(e)} className="flex flex-col gap-2">
-        <Textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={
-            user
-              ? 'Share a comment, suggestion, or mention someone with @username...'
-              : 'Sign in to join the discussion...'
-          }
-          rows={2}
-          disabled={!user}
-        />
-        <div className="flex justify-end">
-          <Button type="submit" size="sm" loading={submitting} disabled={!user || !draft.trim()}>
-            <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Post Comment</span>
-          </Button>
+      {commentsLocked ? (
+        <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3 text-sm text-[var(--color-text-secondary)]">
+          Comments are currently locked by moderators for this post.
         </div>
-      </form>
+      ) : (
+        <form onSubmit={(e) => void handleCreateComment(e)} className="flex flex-col gap-2">
+          <Textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={
+              user
+                ? 'Share a comment, suggestion, or mention someone with @username...'
+                : 'Sign in to join the discussion...'
+            }
+            rows={2}
+            disabled={!user}
+          />
+          <div className="flex justify-end">
+            <Button type="submit" size="sm" loading={submitting} disabled={!user || !draft.trim()}>
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Post Comment</span>
+            </Button>
+          </div>
+        </form>
+      )}
 
       {loading ? (
         <div className="flex flex-col gap-2.5">

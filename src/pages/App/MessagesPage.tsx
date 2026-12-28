@@ -18,7 +18,6 @@ import {
   Flag,
   ImagePlus,
   Loader2,
-  Maximize2,
   MessageSquare,
   MoreVertical,
   Paperclip,
@@ -49,10 +48,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import { usePreferences } from '@/app/providers/PreferencesContext';
 import { useTranslation } from '@/lib/i18n';
-import {
-  compressImageFile,
-  extractVideoMetadataAndThumbnail,
-} from '@/lib/media/compression';
+import { compressImageFile } from '@/lib/media/compression';
 import { MediaLightbox, VerifiedBadge } from '@/components/social';
 import { MotionBadge } from '@/components/common';
 import {
@@ -76,7 +72,7 @@ type InboxTab = 'chats' | 'requests' | 'archived';
 interface PendingMediaDraft {
   file: File;
   previewUrl: string;
-  mediaType: 'image' | 'video';
+  mediaType: 'image';
   originalBytes: number;
   compressedBytes: number;
   isCompressing: boolean;
@@ -548,13 +544,12 @@ export function MessagesPage() {
 
   const handlePickMedia = async (file: File | undefined) => {
     if (!file) return;
-    const isVideo = file.type.startsWith('video/');
     const isImage = file.type.startsWith('image/');
-    if (!isVideo && !isImage) {
+    if (!isImage) {
       push({
         variant: 'error',
         title: 'Unsupported file',
-        description: 'Choose a JPEG, PNG, WebP, GIF image or MP4/WebM video.',
+        description: 'Choose a JPEG, PNG, WebP, GIF, or AVIF image (max 10 MB).',
       });
       return;
     }
@@ -567,38 +562,24 @@ export function MessagesPage() {
     setPendingMedia({
       file,
       previewUrl: tempUrl,
-      mediaType: isVideo ? 'video' : 'image',
+      mediaType: 'image',
       originalBytes: file.size,
       compressedBytes: file.size,
       isCompressing: true,
     });
 
-    if (isImage) {
-      const compressed = await compressImageFile(file, { maxDimension: 1440, quality: 0.8 });
-      const nextPreview =
-        compressed.file !== file ? URL.createObjectURL(compressed.file) : tempUrl;
-      if (nextPreview !== tempUrl) URL.revokeObjectURL(tempUrl);
-      setPendingMedia({
-        file: compressed.file,
-        previewUrl: nextPreview,
-        mediaType: 'image',
-        originalBytes: file.size,
-        compressedBytes: compressed.file.size,
-        isCompressing: false,
-      });
-    } else {
-      const meta = await extractVideoMetadataAndThumbnail(file);
-      const nextPreview = meta.thumbnailBlob ? URL.createObjectURL(meta.thumbnailBlob) : tempUrl;
-      if (nextPreview !== tempUrl) URL.revokeObjectURL(tempUrl);
-      setPendingMedia({
-        file,
-        previewUrl: nextPreview,
-        mediaType: 'video',
-        originalBytes: file.size,
-        compressedBytes: file.size,
-        isCompressing: false,
-      });
-    }
+    const compressed = await compressImageFile(file, { maxDimension: 1440, quality: 0.8 });
+    const nextPreview =
+      compressed.file !== file ? URL.createObjectURL(compressed.file) : tempUrl;
+    if (nextPreview !== tempUrl) URL.revokeObjectURL(tempUrl);
+    setPendingMedia({
+      file: compressed.file,
+      previewUrl: nextPreview,
+      mediaType: 'image',
+      originalBytes: file.size,
+      compressedBytes: compressed.file.size,
+      isCompressing: false,
+    });
   };
 
   const broadcastTyping = (isTyping: boolean) => {
@@ -825,10 +806,10 @@ export function MessagesPage() {
       id: msg.id,
       storage_bucket: 'message-media',
       storage_path: msg.media_signed_url,
-      media_type: msg.message_type === 'video' ? 'video' : 'image',
-      mime_type: msg.message_type === 'video' ? 'video/mp4' : 'image/webp',
-      thumbnail_path: msg.thumbnail_signed_url ?? null,
-      alt_text: msg.body || 'Message attachment',
+      media_type: 'image',
+      mime_type: 'image/webp',
+      thumbnail_path: null,
+      alt_text: msg.body || 'Message image',
       sort_order: 0,
     };
     setLightboxMedia([record]);
@@ -841,7 +822,7 @@ export function MessagesPage() {
         <EmptyState
           icon={<MessageSquare className="h-6 w-6" />}
           title="Sign in to message members"
-          description="Send real-time direct messages, share screenshots or videos, and manage message requests securely."
+          description="Send real-time direct messages, share screenshots or images, and manage message requests securely."
           action={
             <Link to={ROUTES.LOGIN}>
               <Button>{t('nav.signIn')}</Button>
@@ -1344,27 +1325,6 @@ export function MessagesPage() {
                                       </button>
                                     )}
 
-                                    {msg.message_type === 'video' && msg.media_signed_url && (
-                                      <div className="relative mb-1.5 overflow-hidden rounded-[var(--radius-md)] bg-black/90">
-                                        <video
-                                          src={msg.media_signed_url}
-                                          poster={msg.thumbnail_signed_url ?? undefined}
-                                          controls
-                                          playsInline
-                                          preload="metadata"
-                                          className="max-h-72 w-full"
-                                        />
-                                        <button
-                                          type="button"
-                                          onClick={() => openLightboxForMessage(msg)}
-                                          aria-label="Expand video"
-                                          className="absolute right-2 top-2 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/55 text-white hover:bg-black/75"
-                                        >
-                                          <Maximize2 className="h-4 w-4" aria-hidden="true" />
-                                        </button>
-                                      </div>
-                                    )}
-
                                     {isEditing ? (
                                       <div className="flex min-w-[200px] flex-col gap-2">
                                         <input
@@ -1551,7 +1511,7 @@ export function MessagesPage() {
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                       className="sr-only"
                       onChange={(e) => void handlePickMedia(e.target.files?.[0])}
                     />

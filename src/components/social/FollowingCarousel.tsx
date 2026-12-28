@@ -47,11 +47,11 @@ export function FollowingCarousel({ items, onLike, onShare }: FollowingCarouselP
         className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-[24px] shadow-[0_14px_34px_rgba(15,35,75,0.14)]"
       >
         {slides.map((item, idx) => {
-          const firstMedia = item.media?.find((m) => m.media_type === 'image' || m.media_type === 'video');
+          const firstMedia = item.media?.find((m) => m.media_type === 'image');
           const bgUrl =
-            (firstMedia?.media_type === 'image'
+            (firstMedia
               ? getPublicMediaUrl(firstMedia.storage_bucket, firstMedia.storage_path)
-              : getPublicMediaUrl(firstMedia?.storage_bucket ?? 'post-media', firstMedia?.thumbnail_path)) ??
+              : null) ??
             getTopicImage(item.category_name);
 
           return (

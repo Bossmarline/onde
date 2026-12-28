@@ -1,7 +1,7 @@
 /**
- * Client-side magic-byte file signature validator.
- * Reads only the first 16 bytes so large videos are inspected instantaneously
- * without loading them into memory or trusting user-supplied file extensions.
+ * Client-side magic-byte file signature validator for images.
+ * Reads only the first 16 bytes so files are inspected instantaneously
+ * without loading them into memory or trusting user-supplied extensions.
  */
 
 export interface FileSignatureResult {
@@ -22,41 +22,15 @@ function readAscii(bytes: Uint8Array, start: number, end: number): string {
 function normalizeDeclaredMime(rawMime: string): string {
   const mime = rawMime.trim().toLowerCase();
   if (mime === 'image/jpg') return 'image/jpeg';
-  if (mime === 'video/x-m4v') return 'video/mp4';
   return mime;
 }
 
 const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1']);
 const AVIF_BRANDS = new Set(['avif', 'avis']);
-const QUICKTIME_BRANDS = new Set(['qt  ', 'moov']);
-const MP4_BRANDS = new Set([
-  'isom',
-  'iso2',
-  'iso3',
-  'iso4',
-  'iso5',
-  'iso6',
-  'mp41',
-  'mp42',
-  'mp71',
-  'avc1',
-  'dash',
-  'M4V ',
-  'M4A ',
-  'mmp4',
-  'f4v ',
-]);
 
 function isCompatibleMime(declared: string, detected: string): boolean {
   if (!declared) return true;
   if (declared === detected) return true;
-  // MP4 and QuickTime share the ISO BMFF ftyp container; browsers often label MOV/MP4 interchangeably.
-  if (
-    (declared === 'video/mp4' && detected === 'video/quicktime') ||
-    (declared === 'video/quicktime' && detected === 'video/mp4')
-  ) {
-    return true;
-  }
   if (
     (declared === 'image/heic' && detected === 'image/heif') ||
     (declared === 'image/heif' && detected === 'image/heic')
@@ -80,7 +54,7 @@ export async function validateFileSignature(file: File): Promise<FileSignatureRe
   }
 
   if (bytes.length < 4) {
-    return { valid: false, reason: 'File is too small to contain a valid media header.' };
+    return { valid: false, reason: 'File is too small to contain a valid header.' };
   }
 
   const declared = normalizeDeclaredMime(file.type || '');
@@ -122,32 +96,21 @@ export async function validateFileSignature(file: File): Promise<FileSignatureRe
   ) {
     detectedMime = 'image/webp';
   }
-  // WebM / Matroska EBML header: 1A 45 DF A3
-  else if (
-    bytes[0] === 0x1a &&
-    bytes[1] === 0x45 &&
-    bytes[2] === 0xdf &&
-    bytes[3] === 0xa3
-  ) {
-    detectedMime = 'video/webm';
+  // PDF: %PDF-
+  else if (bytes.length >= 5 && readAscii(bytes, 0, 5) === '%PDF-') {
+    detectedMime = 'application/pdf';
   }
-  // ISO BMFF (MP4 / QuickTime / HEIC / HEIF / AVIF): 'ftyp' box at offset 4
+  // ISO BMFF image formats (HEIC / HEIF / AVIF): 'ftyp' box at offset 4
   else if (bytes.length >= 12 && readAscii(bytes, 4, 8) === 'ftyp') {
-    const brand = readAscii(bytes, 8, 12);
-    const brandLower = brand.toLowerCase();
-    if (AVIF_BRANDS.has(brandLower)) {
+    const brand = readAscii(bytes, 8, 12).toLowerCase();
+    if (AVIF_BRANDS.has(brand)) {
       detectedMime = 'image/avif';
-    } else if (HEIC_BRANDS.has(brandLower)) {
-      detectedMime = brandLower === 'mif1' || brandLower === 'msf1' ? 'image/heif' : 'image/heic';
-    } else if (QUICKTIME_BRANDS.has(brandLower)) {
-      detectedMime = 'video/quicktime';
-    } else if (MP4_BRANDS.has(brand) || MP4_BRANDS.has(brandLower) || brandLower.startsWith('iso') || brandLower.startsWith('mp4')) {
-      detectedMime = 'video/mp4';
+    } else if (HEIC_BRANDS.has(brand)) {
+      detectedMime = brand === 'mif1' || brand === 'msf1' ? 'image/heif' : 'image/heic';
     } else {
-      // Unrecognized ftyp brand — reject if declared as non-media
       return {
         valid: false,
-        reason: `Unrecognized media container brand (${brand.trim() || 'unknown'}).`,
+        reason: 'Unsupported media container. Upload a valid JPEG, PNG, WebP, GIF, or AVIF image.',
       };
     }
   }
@@ -155,7 +118,7 @@ export async function validateFileSignature(file: File): Promise<FileSignatureRe
   if (!detectedMime) {
     return {
       valid: false,
-      reason: 'Unsupported or corrupted file format. Upload a valid JPEG, PNG, WebP, GIF, HEIC, AVIF, MP4, MOV, or WebM file.',
+      reason: 'Unsupported or corrupted file format. Upload a valid JPEG, PNG, WebP, GIF, or PDF file.',
     };
   }
 
@@ -169,3 +132,4 @@ export async function validateFileSignature(file: File): Promise<FileSignatureRe
 
   return { valid: true, detectedMime };
 }
+

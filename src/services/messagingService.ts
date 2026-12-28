@@ -180,7 +180,7 @@ export const messagingService = {
     const cleanBody = (input.body ?? '').trim();
     const messageType: MessageTypeDb = input.messageType ?? 'text';
     if (!cleanBody && !input.mediaUrl) {
-      return fail('EMPTY_MESSAGE', 'Write a message or attach an image or video.', 400);
+      return fail('EMPTY_MESSAGE', 'Write a message or attach an image.', 400);
     }
 
     const { data, error } = await client

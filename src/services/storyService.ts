@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '@/lib/supabase';
-import { compressImageFile, extractVideoMetadataAndThumbnail } from '@/lib/media/compression';
+import { compressImageFile } from '@/lib/media/compression';
+import { validateFileSignature } from '@/lib/media/signatureCheck';
 import { buildAttachmentStoragePath, getPublicMediaUrl, validateAttachmentFile } from './attachmentService';
 import { fail, normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
 
@@ -14,7 +15,7 @@ export interface StoryItem {
   storage_path: string;
   media_url: string | null;
   thumbnail_url: string | null;
-  media_type: 'image' | 'video';
+  media_type: 'image';
   caption: string | null;
   duration_sec: number;
   created_at: string;
@@ -46,28 +47,30 @@ export const storyService = {
       from: (t: string) => {
         select: (cols: string) => {
           gt: (col: string, val: string) => {
-            order: (c: string, o: { ascending: boolean }) => {
-              limit: (n: number) => Promise<{
-                data: Array<{
-                  id: string;
-                  author_id: string;
-                  storage_bucket: string;
-                  storage_path: string;
-                  thumbnail_path: string | null;
-                  media_type: 'image' | 'video';
-                  caption: string | null;
-                  duration_sec: number;
-                  created_at: string;
-                  expires_at: string;
-                  profiles?: {
-                    username: string;
-                    display_name: string;
-                    avatar_url: string | null;
-                    is_verified?: boolean;
-                  } | null;
-                }> | null;
-                error: unknown;
-              }>;
+            eq: (col2: string, val2: string) => {
+              order: (c: string, o: { ascending: boolean }) => {
+                limit: (n: number) => Promise<{
+                  data: Array<{
+                    id: string;
+                    author_id: string;
+                    storage_bucket: string;
+                    storage_path: string;
+                    thumbnail_path: string | null;
+                    media_type: 'image';
+                    caption: string | null;
+                    duration_sec: number;
+                    created_at: string;
+                    expires_at: string;
+                    profiles?: {
+                      username: string;
+                      display_name: string;
+                      avatar_url: string | null;
+                      is_verified?: boolean;
+                    } | null;
+                  }> | null;
+                  error: unknown;
+                }>;
+              };
             };
           };
         };
@@ -78,11 +81,12 @@ export const storyService = {
         'id, author_id, storage_bucket, storage_path, thumbnail_path, media_type, caption, duration_sec, created_at, expires_at, profiles:author_id(username, display_name, avatar_url, is_verified)',
       )
       .gt('expires_at', nowIso)
+      .eq('media_type', 'image')
       .order('created_at', { ascending: false })
       .limit(80);
 
     if (error) {
-      return { ok: false, error: normalizeServiceError(error, 'Stories require Migration 007.') };
+      return { ok: false, error: normalizeServiceError(error, 'Unable to load stories.') };
     }
 
     const rows = data ?? [];
@@ -120,7 +124,7 @@ export const storyService = {
         storage_path: row.storage_path,
         media_url: getPublicMediaUrl(row.storage_bucket, row.storage_path),
         thumbnail_url: getPublicMediaUrl(row.storage_bucket, row.thumbnail_path),
-        media_type: row.media_type,
+        media_type: 'image',
         caption: row.caption,
         duration_sec: row.duration_sec || 6,
         created_at: row.created_at,
@@ -169,32 +173,18 @@ export const storyService = {
     const validation = validateAttachmentFile(file, 'stories');
     if (!validation.ok) return validation;
 
+    const sig = await validateFileSignature(file);
+    if (!sig.valid) {
+      return fail('INVALID_FILE_SIGNATURE', sig.reason ?? 'Please choose a valid image file.', 400);
+    }
+
     const { data: userData, error: authErr } = await client.auth.getUser();
     if (authErr || !userData.user) {
       return fail('UNAUTHENTICATED', 'Please sign in to post a story.', 401);
     }
 
-    const isVideo = file.type.startsWith('video/');
-    let fileToUpload = file;
-    let durationSec = 6;
-    let thumbnailPath: string | null = null;
-
-    if (isVideo) {
-      const meta = await extractVideoMetadataAndThumbnail(file);
-      durationSec = Math.min(Math.max(Math.round(meta.durationSec || 10), 3), 30);
-      if (meta.thumbnailBlob) {
-        const tp = buildAttachmentStoragePath(userData.user.id, 'webp');
-        const { error: tErr } = await client.storage.from('stories').upload(tp, meta.thumbnailBlob, {
-          contentType: 'image/webp',
-          upsert: false,
-        });
-        if (!tErr) thumbnailPath = tp;
-      }
-    } else {
-      const compressed = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
-      fileToUpload = compressed.file;
-    }
-
+    const compressed = await compressImageFile(file, { maxDimension: 1280, quality: 0.82 });
+    const fileToUpload = compressed.file;
     const ext = fileToUpload.type === 'image/webp' ? 'webp' : validation.data;
     const path = buildAttachmentStoragePath(userData.user.id, ext);
 
@@ -203,7 +193,7 @@ export const storyService = {
       upsert: false,
     });
     if (uploadErr) {
-      return { ok: false, error: normalizeServiceError(uploadErr, 'Unable to upload story media.') };
+      return { ok: false, error: normalizeServiceError(uploadErr, 'Unable to upload story image.') };
     }
 
     const { data: row, error: dbErr } = await (client as unknown as {
@@ -218,10 +208,10 @@ export const storyService = {
         author_id: userData.user.id,
         storage_bucket: 'stories',
         storage_path: path,
-        thumbnail_path: thumbnailPath,
-        media_type: isVideo ? 'video' : 'image',
+        thumbnail_path: null,
+        media_type: 'image',
         caption: caption?.trim().slice(0, 280) || null,
-        duration_sec: durationSec,
+        duration_sec: 6,
       })
       .select('id')
       .single();

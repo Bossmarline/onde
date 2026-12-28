@@ -15,7 +15,6 @@ import {
   Link2,
   MessageCircle,
   MoreVertical,
-  Play,
   Repeat2,
   Share2,
   ThumbsDown,
@@ -219,7 +218,7 @@ export function LiveFeedCard({
   const isOwnPost = Boolean(user?.id && item.author_id && user.id === item.author_id);
   const isMaskedAnonymous = Boolean(item.is_anonymous && !isOwnPost);
   const mediaList = item.media ?? [];
-  const visualMedia = mediaList.filter((m) => m.media_type === 'image' || m.media_type === 'video');
+  const visualMedia = mediaList.filter((m) => m.media_type === 'image');
   const displayCat = item.category_slug === 'programming' ? 'Coding' : item.category_name;
   const statusMeta = getStatusMeta(item);
   const bountyPoints = Math.max(0, Number(item.bounty_points ?? 0));
@@ -726,34 +725,22 @@ export function LiveFeedCard({
           const m = visualMedia[0];
           if (!m) return null;
           const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
-          const poster = getPublicMediaUrl(m.storage_bucket, m.thumbnail_path);
           if (!url) return null;
           return (
             <div className="mt-3 overflow-hidden rounded-2xl bg-[var(--color-bg-ice)]">
-              {m.media_type === 'video' ? (
-                <video
+              <button
+                type="button"
+                onClick={() => setLightboxIdx(0)}
+                className="block w-full cursor-zoom-in overflow-hidden"
+              >
+                <img
                   src={url}
-                  poster={poster ?? undefined}
-                  controls
-                  preload="metadata"
-                  playsInline
-                  className="max-h-[420px] w-full bg-black object-contain"
+                  alt={m.alt_text ?? item.title}
+                  loading="lazy"
+                  decoding="async"
+                  className="max-h-[420px] w-full object-cover transition-transform duration-300 hover:scale-[1.01] motion-reduce:transition-none"
                 />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setLightboxIdx(0)}
-                  className="block w-full cursor-zoom-in overflow-hidden"
-                >
-                  <img
-                    src={url}
-                    alt={m.alt_text ?? item.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="max-h-[420px] w-full object-cover transition-transform duration-300 hover:scale-[1.01] motion-reduce:transition-none"
-                  />
-                </button>
-              )}
+              </button>
             </div>
           );
         })()}
@@ -762,11 +749,9 @@ export function LiveFeedCard({
           <div className="mt-3 grid grid-cols-3 gap-2">
             {visualMedia.slice(0, 3).map((m, idx) => {
               const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
-              const poster = getPublicMediaUrl(m.storage_bucket, m.thumbnail_path);
-              const src = m.media_type === 'video' ? (poster ?? url) : url;
               const extraCount = visualMedia.length - 3;
               const showOverlay = idx === 2 && extraCount > 0;
-              if (!src) return null;
+              if (!url) return null;
               return (
                 <button
                   key={m.id}
@@ -775,19 +760,12 @@ export function LiveFeedCard({
                   className="group relative aspect-[4/3] w-full cursor-pointer overflow-hidden rounded-2xl bg-[var(--color-bg-ice)]"
                 >
                   <img
-                    src={src}
+                    src={url}
                     alt={m.alt_text ?? `${item.title} attachment ${idx + 1}`}
                     loading="lazy"
                     decoding="async"
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
                   />
-                  {m.media_type === 'video' && !showOverlay && (
-                    <span className="absolute inset-0 flex items-center justify-center bg-black/25">
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-bg-surface)]/90 text-[var(--color-text-primary)] shadow">
-                        <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
-                      </span>
-                    </span>
-                  )}
                   {showOverlay && (
                     <span className="absolute inset-0 flex items-center justify-center bg-slate-950/60 text-lg font-bold text-white">
                       +{extraCount}

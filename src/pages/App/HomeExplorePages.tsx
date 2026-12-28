@@ -586,7 +586,7 @@ export function HomePage() {
                     ? 'Follow contributors in Explore to build your personalized following stream.'
                     : activeCategorySlug
                       ? 'Try switching back to For You or publish the first problem in this category.'
-                      : 'Publish a real problem, question, photo, video, or poll for the community to solve together.'
+                      : 'Publish a real problem, question, photo, or poll for the community to solve together.'
               }
               action={
                 <div className="flex flex-wrap justify-center gap-2">

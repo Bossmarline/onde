@@ -4,7 +4,6 @@ import { fail, normalizeServiceError, notConfiguredResult, ok, type ServiceResul
 
 export interface FeedDefaultsPrefs {
   default_mode: string;
-  autoplay_videos: boolean;
   compact_mode: boolean;
 }
 
@@ -52,7 +51,6 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   allow_message_requests: true,
   feed_defaults: {
     default_mode: 'for_you',
-    autoplay_videos: false,
     compact_mode: false,
   },
   content_prefs: {
@@ -104,7 +102,6 @@ function mergePrefs(raw?: Partial<Record<string, unknown>> | null): UserPreferen
         typeof fd.default_mode === 'string'
           ? fd.default_mode
           : DEFAULT_USER_PREFERENCES.feed_defaults.default_mode,
-      autoplay_videos: Boolean(fd.autoplay_videos),
       compact_mode: Boolean(fd.compact_mode),
     },
     content_prefs: {

@@ -33,19 +33,18 @@ export function MediaLightbox({ media, initialIndex, onClose }: MediaLightboxPro
   const current = media[index];
   if (!current) return null;
   const url = getPublicMediaUrl(current.storage_bucket, current.storage_path);
-  const poster = getPublicMediaUrl(current.storage_bucket, current.thumbnail_path);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Media viewer"
+      aria-label="Image viewer"
       onClick={onClose}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/92 p-4 backdrop-blur-md"
     >
       <button
         type="button"
-        aria-label="Close media viewer"
+        aria-label="Close image viewer"
         onClick={onClose}
         className="absolute right-4 top-4 z-10 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
       >
@@ -67,19 +66,10 @@ export function MediaLightbox({ media, initialIndex, onClose }: MediaLightboxPro
       )}
 
       <div onClick={(e) => e.stopPropagation()} className="flex max-h-[90dvh] max-w-[92vw] items-center justify-center">
-        {current.media_type === 'video' && url ? (
-          <video
-            src={url}
-            poster={poster ?? undefined}
-            controls
-            autoPlay
-            playsInline
-            className="max-h-[85dvh] max-w-full rounded-2xl"
-          />
-        ) : url ? (
+        {url ? (
           <img
             src={url}
-            alt={current.alt_text ?? 'Post attachment'}
+            alt={current.alt_text ?? 'Post image'}
             className="max-h-[85dvh] max-w-full rounded-2xl object-contain"
           />
         ) : null}

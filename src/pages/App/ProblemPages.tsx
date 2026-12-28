@@ -439,7 +439,6 @@ interface LocalMediaItem {
   id: string;
   file: File;
   previewUrl: string;
-  isVideo: boolean;
   progress: number;
 }
 
@@ -643,13 +642,9 @@ export function CreateProblemPage() {
   const handleAddMedia = (files: FileList | null) => {
     if (!files) return;
     const next: LocalMediaItem[] = [];
-    for (const file of Array.from(files).slice(0, 6 - mediaItems.length)) {
-      if (
-        !file.type.startsWith('image/') &&
-        !file.type.startsWith('video/') &&
-        file.type !== 'application/pdf'
-      ) {
-        push({ variant: 'error', title: 'Unsupported file', description: `${file.name} is not an image, video, or PDF.` });
+    for (const file of Array.from(files).slice(0, 10 - mediaItems.length)) {
+      if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+        push({ variant: 'error', title: 'Unsupported file', description: `${file.name} is not a supported image (JPEG, PNG, WebP, GIF, AVIF) or PDF.` });
         continue;
       }
       const previewUrl = URL.createObjectURL(file);
@@ -658,7 +653,6 @@ export function CreateProblemPage() {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         file,
         previewUrl,
-        isVideo: file.type.startsWith('video/'),
         progress: 0,
       });
     }
@@ -803,13 +797,11 @@ export function CreateProblemPage() {
     const derivedType =
       enablePoll && pollQuestion.trim()
         ? 'poll'
-        : mediaItems.some((m) => m.isVideo)
-          ? 'video'
-          : mediaItems.length > 1
-            ? 'multi_image'
-            : mediaItems.length === 1
-              ? 'image'
-              : 'problem';
+        : mediaItems.length > 1
+          ? 'multi_image'
+          : mediaItems.length === 1
+            ? 'image'
+            : 'problem';
 
     const payload = {
       title: title.trim(),
@@ -818,7 +810,7 @@ export function CreateProblemPage() {
       communityId: communityId || null,
       status: targetStatus,
       visibility,
-      postType: derivedType as 'problem' | 'image' | 'video' | 'multi_image' | 'poll',
+      postType: derivedType as 'problem' | 'image' | 'multi_image' | 'poll',
       links,
       isAnonymous,
       bountyPoints: safeBounty,
@@ -844,12 +836,12 @@ export function CreateProblemPage() {
       await tagService.attachTags(problemId, parsedTags);
     }
 
-    // Upload real compressed images / videos to post-media bucket
+    // Upload real compressed images to post-media bucket
     if (mediaItems.length > 0) {
       for (let i = 0; i < mediaItems.length; i++) {
         const m = mediaItems[i];
         if (!m) continue;
-        setUploadStatus(`Uploading media ${i + 1} of ${mediaItems.length}...`);
+        setUploadStatus(`Uploading image ${i + 1} of ${mediaItems.length}...`);
         const upRes = await attachmentService.uploadPostMedia(problemId, m.file, i, (pct) => {
           setMediaItems((prev) => prev.map((x) => (x.id === m.id ? { ...x, progress: pct } : x)));
         });
@@ -917,7 +909,7 @@ export function CreateProblemPage() {
             {draftId ? 'Edit Draft' : 'Create'}
           </h1>
           <p className="text-sm text-[var(--color-text-secondary)]">
-            Share a real problem, links, photos, video, poll, or 24-hour story.
+            Share a real problem, links, photos, poll, or 24-hour story.
           </p>
         </div>
 
@@ -992,11 +984,15 @@ export function CreateProblemPage() {
           <input
             ref={storyInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
             className="sr-only"
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (!f) return;
+              if (!f.type.startsWith('image/')) {
+                push({ variant: 'error', title: 'Images only', description: 'Stories support JPEG, PNG, WebP, GIF, and AVIF images (max 10 MB).' });
+                return;
+              }
               if (storyPreview) URL.revokeObjectURL(storyPreview);
               const u = URL.createObjectURL(f);
               urlsRef.current.push(u);
@@ -1012,16 +1008,12 @@ export function CreateProblemPage() {
               className="flex h-64 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-muted)] hover:border-[var(--color-accent-blue)] hover:bg-[var(--color-accent-blue-soft)]"
             >
               <Upload className="h-7 w-7 text-[var(--color-accent-blue)]" aria-hidden="true" />
-              <span className="text-sm font-semibold text-[var(--color-text-primary)]">Upload photo or video story</span>
-              <span className="text-xs text-[var(--color-text-muted)]">JPEG, PNG, WebP, MP4, WebM • max 25 MB</span>
+              <span className="text-sm font-semibold text-[var(--color-text-primary)]">Upload photo story</span>
+              <span className="text-xs text-[var(--color-text-muted)]">JPEG, PNG, WebP, GIF, AVIF • max 10 MB</span>
             </button>
           ) : (
             <div className="relative overflow-hidden rounded-2xl bg-black">
-              {storyFile?.type.startsWith('video/') ? (
-                <video src={storyPreview} controls className="max-h-96 w-full object-contain" />
-              ) : (
-                <img src={storyPreview} alt="Story preview" className="max-h-96 w-full object-contain" />
-              )}
+              <img src={storyPreview} alt="Story preview" className="max-h-96 w-full object-contain" />
               <button
                 type="button"
                 aria-label="Remove story media"
@@ -1244,16 +1236,16 @@ export function CreateProblemPage() {
                 )}
               </div>
 
-              {/* Real Media Upload Area */}
+              {/* Real Image Upload Area */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-[var(--color-text-primary)]">Images &amp; Video (optional)</span>
-                  <span className="text-xs text-[var(--color-text-muted)]">{mediaItems.length}/6 files • Auto-compressed</span>
+                  <span className="text-sm font-medium text-[var(--color-text-primary)]">Images &amp; PDF (optional)</span>
+                  <span className="text-xs text-[var(--color-text-muted)]">{mediaItems.length}/10 files • Max 10 MB • Auto-compressed</span>
                 </div>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf"
                   multiple
                   className="sr-only"
                   onChange={(e) => handleAddMedia(e.target.files)}
@@ -1262,11 +1254,7 @@ export function CreateProblemPage() {
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {mediaItems.map((m) => (
                       <div key={m.id} className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[var(--color-bg-ice)]">
-                        {m.isVideo ? (
-                          <video src={m.previewUrl} className="h-full w-full object-cover" />
-                        ) : (
-                          <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
-                        )}
+                        <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
                         {m.progress > 0 && m.progress < 100 && (
                           <div className="absolute inset-x-0 bottom-0 bg-black/60 p-1">
                             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/30">
@@ -1292,11 +1280,11 @@ export function CreateProblemPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    disabled={mediaItems.length >= 6}
+                    disabled={mediaItems.length >= 10}
                     onClick={() => fileInputRef.current?.click()}
                     className="min-h-[44px] sm:min-h-[36px]"
                   >
-                    <ImagePlus className="h-4 w-4" aria-hidden="true" /> Add Photo / Video
+                    <ImagePlus className="h-4 w-4" aria-hidden="true" /> Add Image / PDF
                   </Button>
                 </div>
               </div>
@@ -1370,11 +1358,7 @@ export function CreateProblemPage() {
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {mediaItems.map((m) => (
                       <div key={m.id} className="aspect-[4/3] overflow-hidden rounded-xl bg-[var(--color-bg-ice)]">
-                        {m.isVideo ? (
-                          <video src={m.previewUrl} className="h-full w-full object-cover" />
-                        ) : (
-                          <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
-                        )}
+                        <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
                       </div>
                     ))}
                   </div>
@@ -1601,6 +1585,8 @@ interface DetailProblem {
   bounty_points?: number;
   links?: unknown;
   accepted_solution_id: string | null;
+  comments_locked?: boolean;
+  solutions_disabled?: boolean;
   created_at: string;
   profiles?: { username: string; display_name: string; avatar_url: string | null; is_verified?: boolean } | null;
   categories?: { name: string; slug: string } | null;
@@ -1809,31 +1795,22 @@ function SolutionCardItem({
 
       {media.length > 0 && (
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {media.map((m, idx) => {
-            const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
-            const poster = getPublicMediaUrl(m.storage_bucket, m.thumbnail_path);
-            if (!url) return null;
-            return m.media_type === 'video' ? (
-              <video
-                key={m.id}
-                src={url}
-                poster={poster ?? undefined}
-                controls
-                preload="metadata"
-                playsInline
-                className="max-h-56 w-full rounded-xl bg-black object-contain"
-              />
-            ) : (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onOpenMedia(media, idx)}
-                className="aspect-[4/3] cursor-zoom-in overflow-hidden rounded-xl bg-[var(--color-bg-ice)]"
-              >
-                <img src={url} alt={m.alt_text ?? solution.title} className="h-full w-full object-cover" />
-              </button>
-            );
-          })}
+          {media
+            .filter((m) => m.media_type === 'image')
+            .map((m, idx) => {
+              const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
+              if (!url) return null;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onOpenMedia(media.filter((x) => x.media_type === 'image'), idx)}
+                  className="aspect-[4/3] cursor-zoom-in overflow-hidden rounded-xl bg-[var(--color-bg-ice)]"
+                >
+                  <img src={url} alt={m.alt_text ?? solution.title} className="h-full w-full object-cover" />
+                </button>
+              );
+            })}
         </div>
       )}
 
@@ -2185,7 +2162,7 @@ export function ProblemDetailPage() {
         client
           .from('problems')
           .select(
-            'id, author_id, category_id, community_id, title, description, status, visibility, is_anonymous, bounty_points, links, accepted_solution_id, created_at, profiles:author_id(username, display_name, avatar_url, is_verified), categories:category_id(name, slug), problem_tags(tags(name, slug))',
+            'id, author_id, category_id, community_id, title, description, status, visibility, is_anonymous, bounty_points, links, accepted_solution_id, comments_locked, solutions_disabled, created_at, profiles:author_id(username, display_name, avatar_url, is_verified), categories:category_id(name, slug), problem_tags(tags(name, slug))',
           )
           .eq('id', id)
           .is('deleted_at', null)
@@ -2426,8 +2403,8 @@ export function ProblemDetailPage() {
     if (!files) return;
     const next: LocalMediaItem[] = [];
     for (const file of Array.from(files).slice(0, 4 - solMediaFiles.length)) {
-      if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
-        push({ variant: 'error', title: 'Unsupported file', description: 'Solutions support images and MP4/WebM videos.' });
+      if (!file.type.startsWith('image/')) {
+        push({ variant: 'error', title: 'Unsupported file', description: 'Solutions support JPEG, PNG, WebP, GIF, or AVIF images.' });
         continue;
       }
       const previewUrl = URL.createObjectURL(file);
@@ -2436,7 +2413,6 @@ export function ProblemDetailPage() {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         file,
         previewUrl,
-        isVideo: file.type.startsWith('video/'),
         progress: 0,
       });
     }
@@ -2708,7 +2684,7 @@ export function ProblemDetailPage() {
   const authorName = problem.profiles?.display_name ?? authorUsername;
   const categoryName = problem.categories?.name ?? 'General';
   const categorySlug = problem.categories?.slug ?? 'general';
-  const visualMedia = media.filter((m) => m.media_type === 'image' || m.media_type === 'video');
+  const visualMedia = media.filter((m) => m.media_type === 'image');
   const bountyPoints = Math.max(0, Number(problem.bounty_points ?? 0));
   const safeLinks = Array.isArray(problem.links)
     ? (problem.links as Array<{ url?: string; label?: string }>)
@@ -2871,24 +2847,13 @@ export function ProblemDetailPage() {
             </div>
           )}
 
-          {/* Real uploaded media gallery */}
+          {/* Real uploaded image gallery */}
           {visualMedia.length > 0 && (
             <div className={cn('mt-4 grid gap-2.5', visualMedia.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
               {visualMedia.map((m, idx) => {
                 const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
-                const poster = getPublicMediaUrl(m.storage_bucket, m.thumbnail_path);
                 if (!url) return null;
-                return m.media_type === 'video' ? (
-                  <video
-                    key={m.id}
-                    src={url}
-                    poster={poster ?? undefined}
-                    controls
-                    preload="metadata"
-                    playsInline
-                    className="max-h-[480px] w-full rounded-2xl bg-black object-contain"
-                  />
-                ) : (
+                return (
                   <button
                     key={m.id}
                     type="button"
@@ -3089,7 +3054,14 @@ export function ProblemDetailPage() {
             </div>
           )}
 
-          {/* Rich Solution Composer with Image/Video Uploads */}
+          {/* Rich Solution Composer with Image Uploads */}
+          {problem.solutions_disabled ? (
+            <div className="border-t border-[var(--color-border-subtle)] pt-4">
+              <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-4 py-3 text-sm text-[var(--color-text-secondary)]">
+                New solutions are currently disabled by moderators for this post.
+              </div>
+            </div>
+          ) : (
           <form
             onSubmit={(e) => void handleSubmitSolution(e)}
             className="flex flex-col gap-2.5 border-t border-[var(--color-border-subtle)] pt-4"
@@ -3116,7 +3088,7 @@ export function ProblemDetailPage() {
             <input
               ref={solFileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
               multiple
               className="sr-only"
               onChange={(e) => handleAddSolutionMedia(e.target.files)}
@@ -3126,11 +3098,7 @@ export function ProblemDetailPage() {
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {solMediaFiles.map((m) => (
                   <div key={m.id} className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[var(--color-bg-ice)]">
-                    {m.isVideo ? (
-                      <video src={m.previewUrl} className="h-full w-full object-cover" />
-                    ) : (
-                      <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
-                    )}
+                    <img src={m.previewUrl} alt={m.file.name} className="h-full w-full object-cover" />
                     {m.progress > 0 && m.progress < 100 && (
                       <div className="absolute inset-x-0 bottom-0 bg-black/60 p-1">
                         <div className="h-1 w-full overflow-hidden rounded-full bg-white/30">
@@ -3164,7 +3132,7 @@ export function ProblemDetailPage() {
                 className="min-h-[40px] sm:min-h-[34px]"
               >
                 <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                Add Image / Video ({solMediaFiles.length}/4)
+                Add Image ({solMediaFiles.length}/4)
               </Button>
               <Button
                 type="submit"
@@ -3176,11 +3144,16 @@ export function ProblemDetailPage() {
               </Button>
             </div>
           </form>
+          )}
         </section>
 
         {/* Real Hydrated Realtime Comments */}
         <div className="cs-surface rounded-[24px] p-5">
-          <RealCommentsSection problemId={problem.id} problemAuthorId={problem.author_id} />
+          <RealCommentsSection
+            problemId={problem.id}
+            problemAuthorId={problem.author_id}
+            commentsLocked={Boolean(problem.comments_locked)}
+          />
         </div>
       </div>
 

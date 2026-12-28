@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Award, CheckCircle2, Download, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Award, CheckCircle2, Download, ExternalLink, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import {
   adminService,
   exportRowsToCsv,
@@ -11,17 +12,20 @@ import {
   type AdminSolutionRow,
   type AdminUserRow,
 } from '@/services';
-import { Badge, Button, Card, EmptyState, Input, Skeleton, useToast } from '@/components/ui';
+import { Badge, Button, Card, ConfirmationDialog, EmptyState, Input, Skeleton, useToast } from '@/components/ui';
 import { formatRelativeTime } from '@/lib/utilities';
+
+const REPORT_FILTERS = ['open', 'resolved', 'dismissed', 'all'] as const;
 
 export function AdminReportsPage() {
   const { push } = useToast();
   const [reports, setReports] = useState<AdminReportRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<(typeof REPORT_FILTERS)[number]>('open');
   const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
-    const res = await adminService.listReports(80);
+    const res = await adminService.listReports(100);
     if (res.ok) setReports(res.data);
     setLoading(false);
   }, []);
@@ -45,55 +49,95 @@ export function AdminReportsPage() {
     void load();
   };
 
+  const filtered = reports.filter((r) => statusFilter === 'all' || r.status === statusFilter);
+
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Reports &amp; Content Moderation</h1>
-        <p className="text-sm text-[var(--color-text-secondary)]">
-          Review spam, harassment, copyright, fake info, and impersonation reports.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">Reports &amp; Content Moderation</h1>
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Review spam, harassment, copyright, fake info, and impersonation reports.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {REPORT_FILTERS.map((f) => (
+            <Button
+              key={f}
+              size="sm"
+              variant={statusFilter === f ? 'primary' : 'secondary'}
+              onClick={() => setStatusFilter(f)}
+              className="capitalize"
+            >
+              {f}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
         <Skeleton className="h-48 rounded-2xl" />
-      ) : reports.length === 0 ? (
-        <EmptyState title="No reports in queue" description="Community moderation reports appear here." />
+      ) : filtered.length === 0 ? (
+        <EmptyState title="No reports in this queue" description="Community moderation reports matching this filter appear here." />
       ) : (
         <div className="flex flex-col gap-3">
-          {reports.map((r) => (
-            <Card key={r.id} padding="md" className="flex flex-col gap-3 rounded-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Badge tone={r.status === 'open' ? 'amber' : r.status === 'resolved' ? 'success' : 'neutral'}>
-                    {r.status}
-                  </Badge>
-                  <span className="text-sm font-bold text-[#0F1E33]">
-                    {r.target_type} ({r.target_id.slice(0, 8)})
-                  </span>
+          {filtered.map((r) => {
+            const inspectHref =
+              r.target_type === 'problem'
+                ? `/problem/${r.target_id}`
+                : r.target_type === 'profile'
+                  ? '/admin/users'
+                  : r.target_type === 'solution'
+                    ? '/admin/solutions'
+                    : r.target_type === 'comment'
+                      ? '/admin/comments'
+                      : null;
+            return (
+              <Card key={r.id} padding="md" className="flex flex-col gap-3 rounded-2xl">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={r.status === 'open' ? 'amber' : r.status === 'resolved' ? 'success' : 'neutral'}>
+                      {r.status}
+                    </Badge>
+                    <span className="text-sm font-bold text-[var(--color-text-primary)]">
+                      {r.target_type} ({r.target_id.slice(0, 8)})
+                    </span>
+                    {inspectHref && (
+                      <Link
+                        to={inspectHref}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-blue)] hover:underline"
+                      >
+                        Inspect <ExternalLink className="h-3 w-3" />
+                      </Link>
+                    )}
+                  </div>
+                  <span className="text-xs text-[var(--color-text-muted)]">{formatRelativeTime(r.created_at)}</span>
                 </div>
-                <span className="text-xs text-[var(--color-text-muted)]">{formatRelativeTime(r.created_at)}</span>
-              </div>
-              <p className="text-sm text-[var(--color-text-primary)]">{r.reason}</p>
-              {r.details && <p className="text-xs text-[var(--color-text-secondary)]">{r.details}</p>}
-              {r.status === 'open' && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <input
-                    type="text"
-                    value={notes[r.id] ?? ''}
-                    onChange={(e) => setNotes((p) => ({ ...p, [r.id]: e.target.value }))}
-                    placeholder="Moderator note..."
-                    className="h-8.5 flex-1 rounded-full border border-[var(--color-border-subtle)] bg-white px-3 text-xs focus:border-[#1D6BFF] focus:outline-none"
-                  />
-                  <Button size="sm" variant="solve" onClick={() => void resolve(r.id, 'resolved')}>
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Resolve
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => void resolve(r.id, 'dismissed')}>
-                    <XCircle className="h-3.5 w-3.5" /> Dismiss
-                  </Button>
-                </div>
-              )}
-            </Card>
-          ))}
+                <p className="text-sm text-[var(--color-text-primary)]">{r.reason}</p>
+                {r.details && <p className="text-xs text-[var(--color-text-secondary)]">{r.details}</p>}
+                {r.moderator_notes && (
+                  <p className="text-xs italic text-[var(--color-text-muted)]">Note: {r.moderator_notes}</p>
+                )}
+                {r.status === 'open' && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={notes[r.id] ?? ''}
+                      onChange={(e) => setNotes((p) => ({ ...p, [r.id]: e.target.value }))}
+                      placeholder="Moderator note..."
+                      className="h-8.5 flex-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+                    />
+                    <Button size="sm" variant="solve" onClick={() => void resolve(r.id, 'resolved')}>
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Resolve
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => void resolve(r.id, 'dismissed')}>
+                      <XCircle className="h-3.5 w-3.5" /> Dismiss
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>
@@ -241,6 +285,11 @@ export function AdminTrashPage() {
   const [solutions, setSolutions] = useState<AdminSolutionRow[]>([]);
   const [comments, setComments] = useState<AdminCommentRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [purgeTarget, setPurgeTarget] = useState<{
+    type: 'problem' | 'solution' | 'comment';
+    id: string;
+    label: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     const [p, s, c] = await Promise.all([
@@ -274,7 +323,7 @@ export function AdminTrashPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Trash &amp; Recovery</h1>
+        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">Trash &amp; Recovery</h1>
         <p className="text-sm text-[var(--color-text-secondary)]">
           Restore soft-deleted posts, solutions, and comments or permanently purge them.
         </p>
@@ -290,13 +339,17 @@ export function AdminTrashPage() {
             <Card key={p.id} padding="md" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl">
               <div>
                 <Badge tone="rose">Post</Badge>
-                <span className="ml-2 text-sm font-semibold text-[#0F1E33]">{p.title}</span>
+                <span className="ml-2 text-sm font-semibold text-[var(--color-text-primary)]">{p.title}</span>
               </div>
               <div className="flex gap-2">
                 <Button size="sm" variant="solve" onClick={() => void act('problem', p.id, 'restore')}>
                   <RotateCcw className="h-3.5 w-3.5" /> Restore
                 </Button>
-                <Button size="sm" variant="danger" onClick={() => void act('problem', p.id, 'purge')}>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => setPurgeTarget({ type: 'problem', id: p.id, label: p.title })}
+                >
                   Purge
                 </Button>
               </div>
@@ -306,25 +359,56 @@ export function AdminTrashPage() {
             <Card key={s.id} padding="md" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl">
               <div>
                 <Badge tone="amber">Solution</Badge>
-                <span className="ml-2 text-sm font-semibold text-[#0F1E33]">{s.title}</span>
+                <span className="ml-2 text-sm font-semibold text-[var(--color-text-primary)]">{s.title}</span>
               </div>
               <div className="flex gap-2">
                 <Button size="sm" variant="solve" onClick={() => void act('solution', s.id, 'restore')}>Restore</Button>
-                <Button size="sm" variant="danger" onClick={() => void act('solution', s.id, 'purge')}>Purge</Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => setPurgeTarget({ type: 'solution', id: s.id, label: s.title })}
+                >
+                  Purge
+                </Button>
               </div>
             </Card>
           ))}
           {comments.map((c) => (
             <Card key={c.id} padding="md" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl">
-              <p className="min-w-0 truncate text-sm text-[#0F1E33]">{c.content}</p>
+              <p className="min-w-0 truncate text-sm text-[var(--color-text-primary)]">{c.content}</p>
               <div className="flex gap-2">
                 <Button size="sm" variant="solve" onClick={() => void act('comment', c.id, 'restore')}>Restore</Button>
-                <Button size="sm" variant="danger" onClick={() => void act('comment', c.id, 'purge')}>Purge</Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => setPurgeTarget({ type: 'comment', id: c.id, label: c.content.slice(0, 60) })}
+                >
+                  Purge
+                </Button>
               </div>
             </Card>
           ))}
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(purgeTarget)}
+        onCancel={() => setPurgeTarget(null)}
+        onConfirm={() => {
+          if (!purgeTarget) return;
+          const target = purgeTarget;
+          setPurgeTarget(null);
+          void act(target.type, target.id, 'purge');
+        }}
+        title="Permanently Purge Item?"
+        description={
+          purgeTarget
+            ? `This permanently deletes "${purgeTarget.label}" from PostgreSQL and cannot be undone.`
+            : ''
+        }
+        confirmLabel="Purge Forever"
+        destructive
+      />
     </div>
   );
 }

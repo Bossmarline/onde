@@ -10,7 +10,12 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { adminService, exportRowsToCsv, type AdminUserRow } from '@/services';
+import {
+  adminService,
+  exportRowsToCsv,
+  type AdminUserDetails,
+  type AdminUserRow,
+} from '@/services';
 import { useAuth } from '@/hooks/useAuth';
 import { VerifiedBadge } from '@/components/social';
 import {
@@ -19,6 +24,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmationDialog,
   Dialog,
   EmptyState,
   Input,
@@ -29,6 +35,7 @@ import {
 import { formatRelativeTime } from '@/lib/utilities';
 
 const FILTERS = ['all', 'active', 'verified', 'suspended', 'banned', 'deleted'] as const;
+type ModalTab = 'controls' | 'posts' | 'solutions' | 'comments' | 'history' | 'activity';
 
 export function AdminUsersPage() {
   const { user: currentUser } = useAuth();
@@ -39,17 +46,25 @@ export function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<AdminUserRow | null>(null);
+  const [modalTab, setModalTab] = useState<ModalTab>('controls');
+  const [details, setDetails] = useState<AdminUserDetails | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
   const [reason, setReason] = useState('');
   const [suspendDays, setSuspendDays] = useState(7);
   const [editName, setEditName] = useState('');
   const [editBio, setEditBio] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pendingDanger, setPendingDanger] = useState<{
+    target: AdminUserRow;
+    action: 'ban' | 'delete_account';
+  } | null>(null);
 
   const load = useCallback(async () => {
     const res = await adminService.listUsers({ search, filter, limit: 80 });
     if (res.ok) {
       setUsers(res.data);
       setError(null);
+      setSelected((prev) => (prev ? (res.data.find((u) => u.id === prev.id) ?? prev) : null));
     } else {
       setError(res.error.message);
     }
@@ -60,6 +75,18 @@ export function AdminUsersPage() {
     const t = window.setTimeout(() => void load(), 150);
     return () => window.clearTimeout(t);
   }, [load]);
+
+  const openUserModal = async (u: AdminUserRow) => {
+    setSelected(u);
+    setModalTab('controls');
+    setEditName(u.display_name);
+    setEditBio(u.bio ?? '');
+    setDetails(null);
+    setDetailsLoading(true);
+    const res = await adminService.getUserDetails(u.id);
+    if (res.ok) setDetails(res.data);
+    setDetailsLoading(false);
+  };
 
   const runAction = async (
     target: AdminUserRow,
@@ -76,8 +103,15 @@ export function AdminUsersPage() {
       | 'edit_profile'
       | 'delete_account',
   ) => {
-    if (action === 'delete_account' && target.id === currentUser?.id) {
-      push({ variant: 'error', title: 'Blocked', description: 'Cannot delete your own owner account.' });
+    if (
+      (action === 'suspend' || action === 'ban' || action === 'delete_account') &&
+      target.id === currentUser?.id
+    ) {
+      push({
+        variant: 'error',
+        title: 'Blocked',
+        description: 'Cannot suspend, ban, or delete your own owner account.',
+      });
       return;
     }
     setBusy(true);
@@ -100,20 +134,26 @@ export function AdminUsersPage() {
     if (action === 'delete_account') setSelected(null);
   };
 
+  const isOwnerTarget = Boolean(selected && currentUser?.id && selected.id === currentUser.id);
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">User Management</h1>
+          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+            User Management
+          </h1>
           <p className="text-sm text-[var(--color-text-secondary)]">
-            Search, inspect, verify, warn, suspend, ban, restrict, or delete accounts.
+            Search, inspect posts/activity/reputation, manually verify, warn, suspend, ban, restrict, or delete accounts.
           </p>
         </div>
         <Button
           size="sm"
           variant="secondary"
           disabled={users.length === 0}
-          onClick={() => exportRowsToCsv('crowdsolve-users.csv', users as unknown as Array<Record<string, unknown>>)}
+          onClick={() =>
+            exportRowsToCsv('crowdsolve-users.csv', users as unknown as Array<Record<string, unknown>>)
+          }
         >
           Export CSV
         </Button>
@@ -127,7 +167,7 @@ export function AdminUsersPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by username, name, or User ID..."
-            className="h-9.5 w-full rounded-full border border-[var(--color-border-subtle)] bg-white pl-9 pr-4 text-sm focus:border-[#1D6BFF] focus:outline-none"
+            className="h-9.5 w-full rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] pl-9 pr-4 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -137,7 +177,9 @@ export function AdminUsersPage() {
               type="button"
               onClick={() => setFilter(f)}
               className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${
-                filter === f ? 'bg-[#1D6BFF] text-white' : 'bg-white text-[var(--color-text-secondary)]'
+                filter === f
+                  ? 'bg-[var(--color-accent-blue)] text-white'
+                  : 'bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)]'
               }`}
             >
               {f}
@@ -156,7 +198,7 @@ export function AdminUsersPage() {
         <Card padding="none" className="overflow-hidden rounded-2xl">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] text-left text-sm">
-              <thead className="border-b border-[var(--color-border-subtle)] bg-[#F7FAFF] text-xs text-[var(--color-text-muted)]">
+              <thead className="border-b border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)] text-xs text-[var(--color-text-muted)]">
                 <tr>
                   <th className="px-4 py-3 font-semibold">User</th>
                   <th className="px-3 py-3 font-semibold">Status</th>
@@ -168,12 +210,12 @@ export function AdminUsersPage() {
               </thead>
               <tbody className="divide-y divide-[var(--color-border-subtle)]">
                 {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-[#F9FBFF]">
+                  <tr key={u.id} className="hover:bg-[var(--color-bg-ice)]/50">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         <Avatar name={u.display_name} src={u.avatar_url ?? undefined} size="sm" />
                         <div className="min-w-0">
-                          <p className="flex items-center gap-1 font-semibold text-[#0F1E33]">
+                          <p className="flex items-center gap-1 font-semibold text-[var(--color-text-primary)]">
                             <span className="truncate">{u.display_name}</span>
                             {u.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
                           </p>
@@ -204,23 +246,15 @@ export function AdminUsersPage() {
                     <td className="px-3 py-3 text-xs text-[var(--color-text-secondary)]">
                       {u.posts_count}p • {u.solutions_count}s • {u.comments_count}c
                     </td>
-                    <td className="px-3 py-3 font-semibold tabular-nums text-[#1D6BFF]">
+                    <td className="px-3 py-3 font-semibold tabular-nums text-[var(--color-accent-blue)]">
                       {u.reputation}
                     </td>
                     <td className="px-3 py-3 text-xs text-[var(--color-text-muted)]">
                       {formatRelativeTime(u.created_at)}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setSelected(u);
-                          setEditName(u.display_name);
-                          setEditBio(u.bio ?? '');
-                        }}
-                      >
-                        Controls
+                      <Button size="sm" variant="secondary" onClick={() => void openUserModal(u)}>
+                        Inspect &amp; Manage
                       </Button>
                     </td>
                   </tr>
@@ -236,99 +270,311 @@ export function AdminUsersPage() {
         onClose={() => setSelected(null)}
         title={selected ? `Manage @${selected.username}` : 'Manage User'}
         description={selected ? `User ID: ${selected.id}` : undefined}
-        className="max-w-xl"
+        className="max-w-2xl"
       >
         {selected && (
           <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F4F8FF] p-3 text-center text-xs">
+            <div className="grid grid-cols-4 gap-2 rounded-xl bg-[var(--color-bg-ice)] p-3 text-center text-xs">
               <div>
-                <p className="font-bold text-[#0F1E33]">{selected.followers_count}</p>
+                <p className="font-bold text-[var(--color-text-primary)]">{selected.followers_count}</p>
                 <p className="text-[var(--color-text-muted)]">Followers</p>
               </div>
               <div>
-                <p className="font-bold text-[#0F1E33]">{selected.following_count}</p>
+                <p className="font-bold text-[var(--color-text-primary)]">{selected.following_count}</p>
                 <p className="text-[var(--color-text-muted)]">Following</p>
               </div>
               <div>
-                <p className="font-bold text-[#1D6BFF]">{selected.reputation}</p>
+                <p className="font-bold text-[var(--color-accent-blue)]">{selected.reputation}</p>
                 <p className="text-[var(--color-text-muted)]">Reputation</p>
+              </div>
+              <div>
+                <p className="font-bold text-[var(--color-text-primary)]">{selected.warn_count}</p>
+                <p className="text-[var(--color-text-muted)]">Warnings</p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Input label="Display name" value={editName} onChange={(e) => setEditName(e.target.value)} />
-              <Input
-                label="Suspend days"
-                type="number"
-                min={1}
-                max={365}
-                value={String(suspendDays)}
-                onChange={(e) => setSuspendDays(Number(e.target.value) || 7)}
-              />
-            </div>
-            <Textarea label="Bio" value={editBio} onChange={(e) => setEditBio(e.target.value)} rows={2} />
-            <Input
-              label="Action reason (recorded in Audit Log)"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Repeated spam violation"
-            />
-
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" loading={busy} onClick={() => void runAction(selected, 'edit_profile')}>
-                Save Profile
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={busy}
-                onClick={() => void runAction(selected, selected.is_verified ? 'unverify' : 'verify')}
-              >
-                <BadgeCheck className="h-3.5 w-3.5" /> {selected.is_verified ? 'Remove Badge' : 'Verify Badge'}
-              </Button>
-              <Button size="sm" variant="secondary" loading={busy} onClick={() => void runAction(selected, 'warn')}>
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-500" /> Warn
-              </Button>
-              <Button size="sm" variant="secondary" loading={busy} onClick={() => void runAction(selected, 'toggle_post')}>
-                {selected.can_post ? 'Block Posting' : 'Allow Posting'}
-              </Button>
-              <Button size="sm" variant="secondary" loading={busy} onClick={() => void runAction(selected, 'toggle_comment')}>
-                <MessageSquareOff className="h-3.5 w-3.5" /> {selected.can_comment ? 'Block Comments' : 'Allow Comments'}
-              </Button>
-              <Button size="sm" variant="secondary" loading={busy} onClick={() => void runAction(selected, 'toggle_message')}>
-                {selected.can_message ? 'Block DMs' : 'Allow DMs'}
-              </Button>
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+              {(
+                [
+                  ['controls', 'Controls'],
+                  ['posts', `Posts (${selected.posts_count})`],
+                  ['solutions', `Solutions (${selected.solutions_count})`],
+                  ['comments', `Comments (${selected.comments_count})`],
+                  ['history', 'Warnings & Rep'],
+                  ['activity', 'Activity'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setModalTab(key)}
+                  className={`shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold ${
+                    modalTab === key
+                      ? 'bg-[var(--color-accent-blue)] text-white'
+                      : 'bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
-            <div className="flex flex-wrap gap-2 border-t border-[var(--color-border-subtle)] pt-3">
-              {selected.account_status === 'banned' || selected.is_suspended ? (
-                <Button size="sm" variant="solve" loading={busy} onClick={() => void runAction(selected, 'unban')}>
-                  <UserCheck className="h-3.5 w-3.5" /> Restore / Unban
-                </Button>
-              ) : (
-                <>
-                  <Button size="sm" variant="secondary" loading={busy} onClick={() => void runAction(selected, 'suspend')}>
-                    <UserX className="h-3.5 w-3.5 text-orange-600" /> Suspend ({suspendDays}d)
+            {modalTab === 'controls' && (
+              <div className="flex flex-col gap-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Input label="Display name" value={editName} onChange={(e) => setEditName(e.target.value)} />
+                  <Input
+                    label="Suspend days"
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={String(suspendDays)}
+                    onChange={(e) => setSuspendDays(Number(e.target.value) || 7)}
+                  />
+                </div>
+                <Textarea label="Bio" value={editBio} onChange={(e) => setEditBio(e.target.value)} rows={2} />
+                <Input
+                  label="Action reason (recorded in Audit Log)"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="e.g. Repeated spam violation"
+                />
+
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" loading={busy} onClick={() => void runAction(selected, 'edit_profile')}>
+                    Save Profile
                   </Button>
-                  <Button size="sm" variant="danger" loading={busy} onClick={() => void runAction(selected, 'ban')}>
-                    <Ban className="h-3.5 w-3.5" /> Ban Permanently
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={busy}
+                    onClick={() => void runAction(selected, selected.is_verified ? 'unverify' : 'verify')}
+                  >
+                    <BadgeCheck className="h-3.5 w-3.5" />
+                    {selected.is_verified ? 'Remove Verified Badge' : 'Grant Verified Badge'}
                   </Button>
-                </>
-              )}
-              {selected.id !== currentUser?.id && (
-                <Button size="sm" variant="danger" loading={busy} onClick={() => void runAction(selected, 'delete_account')}>
-                  <Trash2 className="h-3.5 w-3.5" /> Delete Account
-                </Button>
-              )}
-            </div>
+                  <Button size="sm" variant="secondary" loading={busy} onClick={() => void runAction(selected, 'warn')}>
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-500" /> Warn
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={busy}
+                    onClick={() => void runAction(selected, 'toggle_post')}
+                  >
+                    {selected.can_post ? 'Block Posting' : 'Allow Posting'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={busy}
+                    onClick={() => void runAction(selected, 'toggle_comment')}
+                  >
+                    <MessageSquareOff className="h-3.5 w-3.5" />
+                    {selected.can_comment ? 'Block Comments' : 'Allow Comments'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={busy}
+                    onClick={() => void runAction(selected, 'toggle_message')}
+                  >
+                    {selected.can_message ? 'Block DMs' : 'Allow DMs'}
+                  </Button>
+                </div>
 
-            <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 p-2.5 text-[11px] text-amber-800">
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>Soft-delete deactivates profile &amp; hides all user content. All actions are audited.</span>
-            </div>
+                {!isOwnerTarget && (
+                  <div className="flex flex-wrap gap-2 border-t border-[var(--color-border-subtle)] pt-3">
+                    {selected.account_status === 'banned' || selected.is_suspended ? (
+                      <Button size="sm" variant="solve" loading={busy} onClick={() => void runAction(selected, 'unban')}>
+                        <UserCheck className="h-3.5 w-3.5" /> Restore / Unban
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={busy}
+                          onClick={() => void runAction(selected, 'suspend')}
+                        >
+                          <UserX className="h-3.5 w-3.5 text-orange-600" /> Suspend ({suspendDays}d)
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          loading={busy}
+                          onClick={() => setPendingDanger({ target: selected, action: 'ban' })}
+                        >
+                          <Ban className="h-3.5 w-3.5" /> Ban Permanently
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      loading={busy}
+                      onClick={() => setPendingDanger({ target: selected, action: 'delete_account' })}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete Account
+                    </Button>
+                  </div>
+                )}
+
+                <div className="flex items-start gap-1.5 rounded-xl bg-amber-50 p-2.5 text-[11px] text-amber-800">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    Verified badges are manual-only and never auto-granted. Private DM contents are never shown to admins. All actions are audited.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {modalTab !== 'controls' && detailsLoading && <Skeleton className="h-36 rounded-xl" />}
+
+            {modalTab === 'posts' && !detailsLoading && (
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {(details?.posts ?? []).length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--color-text-muted)]">No posts published by this user.</p>
+                ) : (
+                  (details?.posts ?? []).map((p) => (
+                    <div key={p.id} className="rounded-xl border border-[var(--color-border-subtle)] p-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--color-text-primary)]">{p.title}</span>
+                        <div className="flex gap-1">
+                          <Badge tone="neutral">{p.status}</Badge>
+                          {p.is_spam && <Badge tone="rose">Spam</Badge>}
+                          {p.deleted_at && <Badge tone="rose">Deleted</Badge>}
+                        </div>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                        {formatRelativeTime(p.created_at)}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {modalTab === 'solutions' && !detailsLoading && (
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {(details?.solutions ?? []).length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--color-text-muted)]">No solutions submitted yet.</p>
+                ) : (
+                  (details?.solutions ?? []).map((s) => (
+                    <div key={s.id} className="rounded-xl border border-[var(--color-border-subtle)] p-2.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--color-text-primary)]">{s.title}</span>
+                        <span className="font-semibold text-[var(--color-accent-blue)]">{s.votes_score} votes</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                        {formatRelativeTime(s.created_at)}
+                        {s.deleted_at ? ' • Deleted' : ''}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {modalTab === 'comments' && !detailsLoading && (
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {(details?.comments ?? []).length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--color-text-muted)]">No comments posted yet.</p>
+                ) : (
+                  (details?.comments ?? []).map((c) => (
+                    <div key={c.id} className="rounded-xl border border-[var(--color-border-subtle)] p-2.5 text-xs">
+                      <p className="text-[var(--color-text-primary)]">{c.content}</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                        {formatRelativeTime(c.created_at)}
+                        {c.deleted_at ? ' • Deleted' : ''}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {modalTab === 'history' && !detailsLoading && (
+              <div className="max-h-72 space-y-3 overflow-y-auto text-xs">
+                <div>
+                  <p className="mb-1.5 font-semibold text-[var(--color-text-primary)]">Warnings</p>
+                  {(details?.warnings ?? []).length === 0 ? (
+                    <p className="text-[var(--color-text-muted)]">No warnings issued.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {(details?.warnings ?? []).map((w) => (
+                        <div key={w.id} className="rounded-xl bg-amber-50 p-2 text-amber-900">
+                          <p>{w.reason}</p>
+                          <p className="text-[10px] opacity-75">{formatRelativeTime(w.created_at)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <p className="mb-1.5 font-semibold text-[var(--color-text-primary)]">Reputation Adjustments</p>
+                  {(details?.reputation_history ?? []).length === 0 ? (
+                    <p className="text-[var(--color-text-muted)]">No manual reputation changes.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {(details?.reputation_history ?? []).map((r) => (
+                        <div key={r.id} className="rounded-xl border border-[var(--color-border-subtle)] p-2">
+                          <span className={r.delta >= 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-rose-600'}>
+                            {r.delta >= 0 ? `+${r.delta}` : r.delta} pts ({r.previous_points} → {r.new_points})
+                          </span>
+                          <p className="text-[var(--color-text-secondary)]">{r.reason}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {modalTab === 'activity' && !detailsLoading && (
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {(details?.activity_logs ?? []).length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--color-text-muted)]">
+                    No activity events recorded for this user yet.
+                  </p>
+                ) : (
+                  (details?.activity_logs ?? []).map((a) => (
+                    <div key={a.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border-subtle)] p-2.5 text-xs">
+                      <div>
+                        <span className="font-semibold text-[var(--color-text-primary)]">{a.event_type}</span>
+                        <span className="ml-2 text-[var(--color-text-secondary)]">{a.summary}</span>
+                      </div>
+                      <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">
+                        {formatRelativeTime(a.created_at)}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
         )}
       </Dialog>
+
+      <ConfirmationDialog
+        open={Boolean(pendingDanger)}
+        onCancel={() => setPendingDanger(null)}
+        onConfirm={() => {
+          if (!pendingDanger) return;
+          const { target, action } = pendingDanger;
+          setPendingDanger(null);
+          void runAction(target, action);
+        }}
+        title={pendingDanger?.action === 'ban' ? 'Ban User Permanently?' : 'Soft-Delete User Account?'}
+        description={
+          pendingDanger?.action === 'ban'
+            ? `Permanently ban @${pendingDanger.target.username} and revoke posting, commenting, and messaging access?`
+            : `Deactivate @${pendingDanger?.target.username ?? ''} and hide all their posts, solutions, and comments?`
+        }
+        confirmLabel={pendingDanger?.action === 'ban' ? 'Ban Permanently' : 'Delete Account'}
+        destructive
+      />
     </div>
   );
 }
+

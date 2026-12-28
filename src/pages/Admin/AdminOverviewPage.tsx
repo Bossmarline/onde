@@ -35,7 +35,7 @@ function MiniBarChart({
   if (data.length === 0) {
     return (
       <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-[var(--color-border-subtle)] text-xs text-[var(--color-text-muted)]">
-        Run Migration 008 to enable {label} time-series.
+        No {label.toLowerCase()} data recorded for this period yet.
       </div>
     );
   }

@@ -152,14 +152,14 @@ export function StoriesRow({ groups, isAuthenticated, onSelectGroup, onStoryCrea
           }
         }}
         title="Share a Story"
-        description="Images or short videos visible to your followers for 24 hours."
+        description="Images visible to your followers for 24 hours."
         className="max-w-md"
       >
         <div className="flex flex-col gap-4">
           <input
             ref={fileRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
             className="sr-only"
             onChange={(e) => handleFileChange(e.target.files?.[0])}
           />
@@ -172,17 +172,13 @@ export function StoriesRow({ groups, isAuthenticated, onSelectGroup, onStoryCrea
             >
               <Upload className="h-6 w-6 text-[#1D6BFF]" aria-hidden="true" />
               <span className="text-sm font-medium text-[var(--color-text-primary)]">
-                Choose photo or video
+                Choose a photo
               </span>
-              <span className="text-xs text-[var(--color-text-muted)]">JPEG, PNG, WebP, MP4, WebM • max 25 MB</span>
+              <span className="text-xs text-[var(--color-text-muted)]">JPEG, PNG, WebP, GIF, AVIF • max 10 MB</span>
             </button>
           ) : (
             <div className="relative overflow-hidden rounded-2xl bg-slate-900">
-              {selectedFile?.type.startsWith('video/') ? (
-                <video src={previewUrl} controls className="max-h-72 w-full object-contain" />
-              ) : (
-                <img src={previewUrl} alt="Story preview" className="max-h-72 w-full object-contain" />
-              )}
+              <img src={previewUrl} alt="Story preview" className="max-h-72 w-full object-contain" />
               <button
                 type="button"
                 aria-label="Remove selected media"

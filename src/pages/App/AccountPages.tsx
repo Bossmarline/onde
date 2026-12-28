@@ -1425,16 +1425,6 @@ export function SettingsPage() {
             </div>
 
             <Toggle
-              label="Autoplay videos in feed"
-              description="Keep off to save bandwidth and reduce motion while scrolling."
-              checked={preferences.feed_defaults.autoplay_videos}
-              onChange={(checked) =>
-                void handleUpdatePref({
-                  feed_defaults: { ...preferences.feed_defaults, autoplay_videos: checked },
-                })
-              }
-            />
-            <Toggle
               label="Compact feed cards"
               description="Show tighter spacing so more posts fit on screen."
               checked={preferences.feed_defaults.compact_mode}

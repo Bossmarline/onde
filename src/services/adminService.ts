@@ -191,16 +191,38 @@ export interface AdminPlatformSettings {
   read_only_mode: boolean;
   emergency_lockdown: boolean;
   max_upload_mb: number;
-  max_video_mb?: number;
-  max_video_duration_sec?: number;
-  max_reel_duration_sec?: number;
   max_image_mb?: number;
-  max_video_resolution?: number;
-  allowed_video_formats?: string[];
   allowed_image_formats?: string[];
   homepage_sections: Record<string, boolean>;
   feature_flags: Record<string, boolean>;
   updated_at?: string;
+}
+
+export interface AdminUserDetails {
+  posts: Array<{ id: string; title: string; status: string; is_spam: boolean; deleted_at: string | null; created_at: string }>;
+  solutions: Array<{ id: string; problem_id: string; title: string; votes_score: number; is_spam: boolean; deleted_at: string | null; created_at: string }>;
+  comments: Array<{ id: string; problem_id: string | null; content: string; is_spam: boolean; deleted_at: string | null; created_at: string }>;
+  warnings: Array<{ id: string; reason: string; created_at: string }>;
+  reputation_history: Array<{ id: string; delta: number; previous_points: number; new_points: number; reason: string; created_at: string }>;
+  activity_logs: Array<{ id: string; event_type: string; summary: string; created_at: string }>;
+}
+
+export interface AdminMessagingSafetyStats {
+  total_conversations: number;
+  total_messages: number;
+  pending_requests: number;
+  dm_restricted_users: number;
+  open_user_reports: number;
+  total_user_blocks: number;
+}
+
+export interface AdminLoginLogRow {
+  id: string;
+  user_id: string | null;
+  email: string | null;
+  status: string;
+  user_agent: string | null;
+  created_at: string;
 }
 
 export interface AdminSystemHealth {
@@ -211,7 +233,6 @@ export interface AdminSystemHealth {
     post_media_files: number;
     post_media_bytes: number;
     image_count: number;
-    video_count: number;
     active_stories: number;
   };
   trash: {
@@ -744,5 +765,97 @@ export const adminService = {
     const { data, error } = await raw.from('reputation_history').select('*').order('created_at', { ascending: false }).limit(limit);
     if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to load reputation history.') };
     return ok((data ?? []) as Array<{ id: string; user_id: string; delta: number; previous_points: number; new_points: number; reason: string; created_at: string }>);
+  },
+
+  async getUserDetails(targetUserId: string): Promise<ServiceResult<AdminUserDetails>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+    const raw = client as unknown as DynamicClient;
+
+    const { data, error } = await raw.rpc('admin_get_user_details', {
+      p_target_user_id: targetUserId,
+    });
+    if (!error && data) {
+      return ok(data as AdminUserDetails);
+    }
+
+    // Fallback to direct scoped reads if Migration 013 has not been executed yet
+    const [postsRes, solsRes, comsRes, warnRes, repRes] = await Promise.all([
+      raw.from('problems').select('id, title, status, is_spam, deleted_at, created_at').eq('author_id', targetUserId).order('created_at', { ascending: false }).limit(20),
+      raw.from('solutions').select('id, problem_id, title, votes_score, is_spam, deleted_at, created_at').eq('author_id', targetUserId).order('created_at', { ascending: false }).limit(20),
+      raw.from('comments').select('id, problem_id, content, is_spam, deleted_at, created_at').eq('author_id', targetUserId).order('created_at', { ascending: false }).limit(20),
+      raw.from('user_warnings').select('id, reason, created_at').eq('user_id', targetUserId).order('created_at', { ascending: false }).limit(20),
+      raw.from('reputation_history').select('id, delta, previous_points, new_points, reason, created_at').eq('user_id', targetUserId).order('created_at', { ascending: false }).limit(20),
+    ]);
+
+    return ok({
+      posts: (postsRes.data ?? []) as AdminUserDetails['posts'],
+      solutions: (solsRes.data ?? []) as AdminUserDetails['solutions'],
+      comments: (comsRes.data ?? []) as AdminUserDetails['comments'],
+      warnings: (warnRes.data ?? []) as AdminUserDetails['warnings'],
+      reputation_history: (repRes.data ?? []) as AdminUserDetails['reputation_history'],
+      activity_logs: [],
+    });
+  },
+
+  async getMessagingSafetyStats(): Promise<ServiceResult<AdminMessagingSafetyStats>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+    const raw = client as unknown as DynamicClient;
+
+    const { data, error } = await raw.rpc('admin_get_messaging_safety_stats');
+    if (error || !data) {
+      return {
+        ok: false,
+        error: normalizeServiceError(error, 'Messaging safety metrics require Migration 013.'),
+      };
+    }
+    return ok(data as AdminMessagingSafetyStats);
+  },
+
+  async listAdminLoginLogs(limit = 40): Promise<ServiceResult<AdminLoginLogRow[]>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+    const raw = client as unknown as DynamicClient;
+
+    const { data, error } = await raw
+      .from('admin_login_logs')
+      .select('id, user_id, email, status, user_agent, created_at')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to load admin access logs.') };
+    }
+    return ok((data ?? []) as AdminLoginLogRow[]);
+  },
+
+  async deleteMediaRecord(media: Pick<AdminMediaRow, 'id' | 'storage_bucket' | 'storage_path'>): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+    const raw = client as unknown as DynamicClient;
+
+    const { error: dbErr } = await raw.from('post_media').delete().eq('id', media.id);
+    if (dbErr) {
+      return { ok: false, error: normalizeServiceError(dbErr, 'Unable to remove media record.') };
+    }
+    // Best-effort storage object cleanup
+    try {
+      await client.storage.from(media.storage_bucket).remove([media.storage_path]);
+    } catch {
+      // Ignore if already deleted from bucket
+    }
+    return ok(null);
+  },
+
+  async deleteCommunity(id: string): Promise<ServiceResult<null>> {
+    const client = getSupabaseClient();
+    if (!client) return notConfiguredResult();
+    const raw = client as unknown as DynamicClient;
+
+    const { error } = await raw.from('communities').delete().eq('id', id);
+    if (error) {
+      return { ok: false, error: normalizeServiceError(error, 'Unable to delete community.') };
+    }
+    return ok(null);
   },
 };

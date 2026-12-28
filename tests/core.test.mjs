@@ -372,6 +372,42 @@ test('Video ecosystem is completely removed and Migration 012 enforces image-onl
     const content = fs.readFileSync(full, 'utf8');
     assert.doesNotMatch(content, /ROUTES\.ADMIN|\/admin/, `Unexpected /admin reference in ${rel}`);
   }
+
+  // Ensure ZERO video tags, video MIME types, or video autoplay toggles remain in src/
+  const walkSrc = (dir) => {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    return entries.flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? walkSrc(full) : [full];
+    });
+  };
+  for (const file of walkSrc(path.join(root, 'src')).filter((f) => /\.(ts|tsx|css)$/.test(f))) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(
+      content,
+      /<video\b|video\/mp4|video\/webm|video\/quicktime|autoplay_videos/i,
+      `Leftover video reference found in ${path.relative(root, file)}`,
+    );
+  }
 });
 
-
+test('Migration 013 enforces governance triggers, image-only DB guards, owner self-lockout protection, and privacy-safe admin RPCs', () => {
+  const m13Path = path.join(
+    root,
+    'supabase',
+    'migrations',
+    '202612280013_audit_fixes_security_admin.sql',
+  );
+  assert.equal(fs.existsSync(m13Path), true, 'Missing Migration 013 SQL file');
+  const m13 = fs.readFileSync(m13Path, 'utf8');
+  assert.match(m13, /enforce_problem_insert_governance/);
+  assert.match(m13, /enforce_solution_insert_governance/);
+  assert.match(m13, /enforce_comment_insert_governance/);
+  assert.match(m13, /enforce_image_only_media_row/);
+  assert.match(m13, /enforce_image_only_story_row/);
+  assert.match(m13, /enforce_image_only_message_row/);
+  assert.match(m13, /admin_get_user_details/);
+  assert.match(m13, /admin_get_messaging_safety_stats/);
+  assert.match(m13, /Cannot suspend, ban, or delete your own Super Admin account/);
+  assert.doesNotMatch(m13, /service_role/i);
+});

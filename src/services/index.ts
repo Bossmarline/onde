@@ -135,6 +135,9 @@ export {
   type AdminMediaRow,
   type AdminPlatformSettings,
   type AdminSystemHealth,
+  type AdminUserDetails,
+  type AdminMessagingSafetyStats,
+  type AdminLoginLogRow,
 } from './adminService';
 export {
   challengeService,

@@ -167,18 +167,7 @@ export function StoryViewerModal({ groups, initialGroupIndex, onClose }: StoryVi
 
         {/* Media */}
         <div className="relative flex flex-1 items-center justify-center bg-black">
-          {activeStory.media_type === 'video' && activeStory.media_url ? (
-            <video
-              key={activeStory.id}
-              src={activeStory.media_url}
-              poster={activeStory.thumbnail_url ?? undefined}
-              autoPlay
-              playsInline
-              muted={false}
-              className="h-full w-full object-contain"
-              onEnded={goNext}
-            />
-          ) : activeStory.media_url ? (
+          {activeStory.media_url ? (
             <img
               key={activeStory.id}
               src={activeStory.media_url}
@@ -186,7 +175,7 @@ export function StoryViewerModal({ groups, initialGroupIndex, onClose }: StoryVi
               className="h-full w-full object-contain"
             />
           ) : (
-            <p className="text-sm text-white/70">Media unavailable</p>
+            <p className="text-sm text-white/70">Image unavailable</p>
           )}
 
           {/* Tap zones */}

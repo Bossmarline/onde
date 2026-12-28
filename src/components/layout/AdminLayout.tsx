@@ -63,6 +63,7 @@ const NAV_GROUPS = [
       { label: 'Solutions', to: ROUTES.ADMIN_SOLUTIONS, icon: Lightbulb, end: false },
       { label: 'Comments', to: ROUTES.ADMIN_COMMENTS, icon: MessageSquare, end: false },
       { label: 'Categories', to: ROUTES.ADMIN_CATEGORIES, icon: FolderTree, end: false },
+      { label: 'Communities', to: ROUTES.ADMIN_COMMUNITIES, icon: FileText, end: false },
       { label: 'Homepage', to: ROUTES.ADMIN_HOMEPAGE, icon: Home, end: false },
       { label: 'Media & Storage', to: ROUTES.ADMIN_MEDIA, icon: HardDrive, end: false },
     ],

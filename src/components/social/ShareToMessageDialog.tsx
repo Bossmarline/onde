@@ -15,14 +15,12 @@ export interface ShareToMessageDialogProps {
   onClose: () => void;
   shareUrl: string;
   shareTitle: string;
-  shareKind: 'post' | 'video' | 'reel';
+  shareKind: 'post';
   onShared?: (channel: 'dm' | 'copy' | 'native') => void;
 }
 
 const KIND_LABELS: Record<ShareToMessageDialogProps['shareKind'], string> = {
   post: 'Post',
-  video: 'Video',
-  reel: 'Reel',
 };
 
 function resolveAbsoluteUrl(rawUrl: string): string {

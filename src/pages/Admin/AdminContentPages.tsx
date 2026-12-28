@@ -15,7 +15,7 @@ import {
   type AdminProblemRow,
   type AdminSolutionRow,
 } from '@/services';
-import { Alert, Badge, Button, Card, EmptyState, Skeleton, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, ConfirmationDialog, EmptyState, Skeleton, useToast } from '@/components/ui';
 import { formatRelativeTime } from '@/lib/utilities';
 
 export function AdminProblemsPage() {
@@ -24,6 +24,7 @@ export function AdminProblemsPage() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await adminService.listProblems(80);
@@ -56,7 +57,7 @@ export function AdminProblemsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Posts &amp; Problems</h1>
+        <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">Posts &amp; Problems</h1>
         <p className="text-sm text-[var(--color-text-secondary)]">
           Pin, feature, lock comments, disable solutions, solve/unsolve, flag spam, delete or restore.
         </p>
@@ -69,7 +70,7 @@ export function AdminProblemsPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search posts..."
-          className="h-9.5 w-full rounded-full border border-[var(--color-border-subtle)] bg-white pl-9 pr-4 text-sm focus:border-[#1D6BFF] focus:outline-none"
+          className="h-9.5 w-full rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] pl-9 pr-4 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
         />
       </div>
 
@@ -86,10 +87,11 @@ export function AdminProblemsPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="text-sm font-bold text-[#0F1E33]">{p.title}</h2>
+                    <h2 className="text-sm font-bold text-[var(--color-text-primary)]">{p.title}</h2>
                     {p.is_pinned && <Badge tone="info">Pinned</Badge>}
                     {p.is_featured && <Badge tone="amber">Featured</Badge>}
-                    {p.comments_locked && <Badge tone="neutral">Locked</Badge>}
+                    {p.comments_locked && <Badge tone="neutral">Comments Locked</Badge>}
+                    {p.solutions_disabled && <Badge tone="neutral">Solutions Disabled</Badge>}
                     {p.is_spam && <Badge tone="rose">Spam</Badge>}
                     {p.deleted_at && <Badge tone="rose">Deleted</Badge>}
                   </div>
@@ -108,7 +110,10 @@ export function AdminProblemsPage() {
                   <Star className="h-3.5 w-3.5" /> {p.is_featured ? 'Unfeature' : 'Feature'}
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => void act(p.id, 'lock_comments')}>
-                  <Lock className="h-3.5 w-3.5" /> {p.comments_locked ? 'Unlock' : 'Lock Comments'}
+                  <Lock className="h-3.5 w-3.5" /> {p.comments_locked ? 'Unlock Comments' : 'Lock Comments'}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => void act(p.id, 'disable_solutions')}>
+                  {p.solutions_disabled ? 'Enable Solutions' : 'Disable Solutions'}
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => void act(p.id, p.status === 'solved' ? 'mark_open' : 'mark_solved')}>
                   <CheckCircle2 className="h-3.5 w-3.5" /> {p.status === 'solved' ? 'Unsolve' : 'Mark Solved'}
@@ -121,7 +126,7 @@ export function AdminProblemsPage() {
                     <RotateCcw className="h-3.5 w-3.5" /> Restore
                   </Button>
                 ) : (
-                  <Button size="sm" variant="danger" onClick={() => void act(p.id, 'delete')}>
+                  <Button size="sm" variant="danger" onClick={() => setDeleteId(p.id)}>
                     <Trash2 className="h-3.5 w-3.5" /> Delete
                   </Button>
                 )}
@@ -130,6 +135,21 @@ export function AdminProblemsPage() {
           ))}
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(deleteId)}
+        onCancel={() => setDeleteId(null)}
+        onConfirm={() => {
+          if (!deleteId) return;
+          const id = deleteId;
+          setDeleteId(null);
+          void act(id, 'delete');
+        }}
+        title="Move Post to Trash?"
+        description="Soft-deletes this post so it is hidden from public feeds. You can restore it later from Trash."
+        confirmLabel="Move to Trash"
+        destructive
+      />
     </div>
   );
 }
@@ -138,6 +158,7 @@ export function AdminSolutionsPage() {
   const { push } = useToast();
   const [rows, setRows] = useState<AdminSolutionRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await adminService.listSolutions(80);
@@ -162,7 +183,7 @@ export function AdminSolutionsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Solutions Management</h1>
+      <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">Solutions Management</h1>
       {loading ? (
         <Skeleton className="h-48 rounded-2xl" />
       ) : rows.length === 0 ? (
@@ -172,7 +193,7 @@ export function AdminSolutionsPage() {
           {rows.map((s) => (
             <Card key={s.id} padding="md" className="flex flex-col gap-2.5 rounded-2xl">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-[#0F1E33]">{s.title}</h2>
+                <h2 className="text-sm font-bold text-[var(--color-text-primary)]">{s.title}</h2>
                 {s.is_pinned && <Badge tone="info">Pinned</Badge>}
                 {s.is_featured && <Badge tone="amber">Featured</Badge>}
                 {s.is_spam && <Badge tone="rose">Spam</Badge>}
@@ -186,13 +207,28 @@ export function AdminSolutionsPage() {
                 {s.deleted_at ? (
                   <Button size="sm" variant="solve" onClick={() => void act(s.id, 'restore')}>Restore</Button>
                 ) : (
-                  <Button size="sm" variant="danger" onClick={() => void act(s.id, 'delete')}>Delete</Button>
+                  <Button size="sm" variant="danger" onClick={() => setDeleteId(s.id)}>Delete</Button>
                 )}
               </div>
             </Card>
           ))}
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(deleteId)}
+        onCancel={() => setDeleteId(null)}
+        onConfirm={() => {
+          if (!deleteId) return;
+          const id = deleteId;
+          setDeleteId(null);
+          void act(id, 'delete');
+        }}
+        title="Move Solution to Trash?"
+        description="Soft-deletes this solution from public view. You can restore it from Trash."
+        confirmLabel="Move to Trash"
+        destructive
+      />
     </div>
   );
 }
@@ -201,6 +237,7 @@ export function AdminCommentsPage() {
   const { push } = useToast();
   const [rows, setRows] = useState<AdminCommentRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await adminService.listComments(80);
@@ -225,7 +262,7 @@ export function AdminCommentsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Comments Management</h1>
+      <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">Comments Management</h1>
       {loading ? (
         <Skeleton className="h-48 rounded-2xl" />
       ) : rows.length === 0 ? (
@@ -242,20 +279,36 @@ export function AdminCommentsPage() {
                   {c.deleted_at && <Badge tone="rose">Deleted</Badge>}
                 </div>
               </div>
-              <p className="text-sm text-[#0F1E33]">{c.content}</p>
+              <p className="text-sm text-[var(--color-text-primary)]">{c.content}</p>
               <div className="flex flex-wrap gap-1.5">
                 <Button size="sm" variant="secondary" onClick={() => void act(c.id, 'pin')}>Pin</Button>
                 <Button size="sm" variant="secondary" onClick={() => void act(c.id, 'mark_spam')}>Spam</Button>
                 {c.deleted_at ? (
                   <Button size="sm" variant="solve" onClick={() => void act(c.id, 'restore')}>Restore</Button>
                 ) : (
-                  <Button size="sm" variant="danger" onClick={() => void act(c.id, 'delete')}>Delete</Button>
+                  <Button size="sm" variant="danger" onClick={() => setDeleteId(c.id)}>Delete</Button>
                 )}
               </div>
             </Card>
           ))}
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(deleteId)}
+        onCancel={() => setDeleteId(null)}
+        onConfirm={() => {
+          if (!deleteId) return;
+          const id = deleteId;
+          setDeleteId(null);
+          void act(id, 'delete');
+        }}
+        title="Move Comment to Trash?"
+        description="Soft-deletes this comment from public threads. You can restore it from Trash."
+        confirmLabel="Move to Trash"
+        destructive
+      />
     </div>
   );
 }
+

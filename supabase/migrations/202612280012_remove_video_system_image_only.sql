@@ -67,31 +67,32 @@ DROP TABLE IF EXISTS public.videos CASCADE;
 UPDATE storage.buckets
 SET
   file_size_limit = 10485760,
-  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/avif']
+  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']
 WHERE id IN ('post-images', 'image-thumbnails', 'profile-media');
 
 UPDATE storage.buckets
 SET
   file_size_limit = 10485760,
-  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'application/pdf']
-WHERE id IN ('post-media', 'solution-attachments', 'attachments', 'message-media');
+  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'application/pdf']
+WHERE id IN ('post-media', 'solution-attachments', 'attachments');
 
 UPDATE storage.buckets
 SET
   file_size_limit = 10485760,
-  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/avif']
-WHERE id IN ('stories', 'avatars', 'challenge-images');
+  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']
+WHERE id IN ('stories', 'avatars', 'challenge-images', 'message-media');
 
 -- 5. Lock down platform_settings to image-only defaults
 UPDATE public.platform_settings
 SET
+  max_upload_mb = 10,
   max_image_mb = 10,
   max_video_mb = 0,
   max_video_duration_sec = 0,
   max_reel_duration_sec = 0,
   allowed_video_formats = ARRAY[]::text[],
-  allowed_image_formats = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/avif'],
-  allowed_file_formats = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'application/pdf'],
+  allowed_image_formats = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'],
+  allowed_file_formats = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'application/pdf'],
   feature_flags = COALESCE(feature_flags, '{}'::jsonb) || '{"video_uploads":false,"reels":false}'::jsonb
 WHERE id = 'default';
 

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Bell, FolderTree, Home, MessagesSquare, Plus, Send, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Bell, FolderTree, Home, Lock, MessagesSquare, Plus, Send, Trash2 } from 'lucide-react';
 import {
   adminService,
   type AdminBannerRow,
   type AdminCategoryRow,
+  type AdminMessagingSafetyStats,
 } from '@/services';
-import { Badge, Button, Card, EmptyState, Input, Skeleton, Textarea, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, ConfirmationDialog, EmptyState, Input, Skeleton, Textarea, useToast } from '@/components/ui';
 import { formatRelativeTime } from '@/lib/utilities';
 
 export function AdminCategoriesPage() {
@@ -16,6 +18,7 @@ export function AdminCategoriesPage() {
   const [description, setDescription] = useState('');
   const [icon, setIcon] = useState('cpu');
   const [loading, setLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<AdminCategoryRow | null>(null);
 
   const load = useCallback(async () => {
     const res = await adminService.listCategories();
@@ -60,7 +63,10 @@ export function AdminCategoriesPage() {
     void load();
   };
 
-  const handleDelete = async (id: string) => {
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    setDeleteTarget(null);
     const res = await adminService.deleteCategory(id);
     if (!res.ok) {
       push({ variant: 'error', title: 'Cannot delete', description: res.error.message });
@@ -72,8 +78,8 @@ export function AdminCategoriesPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <FolderTree className="h-5 w-5 text-[#1D6BFF]" /> Categories Management
+      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+        <FolderTree className="h-5 w-5 text-[var(--color-accent-blue)]" /> Categories Management
       </h1>
 
       <Card padding="md" className="rounded-2xl">
@@ -97,7 +103,7 @@ export function AdminCategoriesPage() {
           {rows.map((c) => (
             <Card key={c.id} padding="md" className="flex items-center justify-between gap-2 rounded-2xl">
               <div className="min-w-0">
-                <p className="flex items-center gap-2 text-sm font-bold text-[#0F1E33]">
+                <p className="flex items-center gap-2 text-sm font-bold text-[var(--color-text-primary)]">
                   <span className="truncate">{c.name}</span>
                   <Badge tone={c.is_active ? 'success' : 'neutral'}>{c.is_active ? 'Active' : 'Disabled'}</Badge>
                 </p>
@@ -107,7 +113,7 @@ export function AdminCategoriesPage() {
                 <Button size="sm" variant="secondary" onClick={() => void toggleActive(c)}>
                   {c.is_active ? 'Disable' : 'Enable'}
                 </Button>
-                <Button size="sm" variant="danger" onClick={() => void handleDelete(c.id)}>
+                <Button size="sm" variant="danger" onClick={() => setDeleteTarget(c)}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -115,6 +121,16 @@ export function AdminCategoriesPage() {
           ))}
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+        title="Delete Category?"
+        description={deleteTarget ? `Delete "${deleteTarget.name}"? Categories with active problems cannot be deleted.` : ''}
+        confirmLabel="Delete"
+        destructive
+      />
     </div>
   );
 }
@@ -125,6 +141,7 @@ export function AdminHomepagePage() {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [tone, setTone] = useState('info');
+  const [deleteBannerId, setDeleteBannerId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await adminService.listBanners();
@@ -151,8 +168,8 @@ export function AdminHomepagePage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <Home className="h-5 w-5 text-[#1D6BFF]" /> Homepage Management
+      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+        <Home className="h-5 w-5 text-[var(--color-accent-blue)]" /> Homepage Management
       </h1>
 
       <Card padding="md" className="rounded-2xl">
@@ -162,7 +179,7 @@ export function AdminHomepagePage() {
             <select
               value={tone}
               onChange={(e) => setTone(e.target.value)}
-              className="h-10 rounded-xl border border-[var(--color-border-subtle)] bg-white px-3 text-sm"
+              className="h-10 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
             >
               <option value="info">Info</option>
               <option value="success">Success</option>
@@ -181,16 +198,31 @@ export function AdminHomepagePage() {
           {banners.map((b) => (
             <Card key={b.id} padding="md" className="flex items-center justify-between gap-2 rounded-2xl">
               <div>
-                <p className="text-sm font-bold text-[#0F1E33]">{b.title}</p>
+                <p className="text-sm font-bold text-[var(--color-text-primary)]">{b.title}</p>
                 <p className="text-xs text-[var(--color-text-secondary)]">{b.message}</p>
               </div>
-              <Button size="sm" variant="danger" onClick={() => void adminService.deleteBanner(b.id).then(() => load())}>
+              <Button size="sm" variant="danger" onClick={() => setDeleteBannerId(b.id)}>
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </Card>
           ))}
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(deleteBannerId)}
+        onCancel={() => setDeleteBannerId(null)}
+        onConfirm={() => {
+          if (!deleteBannerId) return;
+          const id = deleteBannerId;
+          setDeleteBannerId(null);
+          void adminService.deleteBanner(id).then(() => load());
+        }}
+        title="Delete Banner?"
+        description="Remove this pinned announcement from the homepage?"
+        confirmLabel="Delete"
+        destructive
+      />
     </div>
   );
 }
@@ -236,8 +268,8 @@ export function AdminNotificationsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <Bell className="h-5 w-5 text-[#1D6BFF]" /> Notifications &amp; Announcements
+      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+        <Bell className="h-5 w-5 text-[var(--color-accent-blue)]" /> Notifications &amp; Announcements
       </h1>
 
       <Card padding="md" className="rounded-2xl">
@@ -248,7 +280,7 @@ export function AdminNotificationsPage() {
               <select
                 value={targetMode}
                 onChange={(e) => setTargetMode(e.target.value as 'all' | 'group')}
-                className="h-10 flex-1 rounded-xl border border-[var(--color-border-subtle)] bg-white px-3 text-sm"
+                className="h-10 flex-1 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
               >
                 <option value="all">All Registered Users</option>
                 <option value="group">Specific Group</option>
@@ -257,7 +289,7 @@ export function AdminNotificationsPage() {
                 <select
                   value={targetGroup}
                   onChange={(e) => setTargetGroup(e.target.value)}
-                  className="h-10 rounded-xl border border-[var(--color-border-subtle)] bg-white px-3 text-sm"
+                  className="h-10 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
                 >
                   <option value="verified">Verified Users</option>
                   <option value="suspended">Suspended Users</option>
@@ -275,7 +307,7 @@ export function AdminNotificationsPage() {
       </Card>
 
       <Card padding="md" className="rounded-2xl">
-        <h2 className="mb-3 text-sm font-bold text-[#0F1E33]">Announcement History</h2>
+        <h2 className="mb-3 text-sm font-bold text-[var(--color-text-primary)]">Announcement History</h2>
         {history.length === 0 ? (
           <p className="text-xs text-[var(--color-text-muted)]">No announcements sent yet.</p>
         ) : (
@@ -283,7 +315,7 @@ export function AdminNotificationsPage() {
             {history.map((h) => (
               <div key={h.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
                 <div>
-                  <p className="font-semibold text-[#0F1E33]">{h.title}</p>
+                  <p className="font-semibold text-[var(--color-text-primary)]">{h.title}</p>
                   <p className="text-xs text-[var(--color-text-secondary)]">
                     {h.target_mode} • {h.target_count} recipients
                   </p>
@@ -299,16 +331,81 @@ export function AdminNotificationsPage() {
 }
 
 export function AdminMessagesPage() {
+  const [stats, setStats] = useState<AdminMessagingSafetyStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void adminService.getMessagingSafetyStats().then((res) => {
+        if (res.ok) setStats(res.data);
+        else setError(res.error.message);
+        setLoading(false);
+      });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <MessagesSquare className="h-5 w-5 text-[#1D6BFF]" /> Messaging Safety
-      </h1>
-      <EmptyState
-        icon={<MessagesSquare className="h-6 w-6" />}
-        title="Private DM backend pending"
-        description="User privacy is strictly protected. Once direct messaging launches, abuse reports and DM restriction controls appear here."
-      />
+      <div>
+        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+          <MessagesSquare className="h-5 w-5 text-[var(--color-accent-blue)]" /> Messaging Safety
+        </h1>
+        <p className="text-sm text-[var(--color-text-secondary)]">
+          Aggregate safety counts only — private conversation contents are strictly inaccessible to administrators.
+        </p>
+      </div>
+
+      <Alert variant="info" title="Privacy Boundary Enforced">
+        <span className="inline-flex items-center gap-1.5">
+          <Lock className="h-3.5 w-3.5 shrink-0" />
+          Private messages and signed chat images are protected by participant-only Row Level Security. Admins cannot read message text or view chat attachments.
+        </span>
+      </Alert>
+
+      {error && <Alert variant="warning">{error}</Alert>}
+
+      {loading ? (
+        <Skeleton className="h-36 rounded-2xl" />
+      ) : stats ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Card padding="md" className="rounded-2xl">
+            <p className="text-xs text-[var(--color-text-muted)]">Conversations</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-text-primary)]">{stats.total_conversations}</p>
+          </Card>
+          <Card padding="md" className="rounded-2xl">
+            <p className="text-xs text-[var(--color-text-muted)]">Total Messages</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-text-primary)]">{stats.total_messages}</p>
+          </Card>
+          <Card padding="md" className="rounded-2xl">
+            <p className="text-xs text-[var(--color-text-muted)]">Pending Requests</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{stats.pending_requests}</p>
+          </Card>
+          <Card padding="md" className="rounded-2xl">
+            <p className="text-xs text-[var(--color-text-muted)]">DM-Restricted Users</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-rose-600">{stats.dm_restricted_users}</p>
+          </Card>
+          <Card padding="md" className="rounded-2xl">
+            <p className="text-xs text-[var(--color-text-muted)]">Open User Reports</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{stats.open_user_reports}</p>
+          </Card>
+          <Card padding="md" className="rounded-2xl">
+            <p className="text-xs text-[var(--color-text-muted)]">User Blocks</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-text-primary)]">{stats.total_user_blocks}</p>
+          </Card>
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap gap-2">
+        <Link to="/admin/reports">
+          <Button variant="secondary" size="sm">Review User Reports</Button>
+        </Link>
+        <Link to="/admin/users">
+          <Button variant="secondary" size="sm">Manage DM Restrictions</Button>
+        </Link>
+      </div>
     </div>
   );
 }
+

@@ -1,83 +1,173 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
   Download,
+  ExternalLink,
   HardDrive,
   LifeBuoy,
   Lock,
+  RefreshCw,
   Settings,
+  ShieldCheck,
   Sliders,
+  Trash2,
   UserCog,
+  UsersRound,
 } from 'lucide-react';
 import type { UserRole } from '@/types';
 import {
   adminService,
+  communityService,
   exportRowsToCsv,
   getPublicMediaUrl,
+  securityService,
   type AdminDashboardStats,
+  type AdminLoginLogRow,
   type AdminMediaRow,
   type AdminPlatformSettings,
   type AdminSupportTicketRow,
   type AdminSystemHealth,
   type AdminUserRow,
+  type AuditChainStatus,
+  type CommunitySummary,
 } from '@/services';
-import { Alert, Badge, Button, Card, EmptyState, Input, Skeleton, Textarea, useToast } from '@/components/ui';
+import { useAuth } from '@/hooks/useAuth';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmationDialog,
+  EmptyState,
+  Input,
+  Skeleton,
+  Textarea,
+  useToast,
+} from '@/components/ui';
 import { formatRelativeTime } from '@/lib/utilities';
 
 export function AdminMediaPage() {
+  const { push } = useToast();
   const [rows, setRows] = useState<AdminMediaRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<'all' | 'image' | 'legacy'>('all');
+  const [deleteTarget, setDeleteTarget] = useState<AdminMediaRow | null>(null);
 
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      void adminService.listMedia(60).then((res) => {
-        if (res.ok) setRows(res.data);
-        setLoading(false);
-      });
-    }, 0);
-    return () => window.clearTimeout(t);
+  const load = useCallback(async () => {
+    const res = await adminService.listMedia(100);
+    if (res.ok) setRows(res.data);
+    setLoading(false);
   }, []);
 
+  useEffect(() => {
+    const t = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(t);
+  }, [load]);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    const res = await adminService.deleteMediaRecord(target);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Delete failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: 'Media record removed' });
+    void load();
+  };
+
+  const filtered = rows.filter((m) => {
+    if (filter === 'image') return m.media_type === 'image';
+    if (filter === 'legacy') return m.media_type !== 'image';
+    return true;
+  });
+
   const totalMb = (rows.reduce((s, r) => s + Number(r.size_bytes ?? 0), 0) / (1024 * 1024)).toFixed(2);
+  const imageCount = rows.filter((r) => r.media_type === 'image').length;
+  const legacyCount = rows.length - imageCount;
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-          <HardDrive className="h-5 w-5 text-[#1D6BFF]" /> Media &amp; Storage
-        </h1>
-        <p className="text-sm text-[var(--color-text-secondary)]">
-          {rows.length} uploaded assets • {totalMb} MB tracked in Supabase Storage.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+            <HardDrive className="h-5 w-5 text-[var(--color-accent-blue)]" /> Media &amp; Storage
+          </h1>
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Image-only platform • {imageCount} images, {legacyCount} other/legacy records • {totalMb} MB tracked.
+          </p>
+        </div>
+        <div className="flex gap-1.5">
+          {(['all', 'image', 'legacy'] as const).map((f) => (
+            <Button
+              key={f}
+              size="sm"
+              variant={filter === f ? 'primary' : 'secondary'}
+              onClick={() => setFilter(f)}
+              className="capitalize"
+            >
+              {f}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
         <Skeleton className="h-44 rounded-2xl" />
-      ) : rows.length === 0 ? (
-        <EmptyState title="No media uploaded yet" description="Images and videos uploaded via posts appear here." />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No media in this view"
+          description="Images uploaded via posts and solutions appear here for moderation."
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {rows.map((m) => {
+          {filtered.map((m) => {
             const url = getPublicMediaUrl(m.storage_bucket, m.storage_path);
             return (
-              <Card key={m.id} padding="sm" className="overflow-hidden rounded-2xl">
+              <Card key={m.id} padding="sm" className="flex flex-col gap-2 overflow-hidden rounded-2xl">
                 {url && m.media_type === 'image' ? (
                   <img src={url} alt="" className="h-32 w-full rounded-xl object-cover" />
                 ) : (
-                  <div className="flex h-32 items-center justify-center rounded-xl bg-[#EEF4FF] text-xs font-semibold text-[#1D6BFF]">
-                    {m.media_type.toUpperCase()}
+                  <div className="flex h-32 items-center justify-center rounded-xl bg-[var(--color-bg-ice)] px-3 text-center text-xs font-semibold text-[var(--color-text-secondary)]">
+                    Legacy / Non-image ({m.media_type.toUpperCase()})
                   </div>
                 )}
-                <p className="mt-2 truncate text-xs font-semibold text-[#0F1E33]">{m.storage_path.split('/').pop()}</p>
-                <p className="text-[11px] text-[var(--color-text-muted)]">
-                  {(m.size_bytes / 1024).toFixed(1)} KB • {m.mime_type}
-                </p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[var(--color-text-primary)]">
+                      {m.storage_path.split('/').pop()}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-text-muted)]">
+                      {(m.size_bytes / 1024).toFixed(1)} KB • {m.mime_type}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    aria-label="Remove media record"
+                    onClick={() => setDeleteTarget(m)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               </Card>
             );
           })}
         </div>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+        title="Remove Media Asset?"
+        description="Deletes this media record from the database and removes the stored file from Supabase Storage."
+        confirmLabel="Delete Asset"
+        destructive
+      />
     </div>
   );
 }
@@ -104,8 +194,8 @@ export function AdminAnalyticsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-          <BarChart3 className="h-5 w-5 text-[#1D6BFF]" /> Analytics &amp; Insights
+        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+          <BarChart3 className="h-5 w-5 text-[var(--color-accent-blue)]" /> Analytics &amp; Insights
         </h1>
         <Button size="sm" variant="secondary" disabled={!stats} onClick={exportCsv}>
           <Download className="h-3.5 w-3.5" /> Export Report
@@ -118,11 +208,11 @@ export function AdminAnalyticsPage() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Card padding="md" className="rounded-2xl">
             <p className="text-xs text-[var(--color-text-muted)]">MAU (30d)</p>
-            <p className="mt-1 text-2xl font-bold text-[#0F1E33]">{stats?.active_users ?? 0}</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--color-text-primary)]">{stats?.active_users ?? 0}</p>
           </Card>
           <Card padding="md" className="rounded-2xl">
             <p className="text-xs text-[var(--color-text-muted)]">Online (5m)</p>
-            <p className="mt-1 text-2xl font-bold text-[#0D8259]">{stats?.online_users ?? 0}</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-700">{stats?.online_users ?? 0}</p>
           </Card>
           <Card padding="md" className="rounded-2xl">
             <p className="text-xs text-[var(--color-text-muted)]">Unanswered</p>
@@ -130,7 +220,7 @@ export function AdminAnalyticsPage() {
           </Card>
           <Card padding="md" className="rounded-2xl">
             <p className="text-xs text-[var(--color-text-muted)]">Avg Solutions/Post</p>
-            <p className="mt-1 text-2xl font-bold text-[#1D6BFF]">
+            <p className="mt-1 text-2xl font-bold text-[var(--color-accent-blue)]">
               {stats && stats.total_problems > 0
                 ? (stats.total_solutions / stats.total_problems).toFixed(2)
                 : '0.00'}
@@ -143,9 +233,11 @@ export function AdminAnalyticsPage() {
 }
 
 export function AdminRolesPage() {
+  const { user: currentUser } = useAuth();
   const { push } = useToast();
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pendingRole, setPendingRole] = useState<{ user: AdminUserRow; role: UserRole } | null>(null);
 
   const load = useCallback(async () => {
     const res = await adminService.listUsers({ limit: 80 });
@@ -158,24 +250,27 @@ export function AdminRolesPage() {
     return () => window.clearTimeout(t);
   }, [load]);
 
-  const setRole = async (id: string, role: UserRole) => {
-    const res = await adminService.assignRole(id, role, 'Updated by owner Super Admin');
+  const confirmRoleChange = async () => {
+    if (!pendingRole) return;
+    const { user, role } = pendingRole;
+    setPendingRole(null);
+    const res = await adminService.assignRole(user.id, role, 'Updated by owner Super Admin');
     if (!res.ok) {
       push({ variant: 'error', title: 'Failed', description: res.error.message });
       return;
     }
-    push({ variant: 'success', title: `Assigned ${role}` });
+    push({ variant: 'success', title: `Assigned ${role} to @${user.username}` });
     void load();
   };
 
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-          <UserCog className="h-5 w-5 text-[#1D6BFF]" /> Admin &amp; Moderator Management
+        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+          <UserCog className="h-5 w-5 text-[var(--color-accent-blue)]" /> Admin &amp; Moderator Management
         </h1>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          Console entry stays locked exclusively to <strong>ekanshtwr@gmail.com</strong> (`is_owner_super_admin()`).
+          Super Admin console entry stays locked exclusively to <strong>ekanshtwr@gmail.com</strong> (<code>is_owner_super_admin()</code>).
         </p>
       </div>
       {loading ? (
@@ -183,53 +278,144 @@ export function AdminRolesPage() {
       ) : (
         <Card padding="none" className="overflow-hidden rounded-2xl">
           <div className="divide-y divide-[var(--color-border-subtle)]">
-            {users.map((u) => (
-              <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                <div>
-                  <span className="font-semibold text-[#0F1E33]">@{u.username}</span>
-                  <span className="ml-2 text-xs text-[var(--color-text-muted)]">{u.display_name}</span>
+            {users.map((u) => {
+              const isSelf = u.id === currentUser?.id;
+              return (
+                <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <div>
+                    <span className="font-semibold text-[var(--color-text-primary)]">@{u.username}</span>
+                    <span className="ml-2 text-xs text-[var(--color-text-muted)]">{u.display_name}</span>
+                  </div>
+                  {isSelf ? (
+                    <Badge tone="info">super_admin (owner)</Badge>
+                  ) : (
+                    <select
+                      aria-label={`Role for ${u.username}`}
+                      value={u.role}
+                      onChange={(e) => setPendingRole({ user: u, role: e.target.value as UserRole })}
+                      className="h-8.5 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 text-xs font-semibold text-[var(--color-text-primary)]"
+                    >
+                      <option value="user">user</option>
+                      <option value="moderator">moderator</option>
+                      <option value="admin">admin</option>
+                    </select>
+                  )}
                 </div>
-                <select
-                  value={u.role}
-                  onChange={(e) => void setRole(u.id, e.target.value as UserRole)}
-                  className="h-8.5 rounded-full border border-[var(--color-border-subtle)] bg-white px-3 text-xs font-semibold"
-                >
-                  <option value="user">user</option>
-                  <option value="moderator">moderator</option>
-                  <option value="admin">admin</option>
-                  <option value="super_admin">super_admin</option>
-                </select>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}
+
+      <ConfirmationDialog
+        open={Boolean(pendingRole)}
+        onCancel={() => setPendingRole(null)}
+        onConfirm={() => void confirmRoleChange()}
+        title="Change User Role?"
+        description={
+          pendingRole
+            ? `Assign role "${pendingRole.role}" to @${pendingRole.user.username}? This action is recorded in the audit log.`
+            : ''
+        }
+        confirmLabel="Confirm Role Change"
+      />
     </div>
   );
 }
 
 export function AdminSecurityPage() {
+  const [chain, setChain] = useState<AuditChainStatus | null>(null);
+  const [health, setHealth] = useState<AdminSystemHealth | null>(null);
+  const [loginLogs, setLoginLogs] = useState<AdminLoginLogRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [chainRes, healthRes, logsRes] = await Promise.all([
+      securityService.verifyAuditChain(),
+      adminService.getSystemHealth(),
+      adminService.listAdminLoginLogs(25),
+    ]);
+    if (chainRes.ok) setChain(chainRes.data);
+    if (healthRes.ok) setHealth(healthRes.data);
+    if (logsRes.ok) setLoginLogs(logsRes.data);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(t);
+  }, [load]);
+
+  const tableCount = health ? Object.keys(health.tables).length : null;
+
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <Lock className="h-5 w-5 text-[#1D6BFF]" /> Security Center
-      </h1>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Card padding="md" className="rounded-2xl">
-          <Badge tone="success">Active</Badge>
-          <h2 className="mt-2 text-sm font-bold text-[#0F1E33]">Owner-Only Route &amp; RPC Guard</h2>
-          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-            Both React <code>AdminRoute</code> and PostgreSQL <code>is_owner_super_admin()</code> strictly verify <code>ekanshtwr@gmail.com</code> + <code>super_admin</code> role.
-          </p>
-        </Card>
-        <Card padding="md" className="rounded-2xl">
-          <Badge tone="success">Active</Badge>
-          <h2 className="mt-2 text-sm font-bold text-[#0F1E33]">RLS &amp; Zero Secret Exposure</h2>
-          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-            All 40+ tables enforce Row Level Security. Zero privileged server keys exist in frontend bundles.
-          </p>
-        </Card>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+          <Lock className="h-5 w-5 text-[var(--color-accent-blue)]" /> Security Center
+        </h1>
+        <Button size="sm" variant="secondary" onClick={() => void load()}>
+          <RefreshCw className="h-3.5 w-3.5" /> Re-verify
+        </Button>
       </div>
+
+      {loading ? (
+        <Skeleton className="h-40 rounded-2xl" />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Card padding="md" className="rounded-2xl">
+              <Badge tone="success">Active</Badge>
+              <h2 className="mt-2 text-sm font-bold text-[var(--color-text-primary)]">Owner-Only Route &amp; RPC Guard</h2>
+              <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                Both React <code>AdminRoute</code> and PostgreSQL <code>is_owner_super_admin()</code> strictly enforce <code>ekanshtwr@gmail.com</code> + <code>super_admin</code>.
+              </p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <Badge tone={chain?.valid === false ? 'rose' : 'success'}>
+                {chain?.valid === false ? 'Broken Chain' : chain ? 'Verified' : 'Unavailable'}
+              </Badge>
+              <h2 className="mt-2 text-sm font-bold text-[var(--color-text-primary)]">Tamper-Evident Audit Chain</h2>
+              <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                {chain
+                  ? `${chain.total_entries} SHA-256 linked audit entries checked.${chain.broken_at_id ? ` Broken at #${chain.broken_at_id}.` : ''}`
+                  : 'Run Migration 010 to enable SHA-256 audit chain verification.'}
+              </p>
+            </Card>
+            <Card padding="md" className="rounded-2xl">
+              <Badge tone="success">RLS Enabled</Badge>
+              <h2 className="mt-2 text-sm font-bold text-[var(--color-text-primary)]">Zero Secret Exposure</h2>
+              <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                {tableCount !== null
+                  ? `${tableCount} monitored core tables active with Row Level Security and zero privileged keys in client bundles.`
+                  : 'All database tables enforce Row Level Security with zero privileged keys in client bundles.'}
+              </p>
+            </Card>
+          </div>
+
+          <Card padding="md" className="rounded-2xl">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[var(--color-text-primary)]">
+              <ShieldCheck className="h-4 w-4 text-[var(--color-accent-blue)]" /> Recent Admin Access Logs
+            </h2>
+            {loginLogs.length === 0 ? (
+              <p className="text-xs text-[var(--color-text-muted)]">No admin access log entries recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-[var(--color-border-subtle)] text-xs">
+                {loginLogs.map((l) => (
+                  <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div className="flex items-center gap-2">
+                      <Badge tone={l.status === 'success' ? 'success' : 'rose'}>{l.status}</Badge>
+                      <span className="font-medium text-[var(--color-text-primary)]">{l.email ?? 'Unknown'}</span>
+                    </div>
+                    <span className="text-[var(--color-text-muted)]">{formatRelativeTime(l.created_at)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </>
+      )}
     </div>
   );
 }
@@ -263,8 +449,8 @@ export function AdminSupportPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <LifeBuoy className="h-5 w-5 text-[#1D6BFF]" /> Support &amp; Feedback
+      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+        <LifeBuoy className="h-5 w-5 text-[var(--color-accent-blue)]" /> Support &amp; Feedback
       </h1>
       {loading ? (
         <Skeleton className="h-44 rounded-2xl" />
@@ -275,7 +461,7 @@ export function AdminSupportPage() {
           {tickets.map((t) => (
             <Card key={t.id} padding="md" className="flex flex-col gap-2.5 rounded-2xl">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-[#0F1E33]">{t.subject}</p>
+                <p className="text-sm font-bold text-[var(--color-text-primary)]">{t.subject}</p>
                 <Badge tone={t.status === 'resolved' ? 'success' : 'amber'}>{t.status}</Badge>
               </div>
               <p className="text-xs text-[var(--color-text-secondary)]">{t.message}</p>
@@ -284,7 +470,7 @@ export function AdminSupportPage() {
                   value={replies[t.id] ?? t.admin_reply ?? ''}
                   onChange={(e) => setReplies((p) => ({ ...p, [t.id]: e.target.value }))}
                   placeholder="Write admin reply..."
-                  className="h-8.5 flex-1 rounded-full border border-[var(--color-border-subtle)] bg-white px-3 text-xs"
+                  className="h-8.5 flex-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 text-xs text-[var(--color-text-primary)]"
                 />
                 <Button size="sm" variant="solve" onClick={() => void reply(t.id, 'resolved')}>Resolve</Button>
                 <Button size="sm" variant="secondary" onClick={() => void reply(t.id, 'closed')}>Close</Button>
@@ -313,8 +499,8 @@ export function AdminHealthPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <Activity className="h-5 w-5 text-[#0D8259]" /> Database &amp; System Health
+      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+        <Activity className="h-5 w-5 text-emerald-700" /> Database &amp; System Health
       </h1>
       {error && <Alert variant="warning">{error}</Alert>}
       {health && (
@@ -329,7 +515,7 @@ export function AdminHealthPage() {
             {Object.entries(health.tables).map(([name, count]) => (
               <Card key={name} padding="sm" className="rounded-2xl">
                 <p className="text-[11px] font-medium text-[var(--color-text-muted)]">{name}</p>
-                <p className="mt-0.5 text-lg font-bold tabular-nums text-[#0F1E33]">{String(count)}</p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--color-text-primary)]">{String(count)}</p>
               </Card>
             ))}
           </div>
@@ -373,19 +559,19 @@ export function AdminControlsPage() {
     { key: 'posting_enabled', label: 'Global Posting', desc: 'Allow members to publish new problems/posts.' },
     { key: 'comments_enabled', label: 'Global Comments', desc: 'Allow new comments and replies.' },
     { key: 'solutions_enabled', label: 'Global Solutions', desc: 'Allow users to submit solutions.' },
-    { key: 'uploads_enabled', label: 'Global Media Uploads', desc: 'Allow image and video uploads.' },
+    { key: 'uploads_enabled', label: 'Global Image Uploads', desc: 'Allow compressed image and PDF uploads.' },
     { key: 'maintenance_mode', label: 'Maintenance Mode', desc: 'Display maintenance banner across app.' },
     { key: 'read_only_mode', label: 'Read-Only Mode', desc: 'Pause write interactions temporarily.' },
-    { key: 'emergency_lockdown', label: 'Emergency Lockdown', desc: 'Lock platform writes immediately.' },
+    { key: 'emergency_lockdown', label: 'Emergency Lockdown', desc: 'Lock platform writes immediately (owner exempt).' },
   ];
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <Sliders className="h-5 w-5 text-[#1D6BFF]" /> Advanced Platform Controls
+      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+        <Sliders className="h-5 w-5 text-[var(--color-accent-blue)]" /> Advanced Platform Controls
       </h1>
       {!settings ? (
-        <Alert variant="warning">Run Migration 008 to activate live platform controls.</Alert>
+        <Alert variant="warning">Platform settings are unavailable right now.</Alert>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {toggles.map((t) => {
@@ -393,7 +579,7 @@ export function AdminControlsPage() {
             return (
               <Card key={String(t.key)} padding="md" className="flex items-center justify-between gap-3 rounded-2xl">
                 <div>
-                  <p className="text-sm font-bold text-[#0F1E33]">{t.label}</p>
+                  <p className="text-sm font-bold text-[var(--color-text-primary)]">{t.label}</p>
                   <p className="text-xs text-[var(--color-text-secondary)]">{t.desc}</p>
                 </div>
                 <Button
@@ -431,13 +617,14 @@ export function AdminSettingsPage() {
     e.preventDefault();
     if (!settings) return;
     setSaving(true);
+    const cappedMb = Math.min(Math.max(settings.max_upload_mb || 10, 1), 25);
     const res = await adminService.updatePlatformSettings({
       site_name: settings.site_name,
       site_description: settings.site_description,
       contact_email: settings.contact_email,
       seo_title: settings.seo_title,
       seo_description: settings.seo_description,
-      max_upload_mb: settings.max_upload_mb,
+      max_upload_mb: cappedMb,
     });
     setSaving(false);
     if (!res.ok) {
@@ -449,11 +636,11 @@ export function AdminSettingsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">
-        <Settings className="h-5 w-5 text-[#1D6BFF]" /> Platform Settings
+      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+        <Settings className="h-5 w-5 text-[var(--color-accent-blue)]" /> Platform Settings
       </h1>
       {!settings ? (
-        <Alert variant="warning">Run Migration 008 to enable editable platform settings.</Alert>
+        <Alert variant="warning">Platform settings are unavailable right now.</Alert>
       ) : (
         <Card padding="md" className="rounded-2xl">
           <form onSubmit={(e) => void handleSave(e)} className="flex flex-col gap-4">
@@ -482,12 +669,17 @@ export function AdminSettingsPage() {
                 onChange={(e) => setSettings({ ...settings, seo_title: e.target.value })}
               />
               <Input
-                label="Max Upload Size (MB)"
+                label="Max Image Upload Size (MB, image-only)"
                 type="number"
                 min={1}
-                max={200}
-                value={String(settings.max_upload_mb)}
-                onChange={(e) => setSettings({ ...settings, max_upload_mb: Number(e.target.value) || 50 })}
+                max={25}
+                value={String(Math.min(settings.max_upload_mb || 10, 25))}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    max_upload_mb: Math.min(Math.max(Number(e.target.value) || 10, 1), 25),
+                  })
+                }
               />
             </div>
             <div className="flex justify-end">
@@ -501,10 +693,100 @@ export function AdminSettingsPage() {
 }
 
 export function AdminCommunitiesPage() {
+  const { push } = useToast();
+  const [communities, setCommunities] = useState<CommunitySummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<CommunitySummary | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await communityService.listCommunities({ limit: 80 });
+    if (res.ok) setCommunities(res.data);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(t);
+  }, [load]);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    const res = await adminService.deleteCommunity(target.id);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Delete failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: `Deleted "${target.name}"` });
+    void load();
+  };
+
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[#0F1E33]">Communities</h1>
-      <EmptyState title="No communities created yet" description="Use Categories to organize live topics right now." />
+      <div>
+        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+          <UsersRound className="h-5 w-5 text-[var(--color-accent-blue)]" /> Communities
+        </h1>
+        <p className="text-sm text-[var(--color-text-secondary)]">
+          Inspect and moderate live user-created communities.
+        </p>
+      </div>
+
+      {loading ? (
+        <Skeleton className="h-44 rounded-2xl" />
+      ) : communities.length === 0 ? (
+        <EmptyState
+          title="No communities created yet"
+          description="Communities created by members appear here for moderation."
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {communities.map((c) => (
+            <Card key={c.id} padding="md" className="flex items-center justify-between gap-3 rounded-2xl">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-sm font-bold text-[var(--color-text-primary)]">{c.name}</p>
+                  {c.is_private && <Badge tone="neutral">Private</Badge>}
+                </div>
+                <p className="truncate text-xs text-[var(--color-text-muted)]">
+                  /{c.slug} • {c.members_count} members{c.is_verified ? ' • Verified' : ''}
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-1.5">
+                <Link to={`/communities/${encodeURIComponent(c.slug)}`}>
+                  <Button size="sm" variant="secondary" aria-label={`Open ${c.name}`}>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  aria-label={`Delete ${c.name}`}
+                  onClick={() => setDeleteTarget(c)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <ConfirmationDialog
+        open={Boolean(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+        title="Delete Community?"
+        description={
+          deleteTarget
+            ? `Remove "${deleteTarget.name}" and its memberships? Existing problems linked to it remain accessible.`
+            : ''
+        }
+        confirmLabel="Delete Community"
+        destructive
+      />
     </div>
   );
 }
+
