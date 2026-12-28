@@ -55,7 +55,7 @@ export function StoriesRow({ groups, isAuthenticated, onSelectGroup, onStoryCrea
 
   return (
     <>
-      <section aria-label="Stories" className="no-scrollbar -mx-3 flex items-start gap-3 overflow-x-auto px-3 py-1 sm:-mx-5 sm:px-5">
+      <section aria-label="Stories" className="no-scrollbar flex w-full min-w-0 max-w-full items-start gap-3 overflow-x-auto py-1">
         {/* Left-most Create Post glass tile matching reference mockup */}
         <div className="flex shrink-0 flex-col items-center gap-1.5">
           <Link

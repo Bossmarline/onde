@@ -461,7 +461,7 @@ export function HomePage() {
 
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
-      <div className="flex flex-col gap-4 sm:gap-5">
+      <div className="flex min-w-0 max-w-full flex-col gap-4 sm:gap-5">
         {/* 1. Dynamic Interest Category Pill Rail */}
         <InterestCategoryRail
           categories={categories}
@@ -529,7 +529,7 @@ export function HomePage() {
         )}
 
         {/* 5. Feed Mode Selector Pills */}
-        <nav aria-label="Feed mode" className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+        <nav aria-label="Feed mode" className="no-scrollbar flex w-full min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-0.5">
           {HOME_FEED_MODES.map((m) => {
             const active = feedMode === m.value;
             return (

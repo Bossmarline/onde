@@ -160,7 +160,7 @@ export function AppLayout() {
   ];
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
+    <div className="flex min-h-dvh flex-col overflow-x-clip bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -209,16 +209,18 @@ export function AppLayout() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <Tooltip content="Command Palette (Ctrl+K)" side="bottom">
-              <button
-                type="button"
-                onClick={() => setCommandOpen(true)}
-                aria-label="Open command palette"
-                className="cs-glass-pill inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95 motion-reduce:transition-none"
-              >
-                <Command className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
-              </button>
-            </Tooltip>
+            <span className="hidden sm:inline-flex">
+              <Tooltip content="Command Palette (Ctrl+K)" side="bottom">
+                <button
+                  type="button"
+                  onClick={() => setCommandOpen(true)}
+                  aria-label="Open command palette"
+                  className="cs-glass-pill inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-primary)] transition-transform hover:scale-105 active:scale-95 motion-reduce:transition-none"
+                >
+                  <Command className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </span>
 
             <Tooltip content={t('nav.notifications')} side="bottom">
               <Link
@@ -292,7 +294,7 @@ export function AppLayout() {
       <main
         id="main-content"
         className={cn(
-          'mx-auto w-full flex-1 pb-dock',
+          'mx-auto w-full min-w-0 flex-1 pb-dock',
           isMessagesRoute
             ? 'max-w-[1280px] px-2 py-2 sm:px-4 sm:py-4 lg:px-6 lg:pb-6'
             : 'max-w-[820px] px-3 py-3 sm:px-5 sm:py-5 lg:pb-14',

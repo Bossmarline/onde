@@ -71,7 +71,7 @@ export function InterestCategoryRail({
     <>
       <nav
         aria-label="Interest categories"
-        className="no-scrollbar -mx-3 flex items-center gap-2 overflow-x-auto px-3 py-1 sm:-mx-5 sm:px-5"
+        className="no-scrollbar flex w-full min-w-0 max-w-full items-center gap-2 overflow-x-auto py-1"
       >
         {/* For You active pill */}
         <button
