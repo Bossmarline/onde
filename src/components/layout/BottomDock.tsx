@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Clapperboard, Home, MessageSquare, Plus, User } from 'lucide-react';
+import { Compass, Home, MessageSquare, Plus, User } from 'lucide-react';
 import { ROUTES } from '@/constants';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/lib/i18n';
@@ -16,7 +16,7 @@ export interface BottomDockProps {
 
 /**
  * Fixed translucent rounded glass bottom navigation bar with exactly 5 destinations:
- * Home, Reels, Create (central raised + opening CreateActionSheet), Messages, Profile.
+ * Home, Explore, Create (central raised + opening CreateActionSheet), Messages, Profile.
  * Uses semantic theme tokens so light, dark, and high-contrast modes render crisply.
  */
 export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
@@ -26,8 +26,10 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
   const [createOpen, setCreateOpen] = useState(false);
 
   const homeActive = pathname === '/' || pathname === ROUTES.HOME;
-  const reelsActive =
-    pathname === ROUTES.REELS || pathname.startsWith(`${ROUTES.REELS}/`);
+  const exploreActive =
+    pathname === ROUTES.EXPLORE ||
+    pathname.startsWith(`${ROUTES.EXPLORE}/`) ||
+    pathname === ROUTES.SEARCH;
   const messagesActive =
     pathname === ROUTES.MESSAGES || pathname.startsWith(`${ROUTES.MESSAGES}/`);
   const profilePath = profile?.username
@@ -80,11 +82,11 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
           </NavLink>
 
           <NavLink
-            to={ROUTES.REELS}
-            aria-current={reelsActive ? 'page' : undefined}
-            className={cn(itemBase, reelsActive ? activeText : inactiveText)}
+            to={ROUTES.EXPLORE}
+            aria-current={exploreActive ? 'page' : undefined}
+            className={cn(itemBase, exploreActive ? activeText : inactiveText)}
           >
-            {reelsActive && (
+            {exploreActive && (
               <motion.span
                 layoutId="mobile-dock-pill"
                 transition={LIQUID_SPRING}
@@ -92,13 +94,13 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
                 className="absolute inset-x-1 inset-y-1 rounded-full bg-[var(--color-accent-blue-soft)]"
               />
             )}
-            <Clapperboard
+            <Compass
               className="relative z-10 h-[20px] w-[20px] shrink-0"
-              strokeWidth={reelsActive ? 2.2 : 1.85}
+              strokeWidth={exploreActive ? 2.2 : 1.85}
               aria-hidden="true"
             />
             <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
-              Reels
+              {t('nav.explore')}
             </span>
           </NavLink>
 

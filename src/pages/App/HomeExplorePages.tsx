@@ -5,14 +5,11 @@ import {
   CheckCircle2,
   Clock,
   Compass,
-  Eye,
   EyeOff,
-  Film,
   Flame,
   Hash,
   MessageCircle,
   MessageSquare,
-  Play,
   Search,
   Sparkles,
   ThumbsDown,
@@ -21,7 +18,6 @@ import {
   TrendingUp,
   UserPlus,
   Users,
-  Video,
   X,
 } from 'lucide-react';
 import { ROUTES } from '@/constants';
@@ -32,7 +28,6 @@ import {
   searchService,
   solutionService,
   storyService,
-  videoService,
   type FeedItem,
   type FeedMode,
   type HashtagSearchResultItem,
@@ -43,7 +38,6 @@ import {
   type SuggestedUserSummary,
   type TrendingSearchTerm,
   type UnifiedSearchResult,
-  type VideoFeedItem,
 } from '@/services';
 import type { ProblemSearchSort, SearchProblemResult } from '@/services/searchService';
 import { useAuth } from '@/hooks/useAuth';
@@ -60,20 +54,6 @@ import { Alert, Avatar, Badge, Button, EmptyState, Skeleton, Tabs, useToast } fr
 import { cn, formatRelativeTime } from '@/lib/utilities';
 
 const PAGE_SIZE = 12;
-
-function formatVideoDuration(sec: number): string {
-  const safe = Math.max(0, Math.round(Number.isFinite(sec) ? sec : 0));
-  const mins = Math.floor(safe / 60);
-  const rem = safe % 60;
-  return `${mins}:${String(rem).padStart(2, '0')}`;
-}
-
-function formatCompactViews(count: number): string {
-  const n = Math.max(0, Number(count) || 0);
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return String(n);
-}
 
 const HOME_FEED_MODES: Array<{ value: FeedMode; label: string }> = [
   { value: 'for_you', label: 'For You' },
@@ -181,7 +161,6 @@ export function HomePage() {
 
   const [followingPosts, setFollowingPosts] = useState<FeedItem[]>([]);
   const [recentlyViewed, setRecentlyViewed] = useState<RecentlyViewedItem[]>([]);
-  const [latestVideos, setLatestVideos] = useState<VideoFeedItem[]>([]);
 
   const [items, setItems] = useState<FeedItem[]>([]);
   const [popularSolutions, setPopularSolutions] = useState<PopularSolutionSummary[]>([]);
@@ -234,16 +213,6 @@ export function HomePage() {
     const res = await engagementService.listRecentlyViewed(8);
     if (res.ok) setRecentlyViewed(res.data);
   }, [user]);
-
-  const loadLatestVideos = useCallback(async () => {
-    const res = await videoService.getVideosFeed({
-      kind: 'all',
-      mode: 'latest',
-      limit: 8,
-      offset: 0,
-    });
-    if (res.ok) setLatestVideos(res.data);
-  }, []);
 
   const fetchFeedPage = useCallback(
     async (mode: FeedMode, slug: string | null, append: boolean) => {
@@ -316,10 +285,9 @@ export function HomePage() {
       void loadStories();
       void loadFollowingCarousel();
       void loadRecentlyViewed();
-      void loadLatestVideos();
     }, 0);
     return () => window.clearTimeout(t);
-  }, [loadCategories, loadStories, loadFollowingCarousel, loadRecentlyViewed, loadLatestVideos]);
+  }, [loadCategories, loadStories, loadFollowingCarousel, loadRecentlyViewed]);
 
   // Feed load on mode or category change
   useEffect(() => {
@@ -406,7 +374,6 @@ export function HomePage() {
       loadStories(),
       loadFollowingCarousel(),
       loadRecentlyViewed(),
-      loadLatestVideos(),
       fetchFeedPage(feedMode, activeCategorySlug, false),
     ]);
   };
@@ -559,77 +526,6 @@ export function HomePage() {
             onLike={(item) => void handleCarouselLike(item)}
             onShare={(item) => void handleCarouselShare(item)}
           />
-        )}
-
-        {/* 4b. Latest Videos & Reels Rail (real DB rows only) */}
-        {latestVideos.length > 0 && (
-          <section
-            aria-label="Latest videos and reels"
-            className="cs-surface min-w-0 rounded-[22px] p-3.5 sm:p-4"
-          >
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                <Film className="h-3.5 w-3.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
-                Latest Videos &amp; Reels
-              </h2>
-              <Link
-                to={ROUTES.REELS}
-                className="inline-flex min-h-[32px] items-center gap-1 text-xs font-semibold text-[var(--color-accent-blue)] no-underline hover:underline"
-              >
-                Watch Reels <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </div>
-            <div className="no-scrollbar cs-snap-rail flex gap-2.5 overflow-x-auto pb-1">
-              {latestVideos.map((v) => {
-                const targetTo =
-                  v.kind === 'reel'
-                    ? `${ROUTES.REELS}?id=${encodeURIComponent(v.id)}`
-                    : `/video/${encodeURIComponent(v.id)}`;
-                return (
-                  <Link
-                    key={v.id}
-                    to={targetTo}
-                    className="group flex w-[164px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] no-underline transition-colors hover:border-[var(--color-accent-blue-border)] sm:w-[180px]"
-                  >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--color-bg-ice)]">
-                      {v.thumbnail_url ? (
-                        <img
-                          src={v.thumbnail_url}
-                          alt={v.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[var(--color-text-muted)]">
-                          {v.kind === 'reel' ? (
-                            <Film className="h-6 w-6 opacity-70" aria-hidden="true" />
-                          ) : (
-                            <Play className="h-6 w-6 opacity-70" aria-hidden="true" />
-                          )}
-                        </div>
-                      )}
-                      <span className="absolute left-1.5 top-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-                        {v.kind === 'reel' ? 'Reel' : 'Video'}
-                      </span>
-                      <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
-                        {formatVideoDuration(v.duration_sec)}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-0.5 p-2.5">
-                      <p className="line-clamp-2 text-xs font-semibold leading-snug text-[var(--color-text-primary)]">
-                        {v.title}
-                      </p>
-                      <p className="flex items-center gap-1 truncate text-[10.5px] text-[var(--color-text-muted)]">
-                        <span>@{v.author_username}</span>
-                        <span aria-hidden="true">•</span>
-                        <span className="tabular-nums">{formatCompactViews(v.views_count)} views</span>
-                      </p>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
         )}
 
         {/* 5. Feed Mode Selector Pills */}
@@ -1284,19 +1180,12 @@ export function ExplorePage() {
   );
 }
 
-type SearchTab = 'all' | 'problems' | 'videos' | 'reels' | 'users' | 'solutions' | 'topics' | 'hashtags';
+type SearchTab = 'all' | 'problems' | 'users' | 'solutions' | 'topics' | 'hashtags';
 type SearchStatusFilter = 'all' | 'open' | 'solved' | 'unsolved';
 type SearchSortFilter = 'relevance' | 'latest' | 'most_voted';
 
 function parseSearchTabParam(raw: string | null, query: string): SearchTab {
-  if (
-    raw === 'problems' ||
-    raw === 'videos' ||
-    raw === 'reels' ||
-    raw === 'solutions' ||
-    raw === 'topics' ||
-    raw === 'hashtags'
-  ) {
+  if (raw === 'problems' || raw === 'solutions' || raw === 'topics' || raw === 'hashtags') {
     return raw;
   }
   if (raw === 'people' || raw === 'users') return 'users';
@@ -1345,8 +1234,6 @@ export function SearchPage() {
     topics: [],
   });
   const [hashtagResults, setHashtagResults] = useState<HashtagSearchResultItem[]>([]);
-  const [videoResults, setVideoResults] = useState<VideoFeedItem[]>([]);
-  const [reelResults, setReelResults] = useState<VideoFeedItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(
     Boolean(urlQuery.trim() || urlStatus !== 'all' || urlCategory),
@@ -1427,8 +1314,6 @@ export function SearchPage() {
       if (!clean && !hasProblemFilters) {
         setResults({ problems: [], users: [], solutions: [], topics: [] });
         setHashtagResults([]);
-        setVideoResults([]);
-        setReelResults([]);
         setFilteredProblems(null);
         setHasSearched(false);
         setLoading(false);
@@ -1442,14 +1327,8 @@ export function SearchPage() {
       const tagTerm = clean.replace(/^#+/, '');
 
       if (isHashtagQuery && tagTerm) {
-        const [hashRes, vidRes, reelRes] = await Promise.all([
-          searchService.searchByHashtag(tagTerm, 25),
-          videoService.searchVideos(tagTerm, 'video', 18),
-          videoService.searchVideos(tagTerm, 'reel', 18),
-        ]);
+        const hashRes = await searchService.searchByHashtag(tagTerm, 25);
         setHashtagResults(hashRes.ok ? hashRes.data : []);
-        setVideoResults(vidRes.ok ? vidRes.data : []);
-        setReelResults(reelRes.ok ? reelRes.data : []);
         setResults({ problems: [], users: [], solutions: [], topics: [] });
         setFilteredProblems(null);
         setLoading(false);
@@ -1460,7 +1339,7 @@ export function SearchPage() {
         sort === 'most_voted' ? 'most_voted' : 'latest';
       const rpcStatus = status === 'open' || status === 'solved' ? status : undefined;
 
-      const [allRes, hashRes, probRes, vidRes, reelRes] = await Promise.all([
+      const [allRes, hashRes, probRes] = await Promise.all([
         clean ? searchService.searchAll(clean, 20) : Promise.resolve(null),
         clean && tagTerm.length >= 2 && !tagTerm.includes(' ')
           ? searchService.searchByHashtag(tagTerm, 15)
@@ -1474,8 +1353,6 @@ export function SearchPage() {
               limit: 24,
             })
           : Promise.resolve(null),
-        clean ? videoService.searchVideos(clean, 'video', 18) : Promise.resolve(null),
-        clean ? videoService.searchVideos(clean, 'reel', 18) : Promise.resolve(null),
       ]);
 
       if (allRes && allRes.ok) {
@@ -1499,8 +1376,6 @@ export function SearchPage() {
       }
 
       setHashtagResults(hashRes && hashRes.ok ? hashRes.data : []);
-      setVideoResults(vidRes && vidRes.ok ? vidRes.data : []);
-      setReelResults(reelRes && reelRes.ok ? reelRes.data : []);
       setLoading(false);
     },
     [user],
@@ -1546,8 +1421,6 @@ export function SearchPage() {
 
   const totalCount =
     displayedProblems.length +
-    videoResults.length +
-    reelResults.length +
     results.users.length +
     results.solutions.length +
     results.topics.length +
@@ -1563,7 +1436,7 @@ export function SearchPage() {
           Search CrowdSolve
         </h1>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          Find problems, videos, reels, solutions, people, topics, and #hashtags.
+          Find problems, solutions, people, topics, and #hashtags.
         </p>
       </div>
 
@@ -1701,42 +1574,6 @@ export function SearchPage() {
               <X className="h-3.5 w-3.5" aria-hidden="true" /> Clear filters
             </button>
           )}
-
-          <button
-            type="button"
-            aria-pressed={activeTab === 'videos'}
-            onClick={() => {
-              const nextTab: SearchTab = activeTab === 'videos' ? 'all' : 'videos';
-              setActiveTab(nextTab);
-              updateUrlParams({ type: nextTab });
-            }}
-            className={cn(
-              'inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors sm:min-h-[32px]',
-              activeTab === 'videos'
-                ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
-                : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
-            )}
-          >
-            <Video className="h-3.5 w-3.5" aria-hidden="true" /> Videos
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={activeTab === 'reels'}
-            onClick={() => {
-              const nextTab: SearchTab = activeTab === 'reels' ? 'all' : 'reels';
-              setActiveTab(nextTab);
-              updateUrlParams({ type: nextTab });
-            }}
-            className={cn(
-              'inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors sm:min-h-[32px]',
-              activeTab === 'reels'
-                ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)]'
-                : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]',
-            )}
-          >
-            <Film className="h-3.5 w-3.5" aria-hidden="true" /> Reels
-          </button>
         </div>
       </div>
 
@@ -1804,8 +1641,6 @@ export function SearchPage() {
             items={[
               { value: 'all', label: `All`, count: totalCount },
               { value: 'problems', label: `Problems`, count: displayedProblems.length },
-              { value: 'videos', label: `Videos`, count: videoResults.length },
-              { value: 'reels', label: `Reels`, count: reelResults.length },
               { value: 'users', label: `People`, count: results.users.length },
               { value: 'solutions', label: `Solutions`, count: results.solutions.length },
               { value: 'topics', label: `Topics`, count: results.topics.length },
@@ -1893,114 +1728,6 @@ export function SearchPage() {
                     ))}
                   </div>
                 </section>
-              )}
-
-              {(activeTab === 'all' || activeTab === 'videos') && videoResults.length > 0 && (
-                <section className="flex flex-col gap-2.5">
-                  <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-secondary)]">
-                    <Video className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
-                    Videos
-                  </h2>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {videoResults.map((v) => (
-                      <Link
-                        key={v.id}
-                        to={`/video/${encodeURIComponent(v.id)}`}
-                        className="cs-surface group flex min-w-0 flex-col overflow-hidden rounded-2xl no-underline transition-shadow hover:shadow-[var(--shadow-md)]"
-                      >
-                        <div className="relative aspect-video w-full overflow-hidden bg-[var(--color-bg-ice)]">
-                          {v.thumbnail_url ? (
-                            <img
-                              src={v.thumbnail_url}
-                              alt={v.title}
-                              loading="lazy"
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-[var(--color-text-muted)]">
-                              <Play className="h-7 w-7 opacity-70" aria-hidden="true" />
-                            </div>
-                          )}
-                          <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-white">
-                            {formatVideoDuration(v.duration_sec)}
-                          </span>
-                        </div>
-                        <div className="flex flex-col gap-1 p-3">
-                          <h3 className="line-clamp-2 text-sm font-semibold text-[var(--color-text-primary)]">
-                            {v.title}
-                          </h3>
-                          <p className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
-                            <span>@{v.author_username}</span>
-                            <span aria-hidden="true">•</span>
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Eye className="h-3 w-3" aria-hidden="true" />
-                              {formatCompactViews(v.views_count)} views
-                            </span>
-                          </p>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {(activeTab === 'all' || activeTab === 'reels') && reelResults.length > 0 && (
-                <section className="flex flex-col gap-2.5">
-                  <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--color-text-secondary)]">
-                    <Film className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
-                    Reels
-                  </h2>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                    {reelResults.map((r) => (
-                      <Link
-                        key={r.id}
-                        to={`${ROUTES.REELS}?id=${encodeURIComponent(r.id)}`}
-                        className="cs-surface group relative aspect-[9/16] min-w-0 overflow-hidden rounded-2xl bg-[var(--color-bg-ice)] no-underline transition-shadow hover:shadow-[var(--shadow-md)]"
-                      >
-                        {r.thumbnail_url ? (
-                          <img
-                            src={r.thumbnail_url}
-                            alt={r.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[var(--color-text-muted)]">
-                            <Film className="h-7 w-7 opacity-70" aria-hidden="true" />
-                          </div>
-                        )}
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-2.5 text-white">
-                          <p className="line-clamp-2 text-xs font-semibold leading-snug">{r.title}</p>
-                          <p className="mt-1 flex items-center justify-between text-[10.5px] opacity-90">
-                            <span className="truncate">@{r.author_username}</span>
-                            <span className="tabular-nums">{formatCompactViews(r.views_count)}</span>
-                          </p>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {activeTab === 'videos' && videoResults.length === 0 && (
-                <EmptyState
-                  icon={<Video className="h-5 w-5" />}
-                  title="No matching videos"
-                  description="Try a different keyword or browse Reels for short-form clips."
-                />
-              )}
-
-              {activeTab === 'reels' && reelResults.length === 0 && (
-                <EmptyState
-                  icon={<Film className="h-5 w-5" />}
-                  title="No matching reels"
-                  description="Try a different keyword or browse all published Reels."
-                  action={
-                    <Link to={ROUTES.REELS}>
-                      <Button variant="secondary">Open Reels</Button>
-                    </Link>
-                  }
-                />
               )}
 
               {(activeTab === 'all' || activeTab === 'hashtags') && hashtagResults.length > 0 && (

@@ -7,8 +7,6 @@ import {
   Calendar,
   CheckCircle2,
   ExternalLink,
-  Eye,
-  Film,
   Flag,
   Flame,
   Globe,
@@ -17,13 +15,10 @@ import {
   MapPin,
   MessageSquare,
   MoreVertical,
-  Play,
   Repeat2,
   Settings,
   ShieldBan,
-  Trash2,
   Users,
-  Video,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -36,15 +31,12 @@ import {
   profileService,
   reportService,
   savedService,
-  videoService,
   type FeedItem,
   type FollowUserSummary,
   type ProfileStatsRecord,
   type UserActivityEntry,
   type UserBadgeDetail,
   type UserSolutionSummary,
-  type UserVideoStats,
-  type VideoFeedItem,
 } from '@/services';
 import { getSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
@@ -69,22 +61,8 @@ import {
 } from '@/components/ui';
 import { cn, formatRelativeTime } from '@/lib/utilities';
 
-type ProfileTab = 'posts' | 'videos' | 'reels' | 'reposts' | 'solutions' | 'activity' | 'saved';
+type ProfileTab = 'posts' | 'reposts' | 'solutions' | 'activity' | 'saved';
 type ConnectionsModalMode = 'followers' | 'following' | 'mutual' | null;
-
-function formatDuration(sec: number): string {
-  const safe = Math.max(0, Math.round(Number.isFinite(sec) ? sec : 0));
-  const mins = Math.floor(safe / 60);
-  const rem = safe % 60;
-  return `${mins}:${String(rem).padStart(2, '0')}`;
-}
-
-function formatCompactCount(num: number): string {
-  const n = Math.max(0, Number(num) || 0);
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return String(n);
-}
 
 interface RepostCardItem {
   id: string;
@@ -233,14 +211,6 @@ export function ProfilePage() {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [profile, setProfile] = useState<ProfileStatsRecord | null>(null);
   const [posts, setPosts] = useState<FeedItem[]>([]);
-  const [userVideos, setUserVideos] = useState<VideoFeedItem[]>([]);
-  const [userReels, setUserReels] = useState<VideoFeedItem[]>([]);
-  const [videoStats, setVideoStats] = useState<UserVideoStats>({
-    total_videos: 0,
-    total_reels: 0,
-    total_views: 0,
-  });
-  const [deleteVideoTarget, setDeleteVideoTarget] = useState<VideoFeedItem | null>(null);
   const [reposts, setReposts] = useState<RepostCardItem[]>([]);
   const [solutions, setSolutions] = useState<UserSolutionSummary[]>([]);
   const [activity, setActivity] = useState<UserActivityEntry[]>([]);
@@ -308,9 +278,6 @@ export function ProfilePage() {
       if (!res.ok || !res.data) {
         setProfile(null);
         setPosts([]);
-        setUserVideos([]);
-        setUserReels([]);
-        setVideoStats({ total_videos: 0, total_reels: 0, total_views: 0 });
         setReposts([]);
         setSolutions([]);
         setActivity([]);
@@ -342,9 +309,6 @@ export function ProfilePage() {
         if (!active) return;
         setBadges(bRes.ok ? bRes.data : []);
         setPosts([]);
-        setUserVideos([]);
-        setUserReels([]);
-        setVideoStats({ total_videos: 0, total_reels: 0, total_views: 0 });
         setReposts([]);
         setSolutions([]);
         setActivity([]);
@@ -353,26 +317,17 @@ export function ProfilePage() {
         return;
       }
 
-      const [postsRes, repostsRes, solsRes, actRes, badgesRes, videosRes, reelsRes, vStatsRes] =
-        await Promise.all([
-          profileService.listUserProblems(loadedProfile.id, 24),
-          profileService.listUserReposts(loadedProfile.id, 24),
-          profileService.listUserSolutions(loadedProfile.id, 24),
-          profileService.listUserActivity(loadedProfile.id, 30),
-          badgesPromise,
-          videoService.getUserVideos(loadedProfile.id, 'video', 24),
-          videoService.getUserVideos(loadedProfile.id, 'reel', 24),
-          videoService.getUserVideoStats(loadedProfile.id),
-        ]);
+      const [postsRes, repostsRes, solsRes, actRes, badgesRes] = await Promise.all([
+        profileService.listUserProblems(loadedProfile.id, 24),
+        profileService.listUserReposts(loadedProfile.id, 24),
+        profileService.listUserSolutions(loadedProfile.id, 24),
+        profileService.listUserActivity(loadedProfile.id, 30),
+        badgesPromise,
+      ]);
 
       if (!active) return;
 
       setPosts(postsRes.ok ? postsRes.data : []);
-      setUserVideos(videosRes.ok ? videosRes.data : []);
-      setUserReels(reelsRes.ok ? reelsRes.data : []);
-      setVideoStats(
-        vStatsRes.ok ? vStatsRes.data : { total_videos: 0, total_reels: 0, total_views: 0 },
-      );
       setSolutions(solsRes.ok ? solsRes.data : []);
       setActivity(actRes.ok ? actRes.data : []);
       setBadges(badgesRes.ok ? badgesRes.data : []);
@@ -531,36 +486,6 @@ export function ProfilePage() {
     setReportReason('');
     setReportDetails('');
     push({ variant: 'success', title: 'Report submitted', description: 'Thanks for keeping CrowdSolve safe.' });
-  };
-
-  const handleConfirmDeleteVideo = async () => {
-    const target = deleteVideoTarget;
-    setDeleteVideoTarget(null);
-    if (!target) return;
-
-    const res = await videoService.deleteVideo(target.id);
-    if (!res.ok) {
-      push({ variant: 'error', title: 'Delete failed', description: res.error.message });
-      return;
-    }
-
-    if (target.kind === 'reel') {
-      setUserReels((prev) => prev.filter((v) => v.id !== target.id));
-    } else {
-      setUserVideos((prev) => prev.filter((v) => v.id !== target.id));
-    }
-    setVideoStats((prev) => ({
-      total_videos:
-        target.kind === 'video' ? Math.max(0, prev.total_videos - 1) : prev.total_videos,
-      total_reels:
-        target.kind === 'reel' ? Math.max(0, prev.total_reels - 1) : prev.total_reels,
-      total_views: Math.max(0, prev.total_views - Number(target.views_count ?? 0)),
-    }));
-    push({
-      variant: 'success',
-      title: target.kind === 'reel' ? 'Reel deleted' : 'Video deleted',
-      description: 'Media and database record removed permanently.',
-    });
   };
 
   const socialEntries = useMemo(() => {
@@ -909,25 +834,6 @@ export function ProfilePage() {
               </p>
               <p className="text-[11px] text-[var(--color-text-muted)]">Likes</p>
             </div>
-
-            <div className="p-1.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
-                <AnimatedCounter
-                  value={Math.max(
-                    videoStats.total_videos + videoStats.total_reels,
-                    userVideos.length + userReels.length,
-                  )}
-                />
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Total Videos</p>
-            </div>
-
-            <div className="p-1.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-accent-teal)]">
-                <AnimatedCounter value={videoStats.total_views} />
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Public Video Views</p>
-            </div>
           </div>
 
           {/* Achievement Badges Shelf */}
@@ -978,8 +884,6 @@ export function ProfilePage() {
             ariaLabel="Profile content"
             items={[
               { value: 'posts', label: t('tabs.posts'), count: posts.length },
-              { value: 'videos', label: 'Videos', count: userVideos.length },
-              { value: 'reels', label: 'Reels', count: userReels.length },
               { value: 'reposts', label: 'Reposts', count: reposts.length },
               { value: 'solutions', label: 'Solutions', count: solutions.length },
               { value: 'activity', label: 'Activity', count: activity.length },
@@ -1013,184 +917,6 @@ export function ProfilePage() {
                 {posts.map((p) => (
                   <LiveFeedCard key={p.id} item={p} />
                 ))}
-              </div>
-            ))}
-
-          {tab === 'videos' &&
-            (userVideos.length === 0 ? (
-              <EmptyState
-                icon={<Video className="h-6 w-6" />}
-                title="No videos yet"
-                description={
-                  isOwn
-                    ? 'Upload a walkthrough, demo, or explainer video to share with CrowdSolve.'
-                    : 'This creator has not published any videos yet.'
-                }
-                action={
-                  isOwn ? (
-                    <Link to={ROUTES.UPLOAD_VIDEO}>
-                      <Button>Upload Video</Button>
-                    </Link>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {userVideos.map((v) => {
-                  const statusTone =
-                    v.processing_status === 'READY'
-                      ? 'success'
-                      : v.processing_status === 'FAILED'
-                        ? 'rose'
-                        : 'amber';
-                  return (
-                    <article
-                      key={v.id}
-                      className="cs-surface flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-lg)] transition-shadow hover:shadow-[var(--shadow-md)]"
-                    >
-                      <Link
-                        to={`/video/${encodeURIComponent(v.id)}`}
-                        className="group relative aspect-video w-full overflow-hidden bg-[var(--color-bg-ice)] no-underline"
-                      >
-                        {v.thumbnail_url ? (
-                          <img
-                            src={v.thumbnail_url}
-                            alt={v.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[var(--color-text-muted)]">
-                            <Play className="h-8 w-8 opacity-70" aria-hidden="true" />
-                          </div>
-                        )}
-                        <span className="absolute bottom-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
-                          {formatDuration(v.duration_sec)}
-                        </span>
-                        {isOwn && v.processing_status !== 'READY' && (
-                          <span className="absolute left-2 top-2">
-                            <Badge tone={statusTone}>{v.processing_status}</Badge>
-                          </span>
-                        )}
-                      </Link>
-                      <div className="flex flex-1 flex-col justify-between gap-2 p-3">
-                        <div className="min-w-0">
-                          <Link
-                            to={`/video/${encodeURIComponent(v.id)}`}
-                            className="line-clamp-2 text-sm font-semibold text-[var(--color-text-primary)] no-underline hover:text-[var(--color-accent-blue)]"
-                          >
-                            {v.title}
-                          </Link>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-muted)]">
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              {formatCompactCount(v.views_count)} views
-                            </span>
-                            <span>•</span>
-                            <span>{formatRelativeTime(v.created_at)}</span>
-                          </div>
-                        </div>
-                        {isOwn && (
-                          <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-2">
-                            <Badge tone={statusTone}>{v.processing_status}</Badge>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteVideoTarget(v)}
-                              aria-label={`Delete video ${v.title}`}
-                              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              Delete
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ))}
-
-          {tab === 'reels' &&
-            (userReels.length === 0 ? (
-              <EmptyState
-                icon={<Film className="h-6 w-6" />}
-                title="No reels yet"
-                description={
-                  isOwn
-                    ? 'Create a short vertical reel to share quick tips and demos.'
-                    : 'This creator has not published any reels yet.'
-                }
-                action={
-                  isOwn ? (
-                    <Link to={ROUTES.CREATE_REEL}>
-                      <Button>Create Reel</Button>
-                    </Link>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                {userReels.map((r) => {
-                  const statusTone =
-                    r.processing_status === 'READY'
-                      ? 'success'
-                      : r.processing_status === 'FAILED'
-                        ? 'rose'
-                        : 'amber';
-                  return (
-                    <article
-                      key={r.id}
-                      className="cs-surface flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-lg)] transition-shadow hover:shadow-[var(--shadow-md)]"
-                    >
-                      <Link
-                        to={`${ROUTES.REELS}?id=${encodeURIComponent(r.id)}`}
-                        className="group relative aspect-[9/16] w-full overflow-hidden bg-[var(--color-bg-ice)] no-underline"
-                      >
-                        {r.thumbnail_url ? (
-                          <img
-                            src={r.thumbnail_url}
-                            alt={r.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[var(--color-text-muted)]">
-                            <Film className="h-8 w-8 opacity-70" aria-hidden="true" />
-                          </div>
-                        )}
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-2.5 text-white">
-                          <p className="line-clamp-2 text-xs font-semibold leading-snug">{r.title}</p>
-                          <div className="mt-1 flex items-center justify-between text-[10.5px] opacity-90">
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                              {formatCompactCount(r.views_count)}
-                            </span>
-                            <span className="tabular-nums">{formatDuration(r.duration_sec)}</span>
-                          </div>
-                        </div>
-                        {isOwn && r.processing_status !== 'READY' && (
-                          <span className="absolute left-2 top-2">
-                            <Badge tone={statusTone}>{r.processing_status}</Badge>
-                          </span>
-                        )}
-                      </Link>
-                      {isOwn && (
-                        <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5">
-                          <Badge tone={statusTone}>{r.processing_status}</Badge>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteVideoTarget(r)}
-                            aria-label={`Delete reel ${r.title}`}
-                            className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-full text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
               </div>
             ))}
 
@@ -1417,17 +1143,6 @@ export function ProfilePage() {
         title={`Block @${profile.username}?`}
         description="They will no longer be able to send you direct messages or interact with your posts."
         confirmLabel="Block User"
-        destructive
-      />
-
-      {/* Delete video/reel confirmation */}
-      <ConfirmationDialog
-        open={Boolean(deleteVideoTarget)}
-        onCancel={() => setDeleteVideoTarget(null)}
-        onConfirm={() => void handleConfirmDeleteVideo()}
-        title={`Delete this ${deleteVideoTarget?.kind === 'reel' ? 'reel' : 'video'}?`}
-        description="This will permanently remove the video, thumbnail, and engagement history from CrowdSolve."
-        confirmLabel={deleteVideoTarget?.kind === 'reel' ? 'Delete Reel' : 'Delete Video'}
         destructive
       />
 

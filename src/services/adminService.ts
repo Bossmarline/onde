@@ -1,7 +1,6 @@
 import type { UserRole } from '@/types';
 import { getSupabaseClient } from '@/lib/supabase';
 import { normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
-import type { AdminMediaPipelineStats, AdminVideoRow, UploadLimitsConfig } from './videoService';
 
 export interface AdminDashboardStats {
   total_users: number;
@@ -745,68 +744,5 @@ export const adminService = {
     const { data, error } = await raw.from('reputation_history').select('*').order('created_at', { ascending: false }).limit(limit);
     if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to load reputation history.') };
     return ok((data ?? []) as Array<{ id: string; user_id: string; delta: number; previous_points: number; new_points: number; reason: string; created_at: string }>);
-  },
-
-  async getMediaPipelineStats(): Promise<ServiceResult<AdminMediaPipelineStats>> {
-    const client = getSupabaseClient();
-    if (!client) return notConfiguredResult();
-    const raw = client as unknown as DynamicClient;
-    const { data, error } = await raw.rpc('admin_get_media_pipeline_stats');
-    if (error) {
-      return { ok: false, error: normalizeServiceError(error, 'Media pipeline stats require Migration 011.') };
-    }
-    return ok(data as AdminMediaPipelineStats);
-  },
-
-  async listAdminVideos(status?: string | null, limit = 60): Promise<ServiceResult<AdminVideoRow[]>> {
-    const client = getSupabaseClient();
-    if (!client) return notConfiguredResult();
-    const raw = client as unknown as DynamicClient;
-    const { data, error } = await raw.rpc('admin_list_videos', {
-      p_limit: limit,
-      p_status: status && status !== 'all' ? status : null,
-    });
-    if (error) {
-      return { ok: false, error: normalizeServiceError(error, 'Unable to load videos. Ensure Migration 011 is applied.') };
-    }
-    return ok(Array.isArray(data) ? (data as AdminVideoRow[]) : []);
-  },
-
-  async updateUploadLimits(limits: Partial<UploadLimitsConfig>): Promise<ServiceResult<UploadLimitsConfig>> {
-    const client = getSupabaseClient();
-    if (!client) return notConfiguredResult();
-    const raw = client as unknown as DynamicClient;
-    const { data, error } = await raw.rpc('admin_update_upload_limits', {
-      p_max_video_mb: limits.max_video_mb ?? 100,
-      p_max_video_duration_sec: limits.max_video_duration_sec ?? 600,
-      p_max_reel_duration_sec: limits.max_reel_duration_sec ?? 180,
-      p_max_image_mb: limits.max_image_mb ?? 15,
-      p_max_video_resolution: limits.max_video_resolution ?? 1920,
-      p_allowed_video_formats: limits.allowed_video_formats ?? null,
-      p_allowed_image_formats: limits.allowed_image_formats ?? null,
-    });
-    if (error) {
-      return { ok: false, error: normalizeServiceError(error, 'Unable to update upload limits.') };
-    }
-    return ok(data as UploadLimitsConfig);
-  },
-
-  async moderateVideo(
-    videoId: string,
-    action: 'approve' | 'flag' | 'remove' | 'restore' | 'feature' | 'unfeature' | 'retry',
-    reason = '',
-  ): Promise<ServiceResult<Record<string, unknown>>> {
-    const client = getSupabaseClient();
-    if (!client) return notConfiguredResult();
-    const raw = client as unknown as DynamicClient;
-    const { data, error } = await raw.rpc('admin_moderate_video', {
-      p_video_id: videoId,
-      p_action: action,
-      p_reason: reason.trim(),
-    });
-    if (error) {
-      return { ok: false, error: normalizeServiceError(error, 'Video moderation action failed.') };
-    }
-    return ok((data ?? {}) as Record<string, unknown>);
   },
 };

@@ -17,7 +17,6 @@ import {
   MoreVertical,
   Play,
   Repeat2,
-  Send,
   Share2,
   ThumbsDown,
   UserMinus,
@@ -41,7 +40,6 @@ import {
   SaveToCollectionDialog,
   VerifiedBadge,
 } from '@/components/social';
-import { ShareToMessageDialog } from '@/components/social/ShareToMessageDialog';
 import { cn, formatRelativeTime } from '@/lib/utilities';
 
 export interface LiveFeedCardProps {
@@ -139,38 +137,6 @@ function getStatusMeta(item: FeedItem): { label: string; tone: 'success' | 'blue
   return { label: 'Open', tone: 'blue' };
 }
 
-function FeedInlineVideo({ src, poster }: { src: string; poster?: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    const el = videoRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry && !entry.isIntersecting && !el.paused) {
-          el.pause();
-        }
-      },
-      { threshold: 0.15 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <video
-      ref={videoRef}
-      src={src}
-      poster={poster}
-      controls
-      preload="metadata"
-      playsInline
-      className="max-h-[420px] w-full bg-black object-contain"
-    />
-  );
-}
-
 export function LiveFeedCard({
   item,
   onDismiss,
@@ -203,7 +169,6 @@ export function LiveFeedCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [collectionOpen, setCollectionOpen] = useState(false);
-  const [sendMessageOpen, setSendMessageOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
   const [reportDetails, setReportDetails] = useState('');
@@ -615,18 +580,6 @@ export function LiveFeedCard({
                     <Link2 className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
                     <span>Copy link</span>
                   </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setSendMessageOpen(true);
-                    }}
-                    className="flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-text-primary)] hover:bg-[var(--color-accent-blue-soft)] sm:min-h-[36px]"
-                  >
-                    <Send className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
-                    <span>Send in Message</span>
-                  </button>
                   {!isOwnPost && (
                     <>
                       <button
@@ -778,7 +731,14 @@ export function LiveFeedCard({
           return (
             <div className="mt-3 overflow-hidden rounded-2xl bg-[var(--color-bg-ice)]">
               {m.media_type === 'video' ? (
-                <FeedInlineVideo src={url} poster={poster ?? undefined} />
+                <video
+                  src={url}
+                  poster={poster ?? undefined}
+                  controls
+                  preload="metadata"
+                  playsInline
+                  className="max-h-[420px] w-full bg-black object-contain"
+                />
               ) : (
                 <button
                   type="button"
@@ -947,25 +907,6 @@ export function LiveFeedCard({
         onClose={() => setCollectionOpen(false)}
         problemId={item.id}
         itemTitle={item.title}
-      />
-
-      <ShareToMessageDialog
-        open={sendMessageOpen}
-        onClose={() => setSendMessageOpen(false)}
-        shareUrl={
-          typeof window !== 'undefined'
-            ? `${window.location.origin}/problem/${item.id}`
-            : `/problem/${item.id}`
-        }
-        shareTitle={item.title}
-        shareKind="post"
-        onShared={() => {
-          if (user) {
-            void engagementService.recordEvent(item.id, 'share').then((res) => {
-              if (res.ok) setSharesCount((c) => c + 1);
-            });
-          }
-        }}
       />
 
       <Dialog

@@ -1,12 +1,11 @@
 import { useEffect, useId, useRef, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  BarChart3,
   ChevronRight,
-  Clapperboard,
   FilePlus2,
   HelpCircle,
   Lightbulb,
-  Video,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utilities';
@@ -29,29 +28,11 @@ const CREATE_OPTIONS: readonly CreateActionOption[] = [
   {
     id: 'create-post',
     label: 'Create Post',
-    description: 'Share a problem, idea, or update with the community',
+    description: 'Share text, images, or ideas with the community',
     to: '/problems/create',
     icon: FilePlus2,
     accentClass:
       'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)] border-[var(--color-accent-blue-border)]',
-  },
-  {
-    id: 'upload-video',
-    label: 'Upload Video',
-    description: 'Publish a landscape, square, or vertical walkthrough video',
-    to: '/upload-video',
-    icon: Video,
-    accentClass:
-      'bg-[var(--color-accent-teal-soft)] text-[var(--color-accent-teal)] border-[var(--color-accent-teal-border)]',
-  },
-  {
-    id: 'create-reel',
-    label: 'Create Reel',
-    description: 'Record or upload a fast vertical 9:16 reel',
-    to: '/create-reel',
-    icon: Clapperboard,
-    accentClass:
-      'bg-[var(--color-accent-rose-soft)] text-[var(--color-accent-rose)] border-[var(--color-accent-rose-border)]',
   },
   {
     id: 'ask-question',
@@ -61,6 +42,15 @@ const CREATE_OPTIONS: readonly CreateActionOption[] = [
     icon: HelpCircle,
     accentClass:
       'bg-[var(--color-accent-amber-soft)] text-[var(--color-accent-amber)] border-[var(--color-accent-amber-border)]',
+  },
+  {
+    id: 'create-poll',
+    label: 'Create a Poll',
+    description: 'Collect community opinions and votes on any topic',
+    to: '/problems/create?type=poll',
+    icon: BarChart3,
+    accentClass:
+      'bg-[var(--color-accent-teal-soft)] text-[var(--color-accent-teal)] border-[var(--color-accent-teal-border)]',
   },
   {
     id: 'share-solution',

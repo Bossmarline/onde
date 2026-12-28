@@ -14,10 +14,8 @@ import {
   Bell,
   Bookmark,
   BookOpen,
-  Clapperboard,
   Compass,
   FileEdit,
-  Film,
   FolderKanban,
   HelpCircle,
   Home,
@@ -35,7 +33,6 @@ import {
   Trophy,
   User,
   Users,
-  Video,
   X,
 } from 'lucide-react';
 import { ROUTES } from '@/constants';
@@ -149,12 +146,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const navItems = useMemo<PaletteItem[]>(
     () => [
       { id: 'nav-home', group: 'Navigation', label: 'Home', subtitle: 'Personalized feed', icon: Home, onSelect: () => go(ROUTES.HOME) },
-      { id: 'nav-reels', group: 'Navigation', label: 'Reels', subtitle: 'Short-form vertical videos', icon: Film, keywords: 'video shorts clips feed', onSelect: () => go(ROUTES.REELS) },
       { id: 'nav-explore', group: 'Navigation', label: 'Explore', subtitle: 'Trending & discovery', icon: Compass, onSelect: () => go(ROUTES.EXPLORE) },
       { id: 'nav-problems', group: 'Navigation', label: 'Problems', subtitle: 'Browse open problems', icon: HelpCircle, onSelect: () => go(ROUTES.PROBLEMS) },
       { id: 'nav-create', group: 'Navigation', label: 'Create Post', subtitle: 'Share a new problem', icon: Plus, keywords: 'new ask post wizard', onSelect: () => go(ROUTES.PROBLEMS_CREATE) },
-      { id: 'nav-upload-video', group: 'Navigation', label: 'Upload Video', subtitle: 'Publish a full-length video', icon: Video, keywords: 'video upload post media creator', onSelect: () => go(ROUTES.UPLOAD_VIDEO) },
-      { id: 'nav-create-reel', group: 'Navigation', label: 'Create Reel', subtitle: 'Post a short vertical reel', icon: Clapperboard, keywords: 'reel short clip upload creator', onSelect: () => go(ROUTES.CREATE_REEL) },
       { id: 'nav-solutions', group: 'Navigation', label: 'Solutions', subtitle: 'Community solutions', icon: Lightbulb, onSelect: () => go(ROUTES.SOLUTIONS) },
       { id: 'nav-communities', group: 'Navigation', label: 'Communities', subtitle: 'Topic groups', icon: Users, onSelect: () => go(ROUTES.COMMUNITIES) },
       { id: 'nav-discussions', group: 'Navigation', label: 'Discussions', subtitle: 'Open threads', icon: MessageCircle, onSelect: () => go(ROUTES.DISCUSSIONS) },

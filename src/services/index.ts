@@ -151,7 +151,6 @@ export {
   getSignedMediaUrls,
   ALLOWED_ATTACHMENT_MIME_TYPES,
   ALLOWED_IMAGE_MIME_TYPES,
-  ALLOWED_VIDEO_MIME_TYPES,
   MAX_ATTACHMENT_BYTES,
   MAX_AVATAR_BYTES,
   MAX_POST_MEDIA_BYTES,
@@ -168,22 +167,6 @@ export {
   type RateLimitResult,
   type ServiceHealthReport,
 } from './securityService';
-export {
-  videoService,
-  DEFAULT_UPLOAD_LIMITS,
-  type VideoKind,
-  type VideoFeedMode,
-  type MediaProcessingStatus,
-  type UploadLimitsConfig,
-  type VideoFeedItem,
-  type VideoCommentItem,
-  type VideoUploadInput,
-  type VideoUploadProgress,
-  type OptimizedImageUploadResult,
-  type UserVideoStats,
-  type AdminVideoRow,
-  type AdminMediaPipelineStats,
-} from './videoService';
 export {
   ok,
   fail,

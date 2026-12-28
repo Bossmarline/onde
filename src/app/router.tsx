@@ -112,15 +112,6 @@ const MessagesPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/App/AccountPages').then((m) => ({ default: m.SettingsPage })),
 );
-const ReelsPage = lazy(() =>
-  import('@/pages/App/ReelsPage').then((m) => ({ default: m.ReelsPage })),
-);
-const VideoUploadPage = lazy(() =>
-  import('@/pages/App/VideoUploadPage').then((m) => ({ default: m.VideoUploadPage })),
-);
-const VideoDetailPage = lazy(() =>
-  import('@/pages/App/VideoDetailPage').then((m) => ({ default: m.VideoDetailPage })),
-);
 
 const DashboardPage = lazy(() =>
   import('@/pages/App/StageThreePages').then((m) => ({ default: m.DashboardPage })),
@@ -262,10 +253,6 @@ export const router = createBrowserRouter([
       { path: ROUTES.PROBLEM_DETAIL, element: withSuspense(<ProblemDetailPage />) },
       { path: ROUTES.PROBLEMS_DETAIL, element: withSuspense(<ProblemDetailPage />) },
       { path: ROUTES.PROBLEM_EDIT, element: withSuspense(<EditProblemPage />) },
-      { path: ROUTES.REELS, element: withSuspense(<ReelsPage />) },
-      { path: ROUTES.UPLOAD_VIDEO, element: withSuspense(<VideoUploadPage defaultKind="video" />) },
-      { path: ROUTES.CREATE_REEL, element: withSuspense(<VideoUploadPage defaultKind="reel" />) },
-      { path: ROUTES.VIDEO_DETAIL, element: withSuspense(<VideoDetailPage />) },
       { path: ROUTES.SOLUTIONS, element: withSuspense(<SolutionsPage />) },
       { path: ROUTES.SAVED, element: withSuspense(<SavedItemsPage />) },
       { path: ROUTES.DRAFTS, element: withSuspense(<SavedItemsPage initialTab="drafts" />) },

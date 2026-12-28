@@ -4,7 +4,6 @@ import {
   Bell,
   Bookmark,
   BookOpen,
-  Clapperboard,
   Command,
   Compass,
   Home,
@@ -136,12 +135,9 @@ export function AppLayout() {
   const displayName = profile?.display_name ?? user?.email ?? 'Account';
   const isMessagesRoute =
     pathname === ROUTES.MESSAGES || pathname.startsWith(`${ROUTES.MESSAGES}/`);
-  const isReelsRoute =
-    pathname === ROUTES.REELS || pathname.startsWith(`${ROUTES.REELS}/`);
 
   const desktopLinks = [
     { label: t('nav.home'), to: ROUTES.HOME, icon: Home, badge: 0, xlOnly: false },
-    { label: 'Reels', to: ROUTES.REELS, icon: Clapperboard, badge: 0, xlOnly: false },
     { label: t('nav.explore'), to: ROUTES.EXPLORE, icon: Compass, badge: 0, xlOnly: false },
     { label: t('nav.communities'), to: ROUTES.COMMUNITIES, icon: Users, badge: 0, xlOnly: false },
     {
@@ -296,12 +292,10 @@ export function AppLayout() {
       <main
         id="main-content"
         className={cn(
-          'mx-auto w-full flex-1',
-          isReelsRoute
-            ? 'max-w-none p-0'
-            : isMessagesRoute
-              ? 'pb-dock max-w-[1280px] px-2 py-2 sm:px-4 sm:py-4 lg:px-6 lg:pb-6'
-              : 'pb-dock max-w-[820px] px-3 py-3 sm:px-5 sm:py-5 lg:pb-14',
+          'mx-auto w-full flex-1 pb-dock',
+          isMessagesRoute
+            ? 'max-w-[1280px] px-2 py-2 sm:px-4 sm:py-4 lg:px-6 lg:pb-6'
+            : 'max-w-[820px] px-3 py-3 sm:px-5 sm:py-5 lg:pb-14',
         )}
       >
         <Outlet />

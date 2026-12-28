@@ -164,7 +164,7 @@ test('Public and app layouts expose zero Admin links and router locks /admin str
   assert.doesNotMatch(publicLayout, /ROUTES\.ADMIN|to=["']\/admin/);
   assert.doesNotMatch(appLayout, /ROUTES\.ADMIN|to=["']\/admin/);
   assert.match(bottomDock, /to=\{ROUTES\.HOME\}/);
-  assert.match(bottomDock, /to=\{ROUTES\.REELS\}/);
+  assert.match(bottomDock, /to=\{ROUTES\.EXPLORE\}/);
   assert.match(bottomDock, /CreateActionSheet/);
   assert.match(bottomDock, /to=\{ROUTES\.MESSAGES\}/);
   assert.match(bottomDock, /const profilePath\s*=[\s\S]*`\/profile\/\$\{profile\.username\}`/);
@@ -173,17 +173,9 @@ test('Public and app layouts expose zero Admin links and router locks /admin str
   assert.match(routes, /MESSAGES_THREAD:\s*'\/messages\/:conversationId'/);
   assert.match(routes, /KNOWLEDGE:\s*'\/knowledge'/);
   assert.match(routes, /DRAFTS:\s*'\/drafts'/);
-  assert.match(routes, /REELS:\s*'\/reels'/);
-  assert.match(routes, /UPLOAD_VIDEO:\s*'\/upload-video'/);
-  assert.match(routes, /CREATE_REEL:\s*'\/create-reel'/);
-  assert.match(routes, /VIDEO_DETAIL:\s*'\/video\/:id'/);
   assert.match(router, /path:\s*ROUTES\.MESSAGES_THREAD/);
   assert.match(router, /path:\s*ROUTES\.KNOWLEDGE/);
   assert.match(router, /path:\s*ROUTES\.DRAFTS/);
-  assert.match(router, /path:\s*ROUTES\.REELS/);
-  assert.match(router, /path:\s*ROUTES\.UPLOAD_VIDEO/);
-  assert.match(router, /path:\s*ROUTES\.CREATE_REEL/);
-  assert.match(router, /path:\s*ROUTES\.VIDEO_DETAIL/);
 
   assert.match(router, /<AdminRoute ownerOnly allowedRoles=\{\['super_admin'\]\}>/);
   assert.match(router, /ROUTES\.UNAUTHORIZED/);
@@ -340,7 +332,25 @@ test('Migration 011 defines 5 storage buckets, 9 RLS tables, key RPCs, and zero 
   assert.doesNotMatch(m11, /service_role/i);
 });
 
-test('Video pipeline signature check and new social surfaces expose zero /admin links', () => {
+test('Video ecosystem is completely removed and Migration 012 enforces image-only platform', () => {
+  assert.equal(fs.existsSync(path.join(root, 'src', 'pages', 'App', 'ReelsPage.tsx')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'pages', 'App', 'VideoUploadPage.tsx')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'pages', 'App', 'VideoDetailPage.tsx')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'services', 'videoService.ts')), false);
+  assert.equal(fs.existsSync(path.join(root, 'docs', 'architecture', 'video_transcoding_pipeline.md')), false);
+
+  const m12Path = path.join(
+    root,
+    'supabase',
+    'migrations',
+    '202612280012_remove_video_system_image_only.sql',
+  );
+  assert.equal(fs.existsSync(m12Path), true, 'Missing Migration 012 image-only cleanup SQL');
+  const m12 = fs.readFileSync(m12Path, 'utf8');
+  assert.match(m12, /DROP TABLE IF EXISTS public\.videos CASCADE;/);
+  assert.match(m12, /DROP FUNCTION IF EXISTS public\.get_reels_feed/);
+  assert.doesNotMatch(m12, /service_role/i);
+
   const sigCheck = fs.readFileSync(
     path.join(root, 'src', 'lib', 'media', 'signatureCheck.ts'),
     'utf8',
@@ -348,9 +358,6 @@ test('Video pipeline signature check and new social surfaces expose zero /admin 
   assert.match(sigCheck, /export (?:async )?function validateFileSignature/);
 
   const filesToCheck = [
-    'src/pages/App/ReelsPage.tsx',
-    'src/pages/App/VideoUploadPage.tsx',
-    'src/pages/App/VideoDetailPage.tsx',
     'src/components/social/CreateActionSheet.tsx',
     'src/components/social/ShareToMessageDialog.tsx',
     'src/pages/App/ProfilePage.tsx',
