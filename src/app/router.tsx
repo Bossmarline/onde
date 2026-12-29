@@ -9,8 +9,14 @@ import {
 } from '@/components/layout';
 import { AdminRoute } from '@/components/auth/RouteGuards';
 import { AdminGateway } from '@/components/auth/AdminGateway';
-import { FeedCardSkeleton, Skeleton } from '@/components/ui';
+import { Skeleton, FeedCardSkeleton } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFound/NotFoundPage';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  RegisterPage,
+  ResetPasswordPage,
+} from '@/pages/Auth/AuthPages';
 
 const UnauthorizedPage = lazy(() =>
   import('@/pages/Auth/UnauthorizedPage').then((m) => ({ default: m.UnauthorizedPage })),
@@ -43,19 +49,6 @@ const FaqPage = lazy(() =>
 );
 const GuidelinesPage = lazy(() =>
   import('@/pages/Public/DiscoveryPages').then((m) => ({ default: m.GuidelinesPage })),
-);
-
-const LoginPage = lazy(() =>
-  import('@/pages/Auth/AuthPages').then((m) => ({ default: m.LoginPage })),
-);
-const RegisterPage = lazy(() =>
-  import('@/pages/Auth/AuthPages').then((m) => ({ default: m.RegisterPage })),
-);
-const ForgotPasswordPage = lazy(() =>
-  import('@/pages/Auth/AuthPages').then((m) => ({ default: m.ForgotPasswordPage })),
-);
-const ResetPasswordPage = lazy(() =>
-  import('@/pages/Auth/AuthPages').then((m) => ({ default: m.ResetPasswordPage })),
 );
 
 const HomePage = lazy(() =>

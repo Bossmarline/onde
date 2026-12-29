@@ -53,21 +53,47 @@ function recordSessionFireAndForget(client: ReturnType<typeof getSupabaseClient>
     .catch(() => undefined);
 }
 
+const AUTH_TIMEOUT_MS = 10_000;
+
+async function withAuthTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${label} timed out. Please check your internet and try again.`)),
+          AUTH_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export const authService = {
   async register(input: RegisterInput): Promise<ServiceResult<{ user: User | null; session: Session | null }>> {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();
 
-    const { data, error } = await client.auth.signUp({
-      email: input.email.trim(),
-      password: input.password,
-      options: {
-        emailRedirectTo: `${window.location.origin}/login`,
-        data: { display_name: input.displayName.trim() },
-      },
-    });
-    if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to create account.') };
-    return ok({ user: data.user, session: data.session });
+    try {
+      const { data, error } = await withAuthTimeout(
+        client.auth.signUp({
+          email: input.email.trim(),
+          password: input.password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/login`,
+            data: { display_name: input.displayName.trim() },
+          },
+        }),
+        'Sign up',
+      );
+      if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to create account.') };
+      return ok({ user: data.user, session: data.session });
+    } catch (err) {
+      return fail('AUTH_TIMEOUT', err instanceof Error ? err.message : 'Sign up timed out.', 408);
+    }
   },
 
   async resendVerification(email: string): Promise<ServiceResult<null>> {
@@ -87,15 +113,22 @@ export const authService = {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();
 
-    const { data, error } = await client.auth.signInWithPassword({
-      email: credentials.email.trim(),
-      password: credentials.password,
-    });
-    if (error || !data.user || !data.session) {
-      return fail('INVALID_CREDENTIALS', GENERIC_LOGIN_ERROR, 401);
+    try {
+      const { data, error } = await withAuthTimeout(
+        client.auth.signInWithPassword({
+          email: credentials.email.trim(),
+          password: credentials.password,
+        }),
+        'Sign in',
+      );
+      if (error || !data.user || !data.session) {
+        return fail('INVALID_CREDENTIALS', GENERIC_LOGIN_ERROR, 401);
+      }
+      recordSessionFireAndForget(client);
+      return ok({ user: data.user, session: data.session });
+    } catch (err) {
+      return fail('AUTH_TIMEOUT', err instanceof Error ? err.message : 'Sign in timed out.', 408);
     }
-    recordSessionFireAndForget(client);
-    return ok({ user: data.user, session: data.session });
   },
 
   async signInWithGoogle(redirectTo?: string): Promise<ServiceResult<{ url: string | null }>> {
@@ -107,25 +140,32 @@ export const authService = {
         ? redirectTo
         : `${window.location.origin}/home`;
 
-    const { data, error } = await client.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: safeRedirect,
-        queryParams: { access_type: 'offline', prompt: 'select_account' },
-      },
-    });
-    if (error) {
-      const raw = (error.message || '').toLowerCase();
-      if (raw.includes('provider') && (raw.includes('not enabled') || raw.includes('unsupported'))) {
-        return fail(
-          'OAUTH_PROVIDER_DISABLED',
-          'Google sign-in is not enabled yet on Supabase. Please enable Google under Authentication → Providers → Google, or sign in with email & password.',
-          400,
-        );
+    try {
+      const { data, error } = await withAuthTimeout(
+        client.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: safeRedirect,
+            queryParams: { access_type: 'offline', prompt: 'select_account' },
+          },
+        }),
+        'Google sign-in',
+      );
+      if (error) {
+        const raw = (error.message || '').toLowerCase();
+        if (raw.includes('provider') && (raw.includes('not enabled') || raw.includes('unsupported'))) {
+          return fail(
+            'OAUTH_PROVIDER_DISABLED',
+            'Google sign-in is not enabled yet on Supabase. Please enable Google under Authentication → Providers → Google, or sign in with email & password.',
+            400,
+          );
+        }
+        return { ok: false, error: normalizeServiceError(error, 'Unable to start Google sign-in.') };
       }
-      return { ok: false, error: normalizeServiceError(error, 'Unable to start Google sign-in.') };
+      return ok({ url: data.url ?? null });
+    } catch (err) {
+      return fail('AUTH_TIMEOUT', err instanceof Error ? err.message : 'Google sign-in timed out.', 408);
     }
-    return ok({ url: data.url ?? null });
   },
 
   async logout(): Promise<ServiceResult<null>> {
