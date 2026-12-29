@@ -41,7 +41,7 @@ import { getSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { usePreferences } from '@/app/providers/PreferencesContext';
 import { useTranslation } from '@/lib/i18n';
-import { AnimatedCounter } from '@/components/common';
+import { AnimatedCounter, DownloadAppButton } from '@/components/common';
 import { LiveFeedCard, ReportModal } from '@/components/domain';
 import { VerifiedBadge } from '@/components/social';
 import {
@@ -557,6 +557,7 @@ export function ProfilePage() {
                       <Settings className="h-4 w-4" aria-hidden="true" /> Edit Profile
                     </Button>
                   </Link>
+                  <DownloadAppButton size="sm" variant="primary" />
                   <Button
                     variant="outline"
                     size="sm"

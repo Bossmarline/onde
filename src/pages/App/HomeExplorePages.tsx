@@ -60,8 +60,6 @@ const HOME_FEED_MODES: Array<{ value: FeedMode; label: string }> = [
   { value: 'following', label: 'Following' },
   { value: 'trending', label: 'Trending' },
   { value: 'latest', label: 'Latest' },
-  { value: 'recommended', label: 'Recommended' },
-  { value: 'popular_solutions', label: 'Popular Solutions' },
 ];
 
 function PopularSolutionCard({ solution }: { solution: PopularSolutionSummary }) {

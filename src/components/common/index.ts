@@ -32,6 +32,7 @@ export {
   resetOnboardingTour,
 } from './OnboardingTour';
 export {
+  DownloadAppButton,
   PwaStatusBar,
   usePwaInstall,
   registerServiceWorker,

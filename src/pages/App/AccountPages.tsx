@@ -69,7 +69,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePreferences } from '@/app/providers/PreferencesContext';
 import { SUPPORTED_LOCALES, useTranslation, type Locale } from '@/lib/i18n';
 import { formatDateByLocale } from '@/lib/i18n/localeFormat';
-import { PageReveal, resetOnboardingTour } from '@/components/common';
+import { DownloadAppButton, PageReveal, resetOnboardingTour } from '@/components/common';
 import { VerifiedBadge } from '@/components/social';
 import {
   Alert,
@@ -1865,6 +1865,19 @@ export function SettingsPage() {
             <Link to="/feature-requests">
               <Button variant="secondary" size="sm">Open Ideas Board</Button>
             </Link>
+          </Card>
+
+          {/* Download / Install App (PWA) */}
+          <Card className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[var(--color-text-primary)]">
+                Download CrowdSolve App
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                Install CrowdSolve on your phone or desktop for faster access and offline support.
+              </p>
+            </div>
+            <DownloadAppButton size="sm" variant="primary" />
           </Card>
 
           {/* Blocked & Muted Users */}
