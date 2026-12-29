@@ -50,6 +50,7 @@ export const ROUTES = {
   PROFILE_ACTIVITY: '/profile/:username/activity',
   SETTINGS: '/settings',
   SETTINGS_PROFILE: '/settings/profile',
+  MY_REPORTS: '/my-reports',
 
   // Administration (Owner Super Admin only — zero public links)
   ADMIN: '/admin',

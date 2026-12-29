@@ -47,7 +47,6 @@ import {
   problemService,
   profileService,
   recommendationService,
-  reportService,
   savedService,
   searchService,
   solutionService,
@@ -70,7 +69,7 @@ import type { ProblemVisibilityDb } from '@/types/database';
 import { getSupabaseClient } from '@/lib/supabase';
 import { validateExternalUrl } from '@/lib/security';
 import { useAuth } from '@/hooks/useAuth';
-import { LiveFeedCard, RealCommentsSection } from '@/components/domain';
+import { LiveFeedCard, RealCommentsSection, ReportModal } from '@/components/domain';
 import { LIQUID_SPRING } from '@/components/common';
 import {
   MediaLightbox,
@@ -85,7 +84,6 @@ import {
   Avatar,
   Badge,
   Button,
-  Dialog,
   EmptyState,
   Input,
   Skeleton,
@@ -95,14 +93,6 @@ import {
   useToast,
 } from '@/components/ui';
 import { cn, formatRelativeTime } from '@/lib/utilities';
-
-const PROBLEM_REPORT_REASONS = [
-  'Spam or self-promotion',
-  'Harassment or hate speech',
-  'Misinformation or unsafe advice',
-  'Duplicate or off-topic post',
-  'Privacy or sensitive data',
-] as const;
 
 function validateHttpUrl(raw: string): string | null {
   const trimmed = raw.trim();
@@ -2060,9 +2050,6 @@ export function ProblemDetailPage() {
   const [compareOpen, setCompareOpen] = useState(false);
   const [collectionTarget, setCollectionTarget] = useState<{ problemId?: string; solutionId?: string; title?: string } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState<string>(PROBLEM_REPORT_REASONS[0]);
-  const [reportDetails, setReportDetails] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
 
   const [solTitle, setSolTitle] = useState('');
   const [solContent, setSolContent] = useState('');
@@ -2378,25 +2365,6 @@ export function ProblemDetailPage() {
       return;
     }
     setFollowingAuthor(res.data.following);
-  };
-
-  const handleSubmitReport = async () => {
-    if (!problem || !user) return;
-    setReportBusy(true);
-    const res = await reportService.submitReport({
-      targetType: 'problem',
-      targetId: problem.id,
-      reason: reportReason,
-      details: reportDetails.trim() || undefined,
-    });
-    setReportBusy(false);
-    if (!res.ok) {
-      push({ variant: 'error', title: 'Report failed', description: res.error.message });
-      return;
-    }
-    setReportOpen(false);
-    setReportDetails('');
-    push({ variant: 'success', title: 'Report submitted' });
   };
 
   const handleAddSolutionMedia = (files: FileList | null) => {
@@ -3210,54 +3178,15 @@ export function ProblemDetailPage() {
         onAccept={(sid) => void handleAccept(sid)}
       />
 
-      <Dialog
-        open={reportOpen}
-        onClose={() => setReportOpen(false)}
-        title="Report Problem"
-        description="Moderators will review this report."
-        size="sm"
-      >
-        <div className="flex flex-col gap-3">
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-xs font-semibold text-[var(--color-text-secondary)]">Reason</legend>
-            {PROBLEM_REPORT_REASONS.map((r) => (
-              <label
-                key={r}
-                className={cn(
-                  'flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-sm',
-                  reportReason === r
-                    ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-text-primary)]'
-                    : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)]',
-                )}
-              >
-                <input
-                  type="radio"
-                  name="problem-report-reason"
-                  value={r}
-                  checked={reportReason === r}
-                  onChange={() => setReportReason(r)}
-                />
-                <span>{r}</span>
-              </label>
-            ))}
-          </fieldset>
-          <Textarea
-            label="Details (optional)"
-            value={reportDetails}
-            onChange={(e) => setReportDetails(e.target.value)}
-            rows={2}
-            placeholder="Share context for reviewers..."
-          />
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setReportOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="danger" size="sm" loading={reportBusy} onClick={() => void handleSubmitReport()}>
-              Submit Report
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+      {problem && (
+        <ReportModal
+          open={reportOpen}
+          onClose={() => setReportOpen(false)}
+          targetType="problem"
+          targetId={problem.id}
+          targetLabel="Problem"
+        />
+      )}
     </div>
   );
 }

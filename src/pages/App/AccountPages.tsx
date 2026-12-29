@@ -1807,6 +1807,22 @@ export function SettingsPage() {
             )}
           </Card>
 
+          {/* My Reports Tracking */}
+          <Card className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-[var(--color-text-primary)]">
+                <ShieldAlert className="h-4 w-4 text-[var(--color-accent-blue)]" aria-hidden="true" />
+                My Reports
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                Search submitted reports by Report ID and view moderation review statuses.
+              </p>
+            </div>
+            <Link to="/my-reports">
+              <Button variant="secondary" size="sm">Track My Reports</Button>
+            </Link>
+          </Card>
+
           {/* Blocked & Muted Users */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Card className="flex flex-col gap-3">

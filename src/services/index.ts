@@ -65,7 +65,23 @@ export {
   type UserActivityEntry,
 } from './profileService';
 export { tagService } from './tagService';
-export { reportService } from './reportService';
+export {
+  reportService,
+  REPORT_REASONS_LIST,
+  REPORT_STATUS_META,
+  MODERATION_ACTIONS_LIST,
+  type ReportTargetType,
+  type ReportReasonCategory,
+  type ReportStatus,
+  type ModerationActionType,
+  type ReportReasonOption,
+  type ModerationActionOption,
+  type SubmittedReportConfirmation,
+  type MyReportRow,
+  type AdminReportV2Row,
+  type AdminReportDetail,
+  type ReportEmailLogRow,
+} from './reportService';
 export {
   messagingService,
   type ConversationSummary,

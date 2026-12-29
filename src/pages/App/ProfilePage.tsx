@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Activity,
@@ -29,7 +29,6 @@ import {
   levelFromPoints,
   privacyService,
   profileService,
-  reportService,
   savedService,
   type FeedItem,
   type FollowUserSummary,
@@ -43,7 +42,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePreferences } from '@/app/providers/PreferencesContext';
 import { useTranslation } from '@/lib/i18n';
 import { AnimatedCounter } from '@/components/common';
-import { LiveFeedCard } from '@/components/domain';
+import { LiveFeedCard, ReportModal } from '@/components/domain';
 import { VerifiedBadge } from '@/components/social';
 import {
   Alert,
@@ -53,10 +52,8 @@ import {
   ConfirmationDialog,
   Dialog,
   EmptyState,
-  Input,
   Skeleton,
   Tabs,
-  Textarea,
   useToast,
 } from '@/components/ui';
 import { cn, formatRelativeTime } from '@/lib/utilities';
@@ -224,9 +221,6 @@ export function ProfilePage() {
   const [isMuted, setIsMuted] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState('');
-  const [reportDetails, setReportDetails] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
 
   const [connectionsMode, setConnectionsMode] = useState<ConnectionsModalMode>(null);
   const [connectionsList, setConnectionsList] = useState<FollowUserSummary[]>([]);
@@ -465,27 +459,6 @@ export function ProfilePage() {
       title: `Blocked @${profile.username}`,
       description: 'They can no longer message you or interact with your posts.',
     });
-  };
-
-  const handleSubmitReport = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!profile || reportBusy) return;
-    setReportBusy(true);
-    const res = await reportService.submitReport({
-      targetType: 'profile',
-      targetId: profile.id,
-      reason: reportReason,
-      details: reportDetails,
-    });
-    setReportBusy(false);
-    if (!res.ok) {
-      push({ variant: 'error', title: 'Report failed', description: res.error.message });
-      return;
-    }
-    setReportOpen(false);
-    setReportReason('');
-    setReportDetails('');
-    push({ variant: 'success', title: 'Report submitted', description: 'Thanks for keeping CrowdSolve safe.' });
   };
 
   const socialEntries = useMemo(() => {
@@ -1147,38 +1120,13 @@ export function ProfilePage() {
       />
 
       {/* Report dialog */}
-      <Dialog
+      <ReportModal
         open={reportOpen}
         onClose={() => setReportOpen(false)}
-        title={`Report @${profile.username}`}
-        description="Help moderators keep CrowdSolve respectful and safe."
-      >
-        <form onSubmit={(e) => void handleSubmitReport(e)} className="flex flex-col gap-4">
-          <Input
-            label="Reason"
-            value={reportReason}
-            onChange={(e) => setReportReason(e.target.value)}
-            placeholder="Spam, harassment, impersonation..."
-            required
-          />
-          <Textarea
-            label="Details (optional)"
-            value={reportDetails}
-            onChange={(e) => setReportDetails(e.target.value)}
-            rows={3}
-            maxLength={500}
-            placeholder="Share context for moderators."
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setReportOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="danger" size="sm" loading={reportBusy}>
-              Submit Report
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+        targetType="profile"
+        targetId={profile.id}
+        targetLabel={`@${profile.username}`}
+      />
     </div>
   );
 }

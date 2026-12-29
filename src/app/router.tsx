@@ -112,6 +112,9 @@ const MessagesPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/App/AccountPages').then((m) => ({ default: m.SettingsPage })),
 );
+const MyReportsPage = lazy(() =>
+  import('@/pages/App/MyReportsPage').then((m) => ({ default: m.MyReportsPage })),
+);
 
 const DashboardPage = lazy(() =>
   import('@/pages/App/StageThreePages').then((m) => ({ default: m.DashboardPage })),
@@ -276,6 +279,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.PROFILE_ACTIVITY, element: withSuspense(<ProfileSubPage section="activity" />) },
       { path: ROUTES.SETTINGS, element: withSuspense(<SettingsPage />) },
       { path: ROUTES.SETTINGS_PROFILE, element: withSuspense(<EditProfilePage />) },
+      { path: ROUTES.MY_REPORTS, element: withSuspense(<MyReportsPage />) },
     ],
   },
   {

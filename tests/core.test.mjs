@@ -411,3 +411,47 @@ test('Migration 013 enforces governance triggers, image-only DB guards, owner se
   assert.match(m13, /Cannot suspend, ban, or delete your own Super Admin account/);
   assert.doesNotMatch(m13, /service_role/i);
 });
+
+test('Migration 014 and Edge Function implement advanced reporting, immutable IDs, rate limits, internal notes, and email logs', () => {
+  const m14Path = path.join(
+    root,
+    'supabase',
+    'migrations',
+    '202612290014_advanced_reporting_moderation.sql',
+  );
+  assert.equal(fs.existsSync(m14Path), true, 'Missing Migration 014 SQL file');
+  const m14 = fs.readFileSync(m14Path, 'utf8');
+
+  for (const tbl of ['report_internal_notes', 'report_history', 'report_email_logs']) {
+    assert.match(
+      m14,
+      new RegExp(`ALTER TABLE public\\.${tbl} ENABLE ROW LEVEL SECURITY;`),
+      `Missing RLS for public.${tbl}`,
+    );
+  }
+  assert.match(m14, /generate_unique_report_code/);
+  assert.match(m14, /enforce_report_insert_rules/);
+  assert.match(m14, /protect_report_immutability/);
+  assert.match(m14, /submit_user_report/);
+  assert.match(m14, /get_my_reports/);
+  assert.match(m14, /admin_list_reports_v2/);
+  assert.match(m14, /admin_get_report_detail/);
+  assert.match(m14, /admin_add_report_note/);
+  assert.match(m14, /admin_assign_report/);
+  assert.match(m14, /admin_take_report_action/);
+  assert.match(m14, /admin_list_report_email_logs/);
+  assert.doesNotMatch(m14, /service_role/i);
+
+  const fnPath = path.join(root, 'supabase', 'functions', 'report-notifications', 'index.ts');
+  assert.equal(fs.existsSync(fnPath), true, 'Missing report-notifications Edge Function');
+  const fnCode = fs.readFileSync(fnPath, 'utf8');
+  assert.match(fnCode, /reporter_confirmation/);
+  assert.match(fnCode, /reporter_status_update/);
+  assert.match(fnCode, /reported_user_decision/);
+  assert.match(fnCode, /sendViaResendWithRetry/);
+
+  assert.equal(fs.existsSync(path.join(root, 'src', 'components', 'domain', 'ReportModal.tsx')), true);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'pages', 'App', 'MyReportsPage.tsx')), true);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'pages', 'Admin', 'AdminReportsPage.tsx')), true);
+});
+

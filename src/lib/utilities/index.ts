@@ -36,6 +36,21 @@ export function formatRelativeTime(iso: string): string {
 }
 
 /**
+ * Formats an ISO timestamp into a readable localized date and time string.
+ */
+export function formatDateTime(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  return new Date(ts).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/**
  * Formats an error value into a safe user-facing message without leaking internals.
  */
 export function toUserErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {

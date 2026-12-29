@@ -1,148 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Award, CheckCircle2, Download, ExternalLink, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { Award, Download, RotateCcw, Trash2 } from 'lucide-react';
 import {
   adminService,
   exportRowsToCsv,
-  reportService,
   type AdminCommentRow,
   type AdminModerationLogRow,
   type AdminProblemRow,
-  type AdminReportRow,
   type AdminSolutionRow,
   type AdminUserRow,
 } from '@/services';
 import { Badge, Button, Card, ConfirmationDialog, EmptyState, Input, Skeleton, useToast } from '@/components/ui';
 import { formatRelativeTime } from '@/lib/utilities';
 
-const REPORT_FILTERS = ['open', 'resolved', 'dismissed', 'all'] as const;
-
-export function AdminReportsPage() {
-  const { push } = useToast();
-  const [reports, setReports] = useState<AdminReportRow[]>([]);
-  const [statusFilter, setStatusFilter] = useState<(typeof REPORT_FILTERS)[number]>('open');
-  const [loading, setLoading] = useState(true);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-
-  const load = useCallback(async () => {
-    const res = await adminService.listReports(100);
-    if (res.ok) setReports(res.data);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(t);
-  }, [load]);
-
-  const resolve = async (id: string, status: 'resolved' | 'dismissed') => {
-    const res = await reportService.resolveReport({
-      reportId: id,
-      status,
-      note: notes[id] ?? `Marked ${status} by Super Admin`,
-    });
-    if (!res.ok) {
-      push({ variant: 'error', title: 'Failed', description: res.error.message });
-      return;
-    }
-    push({ variant: 'success', title: `Report ${status}` });
-    void load();
-  };
-
-  const filtered = reports.filter((r) => statusFilter === 'all' || r.status === statusFilter);
-
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">Reports &amp; Content Moderation</h1>
-          <p className="text-sm text-[var(--color-text-secondary)]">
-            Review spam, harassment, copyright, fake info, and impersonation reports.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {REPORT_FILTERS.map((f) => (
-            <Button
-              key={f}
-              size="sm"
-              variant={statusFilter === f ? 'primary' : 'secondary'}
-              onClick={() => setStatusFilter(f)}
-              className="capitalize"
-            >
-              {f}
-            </Button>
-          ))}
-        </div>
-      </div>
-
-      {loading ? (
-        <Skeleton className="h-48 rounded-2xl" />
-      ) : filtered.length === 0 ? (
-        <EmptyState title="No reports in this queue" description="Community moderation reports matching this filter appear here." />
-      ) : (
-        <div className="flex flex-col gap-3">
-          {filtered.map((r) => {
-            const inspectHref =
-              r.target_type === 'problem'
-                ? `/problem/${r.target_id}`
-                : r.target_type === 'profile'
-                  ? '/admin/users'
-                  : r.target_type === 'solution'
-                    ? '/admin/solutions'
-                    : r.target_type === 'comment'
-                      ? '/admin/comments'
-                      : null;
-            return (
-              <Card key={r.id} padding="md" className="flex flex-col gap-3 rounded-2xl">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={r.status === 'open' ? 'amber' : r.status === 'resolved' ? 'success' : 'neutral'}>
-                      {r.status}
-                    </Badge>
-                    <span className="text-sm font-bold text-[var(--color-text-primary)]">
-                      {r.target_type} ({r.target_id.slice(0, 8)})
-                    </span>
-                    {inspectHref && (
-                      <Link
-                        to={inspectHref}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent-blue)] hover:underline"
-                      >
-                        Inspect <ExternalLink className="h-3 w-3" />
-                      </Link>
-                    )}
-                  </div>
-                  <span className="text-xs text-[var(--color-text-muted)]">{formatRelativeTime(r.created_at)}</span>
-                </div>
-                <p className="text-sm text-[var(--color-text-primary)]">{r.reason}</p>
-                {r.details && <p className="text-xs text-[var(--color-text-secondary)]">{r.details}</p>}
-                {r.moderator_notes && (
-                  <p className="text-xs italic text-[var(--color-text-muted)]">Note: {r.moderator_notes}</p>
-                )}
-                {r.status === 'open' && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <input
-                      type="text"
-                      value={notes[r.id] ?? ''}
-                      onChange={(e) => setNotes((p) => ({ ...p, [r.id]: e.target.value }))}
-                      placeholder="Moderator note..."
-                      className="h-8.5 flex-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
-                    />
-                    <Button size="sm" variant="solve" onClick={() => void resolve(r.id, 'resolved')}>
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Resolve
-                    </Button>
-                    <Button size="sm" variant="secondary" onClick={() => void resolve(r.id, 'dismissed')}>
-                      <XCircle className="h-3.5 w-3.5" /> Dismiss
-                    </Button>
-                  </div>
-                )}
-              </Card>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
+export { AdminReportsPage } from './AdminReportsPage';
 
 export function AdminReputationPage() {
   const { push } = useToast();

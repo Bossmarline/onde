@@ -26,13 +26,13 @@ import {
   getPublicMediaUrl,
   maskAnonymousFeedItem,
   privacyService,
-  reportService,
   savedService,
   type FeedItem,
 } from '@/services';
 import { useAuth } from '@/hooks/useAuth';
-import { Avatar, Badge, Button, Dialog, Textarea, useToast } from '@/components/ui';
+import { Avatar, Badge, useToast } from '@/components/ui';
 import { LIQUID_SPRING, RippleSurface } from '@/components/common';
+import { ReportModal } from './ReportModal';
 import {
   MediaLightbox,
   PollWidget,
@@ -50,14 +50,6 @@ export interface LiveFeedCardProps {
   onRepostChanged?: (problemId: string, reposted: boolean, count: number) => void;
   onFollowProblemChanged?: (problemId: string, following: boolean) => void;
 }
-
-const REPORT_REASONS = [
-  'Spam or self-promotion',
-  'Harassment or hate speech',
-  'Misinformation or unsafe advice',
-  'Duplicate or off-topic post',
-  'Privacy or sensitive data',
-] as const;
 
 function safeExternalUrl(raw: string | undefined): string | null {
   if (!raw) return null;
@@ -169,9 +161,6 @@ export function LiveFeedCard({
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
-  const [reportDetails, setReportDetails] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
   const [syncedItem, setSyncedItem] = useState(item);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -425,28 +414,6 @@ export function LiveFeedCard({
     }
     onDismiss?.(item.id);
     push({ variant: 'success', title: 'Post hidden from your feed' });
-  };
-
-  const handleSubmitReport = async () => {
-    if (!user) {
-      push({ variant: 'error', title: 'Sign in required', description: 'Log in to report content.' });
-      return;
-    }
-    setReportBusy(true);
-    const res = await reportService.submitReport({
-      targetType: 'problem',
-      targetId: item.id,
-      reason: reportReason,
-      details: reportDetails.trim() || undefined,
-    });
-    setReportBusy(false);
-    if (!res.ok) {
-      push({ variant: 'error', title: 'Report failed', description: res.error.message });
-      return;
-    }
-    setReportOpen(false);
-    setReportDetails('');
-    push({ variant: 'success', title: 'Report submitted', description: 'Moderators will review this post.' });
   };
 
   return (
@@ -887,56 +854,13 @@ export function LiveFeedCard({
         itemTitle={item.title}
       />
 
-      <Dialog
+      <ReportModal
         open={reportOpen}
         onClose={() => setReportOpen(false)}
-        title="Report Post"
-        description="Help keep CrowdSolve helpful and safe. Moderators will review this report."
-        size="sm"
-      >
-        <div className="flex flex-col gap-3">
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-xs font-semibold text-[var(--color-text-secondary)]">
-              Reason
-            </legend>
-            {REPORT_REASONS.map((r) => (
-              <label
-                key={r}
-                className={cn(
-                  'flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition-colors',
-                  reportReason === r
-                    ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-text-primary)]'
-                    : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)]',
-                )}
-              >
-                <input
-                  type="radio"
-                  name={`report-${item.id}`}
-                  value={r}
-                  checked={reportReason === r}
-                  onChange={() => setReportReason(r)}
-                />
-                <span>{r}</span>
-              </label>
-            ))}
-          </fieldset>
-          <Textarea
-            label="Additional details (optional)"
-            value={reportDetails}
-            onChange={(e) => setReportDetails(e.target.value)}
-            placeholder="Share context for reviewers..."
-            rows={2}
-          />
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setReportOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="danger" size="sm" loading={reportBusy} onClick={() => void handleSubmitReport()}>
-              Submit Report
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+        targetType="problem"
+        targetId={item.id}
+        targetLabel="Post"
+      />
     </>
   );
 }

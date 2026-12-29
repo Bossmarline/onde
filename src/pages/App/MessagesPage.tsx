@@ -37,7 +37,6 @@ import {
   messagingService,
   privacyService,
   profileService,
-  reportService,
   type ChatMessage,
   type ChatUserOption,
   type ConversationSummary,
@@ -49,6 +48,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePreferences } from '@/app/providers/PreferencesContext';
 import { useTranslation } from '@/lib/i18n';
 import { compressImageFile } from '@/lib/media/compression';
+import { ReportModal } from '@/components/domain';
 import { MediaLightbox, VerifiedBadge } from '@/components/social';
 import { MotionBadge } from '@/components/common';
 import {
@@ -59,10 +59,8 @@ import {
   ConfirmationDialog,
   Dialog,
   EmptyState,
-  Input,
   Skeleton,
   Tabs,
-  Textarea,
   useToast,
 } from '@/components/ui';
 import { cn, formatRelativeTime } from '@/lib/utilities';
@@ -143,9 +141,6 @@ export function MessagesPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState('');
-  const [reportDetails, setReportDetails] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
 
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [userSearch, setUserSearch] = useState('');
@@ -772,32 +767,6 @@ export function MessagesPage() {
       prev.filter((c) => c.conversation_id !== activeConversation.conversation_id),
     );
     handleBackToList();
-  };
-
-  const handleSubmitReport = async (e: FormEvent) => {
-    e.preventDefault();
-    const targetId = activeConversation?.other_user_id;
-    if (!targetId || reportBusy) return;
-    setReportBusy(true);
-    const res = await reportService.submitReport({
-      targetType: 'profile',
-      targetId,
-      reason: reportReason,
-      details: `[Conversation ${activeConversation.conversation_id}] ${reportDetails}`.trim(),
-    });
-    setReportBusy(false);
-    if (!res.ok) {
-      push({ variant: 'error', title: 'Report failed', description: res.error.message });
-      return;
-    }
-    setReportOpen(false);
-    setReportReason('');
-    setReportDetails('');
-    push({
-      variant: 'success',
-      title: 'Report submitted',
-      description: 'Moderators will review this conversation.',
-    });
   };
 
   const openLightboxForMessage = (msg: ChatMessage) => {
@@ -1707,38 +1676,16 @@ export function MessagesPage() {
       />
 
       {/* Report conversation dialog */}
-      <Dialog
-        open={reportOpen}
-        onClose={() => setReportOpen(false)}
-        title="Report conversation"
-        description="Flag abusive, spam, or unsafe behavior for moderator review."
-      >
-        <form onSubmit={(e) => void handleSubmitReport(e)} className="flex flex-col gap-4">
-          <Input
-            label="Reason"
-            value={reportReason}
-            onChange={(e) => setReportReason(e.target.value)}
-            placeholder="Spam, harassment, impersonation..."
-            required
-          />
-          <Textarea
-            label="Details (optional)"
-            value={reportDetails}
-            onChange={(e) => setReportDetails(e.target.value)}
-            rows={3}
-            maxLength={500}
-            placeholder="Describe what happened so moderators can review."
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setReportOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="danger" size="sm" loading={reportBusy}>
-              Submit Report
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+      {activeConversation?.other_user_id && (
+        <ReportModal
+          open={reportOpen}
+          onClose={() => setReportOpen(false)}
+          targetType="profile"
+          targetId={activeConversation.other_user_id}
+          targetLabel={recipientLabel}
+          detailsPrefix={`[Conversation ${activeConversation.conversation_id}]`}
+        />
+      )}
 
       <MediaLightbox
         media={lightboxMedia}

@@ -13,11 +13,12 @@ import {
   Send,
   Trash2,
 } from 'lucide-react';
-import { commentService, engagementService, privacyService, reportService } from '@/services';
+import { commentService, engagementService, privacyService } from '@/services';
 import { getSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
-import { Avatar, Badge, Button, Dialog, Skeleton, Textarea, useToast } from '@/components/ui';
+import { Avatar, Badge, Button, Skeleton, Textarea, useToast } from '@/components/ui';
 import { VerifiedBadge } from '@/components/social';
+import { ReportModal } from './ReportModal';
 import { cn, formatRelativeTime } from '@/lib/utilities';
 
 export interface RealCommentsSectionProps {
@@ -46,13 +47,6 @@ interface HydratedComment {
 }
 
 const PAGE_SIZE = 25;
-
-const COMMENT_REPORT_REASONS = [
-  'Spam or unwanted promotion',
-  'Harassment or personal attack',
-  'Misleading or harmful advice',
-  'Off-topic or disruptive',
-] as const;
 
 function renderCommentText(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -115,9 +109,6 @@ export function RealCommentsSection({ problemId, problemAuthorId, commentsLocked
   const [editDraft, setEditDraft] = useState('');
   const [expandedThreads, setExpandedThreads] = useState<Record<string, boolean>>({});
   const [reportingCommentId, setReportingCommentId] = useState<string | null>(null);
-  const [reportReason, setReportReason] = useState<string>(COMMENT_REPORT_REASONS[0]);
-  const [reportDetails, setReportDetails] = useState('');
-  const [reportBusy, setReportBusy] = useState(false);
 
   const realtimeTimerRef = useRef<number | null>(null);
   const canModerate = Boolean(isModeratorOrAdmin || (user?.id && problemAuthorId && user.id === problemAuthorId));
@@ -354,28 +345,6 @@ export function RealCommentsSection({ problemId, problemAuthorId, commentsLocked
     setComments((prev) =>
       prev.map((c) => (c.id === comment.id ? { ...c, liked_by_me: res.data.liked, likes_count: res.data.count } : c)),
     );
-  };
-
-  const handleSubmitReport = async () => {
-    if (!user || !reportingCommentId) {
-      push({ variant: 'error', title: 'Sign in required', description: 'Log in to report comments.' });
-      return;
-    }
-    setReportBusy(true);
-    const res = await reportService.submitReport({
-      targetType: 'comment',
-      targetId: reportingCommentId,
-      reason: reportReason,
-      details: reportDetails.trim() || undefined,
-    });
-    setReportBusy(false);
-    if (!res.ok) {
-      push({ variant: 'error', title: 'Report failed', description: res.error.message });
-      return;
-    }
-    setReportingCommentId(null);
-    setReportDetails('');
-    push({ variant: 'success', title: 'Comment reported', description: 'Moderators will review it.' });
   };
 
   const topLevel = comments.filter((c) => !c.parent_id);
@@ -631,56 +600,15 @@ export function RealCommentsSection({ problemId, problemAuthorId, commentsLocked
         </div>
       )}
 
-      <Dialog
-        open={Boolean(reportingCommentId)}
-        onClose={() => setReportingCommentId(null)}
-        title="Report Comment"
-        description="Moderators will review this comment."
-        size="sm"
-      >
-        <div className="flex flex-col gap-3">
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-xs font-semibold text-[var(--color-text-secondary)]">
-              Reason
-            </legend>
-            {COMMENT_REPORT_REASONS.map((r) => (
-              <label
-                key={r}
-                className={cn(
-                  'flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-sm',
-                  reportReason === r
-                    ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-blue-soft)] text-[var(--color-text-primary)]'
-                    : 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)]',
-                )}
-              >
-                <input
-                  type="radio"
-                  name="comment-report-reason"
-                  value={r}
-                  checked={reportReason === r}
-                  onChange={() => setReportReason(r)}
-                />
-                <span>{r}</span>
-              </label>
-            ))}
-          </fieldset>
-          <Textarea
-            label="Details (optional)"
-            value={reportDetails}
-            onChange={(e) => setReportDetails(e.target.value)}
-            rows={2}
-            placeholder="Optional context for reviewers..."
-          />
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="secondary" size="sm" onClick={() => setReportingCommentId(null)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="danger" size="sm" loading={reportBusy} onClick={() => void handleSubmitReport()}>
-              Submit Report
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+      {reportingCommentId && (
+        <ReportModal
+          open={Boolean(reportingCommentId)}
+          onClose={() => setReportingCommentId(null)}
+          targetType="comment"
+          targetId={reportingCommentId}
+          targetLabel="Comment"
+        />
+      )}
     </section>
   );
 }
