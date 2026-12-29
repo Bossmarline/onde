@@ -33,6 +33,20 @@ export function ProtectedRoute({ children }: { children?: ReactNode }) {
 }
 
 /**
+ * Prevents already signed-in users from opening /login, /register, or /forgot-password.
+ * Redirects authenticated sessions directly to /home.
+ */
+export function GuestOnlyRoute({ children }: { children?: ReactNode }) {
+  const { loading, isAuthenticated } = useAuth();
+
+  if (loading) return <GuardLoadingScreen />;
+  if (isAuthenticated) {
+    return <Navigate to={ROUTES.HOME} replace />;
+  }
+  return children ? <>{children}</> : <Outlet />;
+}
+
+/**
  * Strict fail-closed owner-only RBAC guard for /admin and ALL nested /admin/* routes.
  * - Unauthenticated -> /login
  * - Authenticated non-owner (email != ekanshtwr@gmail.com OR DB role != super_admin) -> /unauthorized

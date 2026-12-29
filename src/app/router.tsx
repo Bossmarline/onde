@@ -7,7 +7,7 @@ import {
   AuthLayout,
   PublicLayout,
 } from '@/components/layout';
-import { AdminRoute } from '@/components/auth/RouteGuards';
+import { AdminRoute, GuestOnlyRoute } from '@/components/auth/RouteGuards';
 import { AdminGateway } from '@/components/auth/AdminGateway';
 import { Skeleton, FeedCardSkeleton } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFound/NotFoundPage';
@@ -248,9 +248,9 @@ export const router = createBrowserRouter([
   {
     element: <AuthLayout />,
     children: [
-      { path: ROUTES.LOGIN, element: withSuspense(<LoginPage />) },
-      { path: ROUTES.REGISTER, element: withSuspense(<RegisterPage />) },
-      { path: ROUTES.FORGOT_PASSWORD, element: withSuspense(<ForgotPasswordPage />) },
+      { path: ROUTES.LOGIN, element: <GuestOnlyRoute>{withSuspense(<LoginPage />)}</GuestOnlyRoute> },
+      { path: ROUTES.REGISTER, element: <GuestOnlyRoute>{withSuspense(<RegisterPage />)}</GuestOnlyRoute> },
+      { path: ROUTES.FORGOT_PASSWORD, element: <GuestOnlyRoute>{withSuspense(<ForgotPasswordPage />)}</GuestOnlyRoute> },
       { path: ROUTES.RESET_PASSWORD, element: withSuspense(<ResetPasswordPage />) },
     ],
   },
