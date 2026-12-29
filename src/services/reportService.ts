@@ -268,12 +268,15 @@ async function triggerEmailNotifications(emailLogIds: Array<string | null | unde
   try {
     const raw = client as unknown as RawClient;
     if (raw.functions?.invoke) {
-      await raw.functions.invoke('report-notifications', {
+      const res = await raw.functions.invoke('report-notifications', {
         body: { email_log_ids: valid },
       });
+      if (res?.error) {
+        console.warn('[CrowdSolve] Email notification invoke failed:', res.error);
+      }
     }
-  } catch {
-    // Email delivery is non-blocking; queued/failed logs remain visible in Admin for retry.
+  } catch (err) {
+    console.warn('[CrowdSolve] Email notification invoke error:', err);
   }
 }
 

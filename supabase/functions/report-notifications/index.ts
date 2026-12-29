@@ -302,16 +302,86 @@ serve(async (req: Request) => {
     }
 
     const isOwner = userData.user.email?.toLowerCase() === OWNER_EMAIL;
-    const body = (await req.json().catch(() => ({}))) as { email_log_ids?: string[] };
+    const body = (await req.json().catch(() => ({}))) as {
+      email_log_ids?: string[];
+      direct_admin_action?: {
+        target_user_id: string;
+        action: string;
+        reason?: string;
+        suspend_days?: number;
+      };
+    };
+
+    const adminClient = createClient(supabaseUrl, adminKey);
+
+    // Direct Admin Panel action email (owner super admin only)
+    if (body.direct_admin_action) {
+      if (!isOwner) {
+        return jsonResponse({ error: 'Owner super admin access required.' }, 403);
+      }
+      const { target_user_id, action, reason = '', suspend_days } = body.direct_admin_action;
+      if (!target_user_id || !action) {
+        return jsonResponse({ error: 'target_user_id and action are required.' }, 400);
+      }
+      if (!resendApiKey) {
+        return jsonResponse({ ok: false, error: 'RESEND_API_KEY secret is not configured.' }, 500);
+      }
+
+      const { data: recipientAuth, error: recErr } = await adminClient.auth.admin.getUserById(target_user_id);
+      const toEmail = recipientAuth?.user?.email;
+      if (recErr || !toEmail) {
+        return jsonResponse({ ok: false, error: 'Recipient email address unavailable.' }, 404);
+      }
+
+      const actionLabel = humanizeLabel(action);
+      const isPositive = action === 'verify' || action === 'unban';
+      const subject = `CrowdSolve Account Notice: ${actionLabel}`;
+      const durationLine =
+        action === 'suspend' && suspend_days
+          ? `<p style="margin:8px 0 0;font-size:14px;color:#334155;"><strong>Duration:</strong> ${escapeHtml(suspend_days)} days</p>`
+          : '';
+      const reasonLine = reason.trim()
+        ? `<p style="margin:8px 0 0;font-size:14px;color:#334155;"><strong>Reason:</strong> ${escapeHtml(reason.trim())}</p>`
+        : '';
+
+      const bodyHtml = `
+        <p style="margin:0;font-size:15px;line-height:1.6;color:#192B40;">
+          ${isPositive
+            ? `Good news! An administrator updated your CrowdSolve account status: <strong>${escapeHtml(actionLabel)}</strong>.`
+            : `An administrator took an action on your CrowdSolve account: <strong>${escapeHtml(actionLabel)}</strong>.`}
+        </p>
+        ${durationLine}
+        ${reasonLine}
+        <p style="margin:14px 0 0;font-size:13px;line-height:1.5;color:#64748B;">
+          If you believe this was a mistake, please review our Community Guidelines or contact support.
+        </p>`;
+
+      const html = wrapEmailLayout(
+        `Account Update: ${actionLabel}`,
+        isPositive ? 'Account Update' : 'Moderation Notice',
+        bodyHtml,
+        'Open CrowdSolve',
+        appBaseUrl,
+      );
+      const text = `CrowdSolve Account Notice: ${actionLabel}${action === 'suspend' && suspend_days ? ` (${suspend_days} days)` : ''}${reason.trim() ? `\nReason: ${reason.trim()}` : ''}\n\n${appBaseUrl}`;
+
+      const delivery = await sendViaResendWithRetry(resendApiKey, fromEmail, toEmail, subject, html, text);
+      return jsonResponse({
+        ok: delivery.ok,
+        status: delivery.ok ? 'sent' : 'failed',
+        provider_message_id: delivery.id ?? null,
+        error: delivery.ok ? undefined : delivery.error,
+      }, delivery.ok ? 200 : 502);
+    }
+
     const logIds = Array.isArray(body.email_log_ids)
       ? body.email_log_ids.filter((id) => typeof id === 'string' && id.length > 0).slice(0, 10)
       : [];
 
     if (logIds.length === 0) {
-      return jsonResponse({ error: 'email_log_ids is required.' }, 400);
+      return jsonResponse({ error: 'email_log_ids or direct_admin_action is required.' }, 400);
     }
 
-    const adminClient = createClient(supabaseUrl, adminKey);
     const results: Array<{ id: string; status: string; error?: string }> = [];
 
     for (const logId of logIds) {

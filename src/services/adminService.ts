@@ -458,6 +458,51 @@ export const adminService = {
       p_suspend_days: input.suspendDays ?? 7,
     });
     if (error) return { ok: false, error: normalizeServiceError(error, 'Action failed. Ensure Migration 008 is applied.') };
+
+    const notifyActions = new Set([
+      'verify',
+      'unverify',
+      'warn',
+      'suspend',
+      'ban',
+      'unban',
+      'toggle_post',
+      'toggle_comment',
+      'toggle_message',
+      'delete_account',
+    ]);
+    if (notifyActions.has(input.action)) {
+      const fnClient = client as unknown as {
+        functions?: {
+          invoke: (
+            fn: string,
+            opts: { body: Record<string, unknown> },
+          ) => Promise<{ data: unknown; error: unknown }>;
+        };
+      };
+      if (fnClient.functions?.invoke) {
+        void fnClient.functions
+          .invoke('report-notifications', {
+            body: {
+              direct_admin_action: {
+                target_user_id: input.targetUserId,
+                action: input.action,
+                reason: input.reason ?? '',
+                suspend_days: input.suspendDays ?? 7,
+              },
+            },
+          })
+          .then((res) => {
+            if (res?.error) {
+              console.warn('[CrowdSolve] Direct admin email invoke failed:', res.error);
+            }
+          })
+          .catch((err) => {
+            console.warn('[CrowdSolve] Direct admin email invoke error:', err);
+          });
+      }
+    }
+
     return ok(data);
   },
 
