@@ -7,6 +7,7 @@ import {
   Command,
   Compass,
   Home,
+  Layers,
   LayoutDashboard,
   MessageSquare,
   Plus,
@@ -140,6 +141,7 @@ export function AppLayout() {
   const desktopLinks = [
     { label: t('nav.home'), to: ROUTES.HOME, icon: Home, badge: 0, xlOnly: false },
     { label: t('nav.explore'), to: ROUTES.EXPLORE, icon: Compass, badge: 0, xlOnly: false },
+    { label: locale === 'hi' ? 'स्ट्रीम' : 'Stream', to: ROUTES.STREAM, icon: Layers, badge: 0, xlOnly: false },
     { label: t('nav.communities'), to: ROUTES.COMMUNITIES, icon: Users, badge: 0, xlOnly: false },
     {
       label: t('nav.messages'),

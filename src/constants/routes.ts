@@ -21,6 +21,7 @@ export const ROUTES = {
   HOME: '/home',
   DASHBOARD: '/dashboard',
   EXPLORE: '/explore',
+  STREAM: '/stream',
   PROBLEMS: '/problems',
   CREATE_PROBLEM: '/create-problem',
   PROBLEMS_CREATE: '/problems/create',

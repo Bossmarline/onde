@@ -67,6 +67,9 @@ const ExplorePage = lazy(() =>
 const SearchPage = lazy(() =>
   import('@/pages/App/HomeExplorePages').then((m) => ({ default: m.SearchPage })),
 );
+const StreamPage = lazy(() =>
+  import('@/pages/App/StreamPage').then((m) => ({ default: m.StreamPage })),
+);
 const ProblemsPage = lazy(() =>
   import('@/pages/App/ProblemPages').then((m) => ({ default: m.ProblemsPage })),
 );
@@ -253,6 +256,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.HOME, element: withSuspense(<HomePage />) },
       { path: ROUTES.DASHBOARD, element: withSuspense(<DashboardPage />) },
       { path: ROUTES.EXPLORE, element: withSuspense(<ExplorePage />) },
+      { path: ROUTES.STREAM, element: withSuspense(<StreamPage />) },
       { path: ROUTES.PROBLEMS, element: withSuspense(<ProblemsPage />) },
       { path: ROUTES.CREATE_PROBLEM, element: withSuspense(<CreateProblemPage />) },
       { path: ROUTES.PROBLEMS_CREATE, element: withSuspense(<CreateProblemPage />) },
