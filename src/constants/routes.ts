@@ -51,6 +51,7 @@ export const ROUTES = {
   SETTINGS: '/settings',
   SETTINGS_PROFILE: '/settings/profile',
   MY_REPORTS: '/my-reports',
+  FEATURE_REQUESTS: '/feature-requests',
 
   // Administration (Owner Super Admin only — zero public links)
   ADMIN: '/admin',

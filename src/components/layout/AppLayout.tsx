@@ -26,6 +26,7 @@ import {
   CommandPalette,
   MotionBadge,
   OnboardingTour,
+  PwaStatusBar,
   ScrollProgressBar,
 } from '@/components/common';
 import { CreateActionSheet } from '@/components/social/CreateActionSheet';
@@ -290,6 +291,8 @@ export function AppLayout() {
         </div>
         <ScrollProgressBar />
       </header>
+
+      <PwaStatusBar />
 
       <main
         id="main-content"

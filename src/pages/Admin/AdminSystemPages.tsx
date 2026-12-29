@@ -3,10 +3,14 @@ import { Link } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
+  Bug,
+  CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   HardDrive,
   LifeBuoy,
+  Lightbulb,
   Lock,
   RefreshCw,
   Settings,
@@ -20,10 +24,15 @@ import type { UserRole } from '@/types';
 import {
   adminService,
   communityService,
+  errorMonitorService,
   exportRowsToCsv,
+  FEATURE_STATUS_META,
+  featureRequestService,
+  formatErrorDiagnostic,
   getPublicMediaUrl,
   securityService,
   type AdminDashboardStats,
+  type AdminErrorLogRow,
   type AdminLoginLogRow,
   type AdminMediaRow,
   type AdminPlatformSettings,
@@ -32,6 +41,8 @@ import {
   type AdminUserRow,
   type AuditChainStatus,
   type CommunitySummary,
+  type FeatureRequestItem,
+  type FeatureRequestStatus,
 } from '@/services';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -422,13 +433,22 @@ export function AdminSecurityPage() {
 
 export function AdminSupportPage() {
   const { push } = useToast();
+  const [section, setSection] = useState<'features' | 'tickets'>('features');
   const [tickets, setTickets] = useState<AdminSupportTicketRow[]>([]);
+  const [features, setFeatures] = useState<FeatureRequestItem[]>([]);
   const [replies, setReplies] = useState<Record<string, string>>({});
+  const [featureResponses, setFeatureResponses] = useState<Record<string, string>>({});
+  const [featureStatuses, setFeatureStatuses] = useState<Record<string, FeatureRequestStatus>>({});
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const res = await adminService.listSupportTickets();
-    if (res.ok) setTickets(res.data);
+    setLoading(true);
+    const [tRes, fRes] = await Promise.all([
+      adminService.listSupportTickets(),
+      featureRequestService.list('top'),
+    ]);
+    if (tRes.ok) setTickets(tRes.data);
+    if (fRes.ok) setFeatures(fRes.data);
     setLoading(false);
   }, []);
 
@@ -447,13 +467,99 @@ export function AdminSupportPage() {
     void load();
   };
 
+  const updateFeature = async (item: FeatureRequestItem) => {
+    const nextStatus = featureStatuses[item.id] ?? item.status;
+    const nextResp = featureResponses[item.id] ?? item.admin_response ?? '';
+    const res = await featureRequestService.adminUpdate({
+      id: item.id,
+      status: nextStatus,
+      adminResponse: nextResp,
+    });
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Update failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: 'Feature request updated' });
+    void load();
+  };
+
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
-        <LifeBuoy className="h-5 w-5 text-[var(--color-accent-blue)]" /> Support &amp; Feedback
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+          <LifeBuoy className="h-5 w-5 text-[var(--color-accent-blue)]" /> Support &amp; Feature Requests
+        </h1>
+        <div className="flex gap-1.5">
+          <Button
+            size="sm"
+            variant={section === 'features' ? 'primary' : 'secondary'}
+            onClick={() => setSection('features')}
+          >
+            <Lightbulb className="h-3.5 w-3.5" /> Feature Requests ({features.length})
+          </Button>
+          <Button
+            size="sm"
+            variant={section === 'tickets' ? 'primary' : 'secondary'}
+            onClick={() => setSection('tickets')}
+          >
+            Support Tickets ({tickets.length})
+          </Button>
+        </div>
+      </div>
+
       {loading ? (
         <Skeleton className="h-44 rounded-2xl" />
+      ) : section === 'features' ? (
+        features.length === 0 ? (
+          <EmptyState title="No feature requests yet" description="User-recommended features and upvotes appear here." />
+        ) : (
+          <div className="flex flex-col gap-3">
+            {features.map((f) => {
+              const meta = FEATURE_STATUS_META[f.status] ?? { label: f.status, tone: 'neutral' as const };
+              return (
+                <Card key={f.id} padding="md" className="flex flex-col gap-2.5 rounded-2xl">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone="info">{f.votes_count} votes</Badge>
+                      <Badge tone={meta.tone}>{meta.label}</Badge>
+                      <p className="text-sm font-bold text-[var(--color-text-primary)]">{f.title}</p>
+                    </div>
+                    <span className="text-xs text-[var(--color-text-muted)]">
+                      by @{f.author_username} • {formatRelativeTime(f.created_at)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--color-text-secondary)]">{f.description}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={featureStatuses[f.id] ?? f.status}
+                      onChange={(e) =>
+                        setFeatureStatuses((p) => ({ ...p, [f.id]: e.target.value as FeatureRequestStatus }))
+                      }
+                      aria-label={`Status for ${f.title}`}
+                      className="h-9 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-2.5 text-xs"
+                    >
+                      <option value="new">New</option>
+                      <option value="under_review">Under Review</option>
+                      <option value="planned">Planned</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="shipped">Shipped</option>
+                      <option value="declined">Declined</option>
+                    </select>
+                    <input
+                      value={featureResponses[f.id] ?? f.admin_response ?? ''}
+                      onChange={(e) => setFeatureResponses((p) => ({ ...p, [f.id]: e.target.value }))}
+                      placeholder="Official team response shown to users..."
+                      className="h-9 flex-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 text-xs text-[var(--color-text-primary)]"
+                    />
+                    <Button size="sm" variant="primary" onClick={() => void updateFeature(f)}>
+                      Save
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )
       ) : tickets.length === 0 ? (
         <EmptyState title="No support tickets yet" description="User feedback, bugs, and support requests appear here." />
       ) : (
@@ -484,24 +590,65 @@ export function AdminSupportPage() {
 }
 
 export function AdminHealthPage() {
+  const { push } = useToast();
   const [health, setHealth] = useState<AdminSystemHealth | null>(null);
+  const [errorLogs, setErrorLogs] = useState<AdminErrorLogRow[]>([]);
+  const [errorFilter, setErrorFilter] = useState<'open' | 'resolved' | 'all'>('open');
   const [error, setError] = useState<string | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [loadingLogs, setLoadingLogs] = useState(true);
+
+  const loadAll = useCallback(async () => {
+    setLoadingLogs(true);
+    setLogsError(null);
+    const resolvedParam = errorFilter === 'all' ? null : errorFilter === 'resolved';
+    const [hRes, eRes] = await Promise.all([
+      adminService.getSystemHealth(),
+      errorMonitorService.adminListErrors({ resolved: resolvedParam, limit: 80 }),
+    ]);
+    if (hRes.ok) setHealth(hRes.data);
+    else setError(hRes.error.message);
+
+    if (eRes.ok) setErrorLogs(eRes.data);
+    else setLogsError(eRes.error.message);
+    setLoadingLogs(false);
+  }, [errorFilter]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      void adminService.getSystemHealth().then((res) => {
-        if (res.ok) setHealth(res.data);
-        else setError(res.error.message);
-      });
-    }, 0);
+    const t = window.setTimeout(() => void loadAll(), 0);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [loadAll]);
+
+  const handleCopyDiagnostic = async (row: AdminErrorLogRow) => {
+    try {
+      await navigator.clipboard.writeText(formatErrorDiagnostic(row));
+      push({ variant: 'success', title: 'Diagnostics copied', description: 'Paste this directly in chat so I can fix the bug fast.' });
+    } catch {
+      push({ variant: 'error', title: 'Copy failed' });
+    }
+  };
+
+  const handleToggleResolve = async (row: AdminErrorLogRow) => {
+    const res = await errorMonitorService.adminResolveError(row.id, !row.is_resolved);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Update failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: row.is_resolved ? 'Bug reopened' : 'Bug marked resolved' });
+    void loadAll();
+  };
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
-        <Activity className="h-5 w-5 text-emerald-700" /> Database &amp; System Health
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="flex items-center gap-2 text-[24px] font-bold tracking-[-0.025em] text-[var(--color-text-primary)]">
+          <Activity className="h-5 w-5 text-emerald-700" /> System Health &amp; Auto Bug Monitor
+        </h1>
+        <Button size="sm" variant="secondary" onClick={() => void loadAll()}>
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        </Button>
+      </div>
+
       {error && <Alert variant="warning">{error}</Alert>}
       {health && (
         <>
@@ -521,6 +668,73 @@ export function AdminHealthPage() {
           </div>
         </>
       )}
+
+      {/* Automatic Bug & Runtime Error Monitor */}
+      <div className="mt-2 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--color-text-primary)]">
+            <Bug className="h-4.5 w-4.5 text-rose-600" /> Captured App Errors &amp; Crashes
+          </h2>
+          <div className="flex gap-1.5">
+            {(['open', 'resolved', 'all'] as const).map((f) => (
+              <Button
+                key={f}
+                size="sm"
+                variant={errorFilter === f ? 'primary' : 'secondary'}
+                onClick={() => setErrorFilter(f)}
+                className="capitalize"
+              >
+                {f}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {logsError && <Alert variant="warning">{logsError}</Alert>}
+
+        {loadingLogs ? (
+          <Skeleton className="h-32 rounded-2xl" />
+        ) : errorLogs.length === 0 ? (
+          <EmptyState
+            title="No captured errors"
+            description="Any uncaught runtime errors, promise rejections, or React crashes are captured automatically here."
+          />
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {errorLogs.map((row) => (
+              <Card key={row.id} padding="md" className="flex flex-col gap-2 rounded-2xl">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={row.is_resolved ? 'success' : row.severity === 'critical' ? 'rose' : 'amber'}>
+                      {row.is_resolved ? 'resolved' : row.severity}
+                    </Badge>
+                    <Badge tone="neutral">{row.source}</Badge>
+                    {row.occurrence_count > 1 && <Badge tone="rose">{row.occurrence_count}× seen</Badge>}
+                    {row.route && <code className="rounded bg-[var(--color-bg-ice)] px-1.5 py-0.5 text-[11px]">{row.route}</code>}
+                  </div>
+                  <span className="text-[11px] text-[var(--color-text-muted)]">
+                    @{row.username} • {formatRelativeTime(row.last_seen_at)}
+                  </span>
+                </div>
+                <p className="break-words font-mono text-xs text-[var(--color-text-primary)]">{row.message}</p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button size="sm" variant="secondary" onClick={() => void handleCopyDiagnostic(row)}>
+                    <Copy className="h-3.5 w-3.5" /> Copy Diagnostics
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={row.is_resolved ? 'secondary' : 'solve'}
+                    onClick={() => void handleToggleResolve(row)}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {row.is_resolved ? 'Reopen' : 'Mark Resolved'}
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

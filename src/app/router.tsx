@@ -115,6 +115,9 @@ const SettingsPage = lazy(() =>
 const MyReportsPage = lazy(() =>
   import('@/pages/App/MyReportsPage').then((m) => ({ default: m.MyReportsPage })),
 );
+const FeatureRequestsPage = lazy(() =>
+  import('@/pages/App/FeatureRequestsPage').then((m) => ({ default: m.FeatureRequestsPage })),
+);
 
 const DashboardPage = lazy(() =>
   import('@/pages/App/StageThreePages').then((m) => ({ default: m.DashboardPage })),
@@ -280,6 +283,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.SETTINGS, element: withSuspense(<SettingsPage />) },
       { path: ROUTES.SETTINGS_PROFILE, element: withSuspense(<EditProfilePage />) },
       { path: ROUTES.MY_REPORTS, element: withSuspense(<MyReportsPage />) },
+      { path: ROUTES.FEATURE_REQUESTS, element: withSuspense(<FeatureRequestsPage />) },
     ],
   },
   {

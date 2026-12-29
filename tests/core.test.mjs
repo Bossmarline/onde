@@ -455,3 +455,34 @@ test('Migration 014 and Edge Function implement advanced reporting, immutable ID
   assert.equal(fs.existsSync(path.join(root, 'src', 'pages', 'Admin', 'AdminReportsPage.tsx')), true);
 });
 
+test('Migration 016, PWA manifest/SW/icons, auto bug monitor, and feature requests meet contracts', () => {
+  const m16Path = path.join(
+    root,
+    'supabase',
+    'migrations',
+    '202612290016_bug_monitoring_and_feature_requests.sql',
+  );
+  assert.equal(fs.existsSync(m16Path), true, 'Missing Migration 016 SQL file');
+  const m16 = fs.readFileSync(m16Path, 'utf8');
+  assert.match(m16, /log_client_error/);
+  assert.match(m16, /admin_list_error_logs/);
+  assert.match(m16, /admin_resolve_error_log/);
+  assert.match(m16, /ALTER TABLE public\.feature_requests ENABLE ROW LEVEL SECURITY;/);
+  assert.match(m16, /ALTER TABLE public\.feature_request_votes ENABLE ROW LEVEL SECURITY;/);
+  assert.match(m16, /toggle_feature_request_vote/);
+  assert.match(m16, /admin_update_feature_request/);
+  assert.doesNotMatch(m16, /service_role/i);
+
+  assert.equal(fs.existsSync(path.join(root, 'public', 'manifest.webmanifest')), true);
+  assert.equal(fs.existsSync(path.join(root, 'public', 'sw.js')), true);
+  assert.equal(fs.existsSync(path.join(root, 'public', 'icons', 'icon-192.png')), true);
+  assert.equal(fs.existsSync(path.join(root, 'public', 'icons', 'icon-512.png')), true);
+  assert.equal(fs.existsSync(path.join(root, 'public', 'icons', 'apple-touch-icon.png')), true);
+
+  assert.equal(fs.existsSync(path.join(root, 'src', 'services', 'errorMonitorService.ts')), true);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'services', 'featureRequestService.ts')), true);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'pages', 'App', 'FeatureRequestsPage.tsx')), true);
+  assert.equal(fs.existsSync(path.join(root, 'src', 'components', 'common', 'PwaInstallBanner.tsx')), true);
+});
+
+

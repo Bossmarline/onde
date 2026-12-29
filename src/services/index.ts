@@ -187,6 +187,20 @@ export {
   type ServiceHealthReport,
 } from './securityService';
 export {
+  errorMonitorService,
+  formatErrorDiagnostic,
+  type ErrorSeverity,
+  type AdminErrorLogRow,
+} from './errorMonitorService';
+export {
+  featureRequestService,
+  FEATURE_REQUEST_CATEGORIES,
+  FEATURE_STATUS_META,
+  type FeatureRequestCategory,
+  type FeatureRequestStatus,
+  type FeatureRequestItem,
+} from './featureRequestService';
+export {
   ok,
   fail,
   normalizeServiceError,

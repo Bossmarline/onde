@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { Button, Card } from '@/components/ui';
+import { errorMonitorService } from '@/services/errorMonitorService';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -26,6 +27,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   public override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('CrowdSolve ErrorBoundary caught an error:', error, info);
+    void errorMonitorService.reportClientError({
+      source: 'React.ErrorBoundary',
+      severity: 'critical',
+      message: error.message || 'React render crash',
+      stack: error.stack,
+      componentStack: info.componentStack ?? undefined,
+    });
   }
 
   private handleReload = (): void => {

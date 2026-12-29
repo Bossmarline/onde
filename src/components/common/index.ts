@@ -31,3 +31,8 @@ export {
   ONBOARDING_TOUR_REPLAY_EVENT,
   resetOnboardingTour,
 } from './OnboardingTour';
+export {
+  PwaStatusBar,
+  usePwaInstall,
+  registerServiceWorker,
+} from './PwaInstallBanner';
