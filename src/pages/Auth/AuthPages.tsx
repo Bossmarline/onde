@@ -206,6 +206,7 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
+  const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -240,6 +241,7 @@ export function RegisterPage() {
 
     if (result.data.session) {
       setStatus({ tone: 'success', message: 'Account created and signed in.' });
+      navigate(ROUTES.HOME, { replace: true });
     } else {
       setAwaitingVerification(true);
       setStatus({

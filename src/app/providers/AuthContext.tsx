@@ -18,6 +18,7 @@ export interface AuthContextValue {
   isAdmin: boolean;
   isModeratorOrAdmin: boolean;
   loading: boolean;
+  roleLoading: boolean;
   isConfigured: boolean;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -58,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<UserRole>('user');
   const [isSuspended, setIsSuspended] = useState(false);
   const [loading, setLoading] = useState<boolean>(envConfig.isSupabaseConfigured);
+  const [roleLoading, setRoleLoading] = useState<boolean>(envConfig.isSupabaseConfigured);
 
   const loadAccountState = useCallback(async (nextUser: User | null) => {
     if (!nextUser) {
@@ -65,25 +67,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       writeCachedProfile(null);
       setRole('user');
       setIsSuspended(false);
+      setRoleLoading(false);
       return;
     }
 
-    const [profileRes, roleRes] = await Promise.all([
-      authService.getMyProfile(nextUser.id),
-      authService.getMyRole(),
-    ]);
+    setRoleLoading(true);
+    try {
+      const [profileRes, roleRes] = await Promise.all([
+        authService.getMyProfile(nextUser.id),
+        authService.getMyRole(),
+      ]);
 
-    if (profileRes.ok) {
-      setProfile(profileRes.data);
-      writeCachedProfile(profileRes.data);
-    }
-    if (roleRes.ok) {
-      setRole(roleRes.data.role);
-      setIsSuspended(roleRes.data.suspended);
-    } else {
-      // Fail-closed: if server role verification fails, downgrade UI privileges to 'user'.
-      setRole('user');
-      setIsSuspended(false);
+      if (profileRes.ok) {
+        setProfile(profileRes.data);
+        writeCachedProfile(profileRes.data);
+      }
+      if (roleRes.ok) {
+        setRole(roleRes.data.role);
+        setIsSuspended(roleRes.data.suspended);
+      } else {
+        // Fail-closed: if server role verification fails, downgrade UI privileges to 'user'.
+        setRole('user');
+        setIsSuspended(false);
+      }
+    } finally {
+      setRoleLoading(false);
     }
   }, []);
 
@@ -104,12 +112,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (nextUser) {
           const cached = readCachedProfile(nextUser.id);
           if (cached) setProfile(cached);
+          setRoleLoading(true);
+        } else {
+          setRoleLoading(false);
         }
         // Unblock page render immediately after reading local session!
         // Role & fresh profile continue hydrating in parallel without blocking paint.
         setLoading(false);
         void loadAccountState(nextUser);
       } else {
+        setRoleLoading(false);
         setLoading(false);
       }
     });
@@ -122,8 +134,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (nextUser) {
         const cached = readCachedProfile(nextUser.id);
         if (cached) setProfile(cached);
+        setRoleLoading(true);
       } else {
         writeCachedProfile(null);
+        setRoleLoading(false);
       }
       setLoading(false);
       void loadAccountState(nextUser);
@@ -147,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeCachedProfile(null);
     setRole('user');
     setIsSuspended(false);
+    setRoleLoading(false);
   }, []);
 
   const isAuthenticated = Boolean(user && session && !isSuspended);
@@ -171,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin,
         isModeratorOrAdmin,
         loading,
+        roleLoading,
         isConfigured: envConfig.isSupabaseConfigured,
         refreshProfile,
         signOut,

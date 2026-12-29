@@ -47,10 +47,10 @@ export function AdminRoute({
   ownerOnly?: boolean;
   children?: ReactNode;
 }) {
-  const { loading, isAuthenticated, isSuspended, role, isOwnerSuperAdmin } = useAuth();
+  const { loading, roleLoading, isAuthenticated, isSuspended, role, isOwnerSuperAdmin } = useAuth();
   const location = useLocation();
 
-  if (loading) return <GuardLoadingScreen />;
+  if (loading || roleLoading) return <GuardLoadingScreen />;
 
   if (!isAuthenticated) {
     if (isSuspended) {
