@@ -856,14 +856,16 @@ export function CreateProblemPage() {
     setUploadStatus(null);
 
     if (targetStatus === 'draft') {
+      clearLocalAutosave();
       setSavedDraftBanner(true);
       push({ variant: 'success', title: 'Draft saved', description: 'Find it anytime in Saved > Drafts.' });
+      navigate(ROUTES.HOME, { replace: true });
       return;
     }
 
     clearLocalAutosave();
     push({ variant: 'success', title: 'Published!', description: 'Your post is now live.' });
-    navigate(`/problem/${problemId}`);
+    navigate(ROUTES.HOME, { replace: true });
   };
 
   const handleSubmitPost = async (e: FormEvent) => {
@@ -885,7 +887,7 @@ export function CreateProblemPage() {
       return;
     }
     push({ variant: 'success', title: 'Story published', description: 'Visible to followers for 24 hours.' });
-    navigate(ROUTES.HOME);
+    navigate(ROUTES.HOME, { replace: true });
   };
 
   const selectedCategoryName = categories.find((c) => c.id === categoryId)?.name ?? 'Topic';

@@ -372,6 +372,7 @@ export function NotificationsPage() {
   const [items, setItems] = useState<NotificationRecord[]>([]);
   const [filter, setFilter] = useState<NotifFilter>('all');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -379,11 +380,17 @@ export function NotificationsPage() {
   const load = useCallback(async () => {
     if (!user) {
       setLoading(false);
+      setLoadError(null);
       return;
     }
     setLoading(true);
+    setLoadError(null);
     const res = await notificationService.listMine(80);
-    if (res.ok) setItems(res.data);
+    if (res.ok) {
+      setItems(res.data);
+    } else {
+      setLoadError(res.error.message);
+    }
     setLoading(false);
   }, [user]);
 
@@ -631,6 +638,15 @@ export function NotificationsPage() {
           <Skeleton className="h-20 w-full rounded-[var(--radius-lg)]" />
           <Skeleton className="h-20 w-full rounded-[var(--radius-lg)]" />
         </div>
+      ) : loadError ? (
+        <Alert variant="error" title="Could not load notifications">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{loadError}</span>
+            <Button type="button" variant="secondary" size="sm" onClick={() => void load()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<Bell className="h-6 w-6" />}
@@ -980,7 +996,11 @@ export function SettingsPage() {
       return;
     }
     await refreshProfile?.();
+    const targetUsername = username.trim() || profile?.username || '';
     push({ variant: 'success', title: 'Profile updated' });
+    navigate(targetUsername ? `/profile/${encodeURIComponent(targetUsername)}` : ROUTES.HOME, {
+      replace: true,
+    });
   };
 
   const handleAvatarUpload = async (file: File | undefined) => {
@@ -1003,7 +1023,11 @@ export function SettingsPage() {
       return;
     }
     await refreshProfile?.();
+    const targetUsername = profile?.username || username.trim() || '';
     push({ variant: 'success', title: 'Profile photo updated' });
+    navigate(targetUsername ? `/profile/${encodeURIComponent(targetUsername)}` : ROUTES.HOME, {
+      replace: true,
+    });
   };
 
   const handleCoverUpload = async (file: File | undefined) => {
@@ -1027,7 +1051,11 @@ export function SettingsPage() {
     }
     setCoverUrl(up.data.publicUrl);
     await refreshProfile?.();
+    const targetUsername = profile?.username || username.trim() || '';
     push({ variant: 'success', title: 'Cover image updated' });
+    navigate(targetUsername ? `/profile/${encodeURIComponent(targetUsername)}` : ROUTES.HOME, {
+      replace: true,
+    });
   };
 
   const handleToggleInterest = async (cat: PersonalizedCategory) => {

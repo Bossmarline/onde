@@ -4,6 +4,8 @@ import { getSupabaseClient } from '@/lib/supabase';
 import { attachmentService, getSignedMediaUrls } from './attachmentService';
 import { fail, normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
 
+let msgSubSeq = 0;
+
 export interface ConversationSummary {
   conversation_id: string;
   is_group: boolean;
@@ -413,30 +415,38 @@ export const messagingService = {
     const client = getSupabaseClient();
     if (!client) return () => undefined;
 
-    const channel: RealtimeChannel = client
-      .channel(`conv-messages-${conversationId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-            const row = payload.new as ChatMessage;
-            if (!row?.id) return;
-            void hydrateMessageMedia([row]).then(([hydrated]) => {
-              handlers.onMessage(hydrated ?? row, payload.eventType as 'INSERT' | 'UPDATE');
-            });
-          }
-        },
-      )
-      .subscribe();
+    msgSubSeq += 1;
+    let channel: RealtimeChannel | null = null;
+    try {
+      channel = client
+        .channel(`conv-messages-${conversationId}-${msgSubSeq}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'messages',
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload) => {
+            if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+              const row = payload.new as ChatMessage;
+              if (!row?.id) return;
+              void hydrateMessageMedia([row]).then(([hydrated]) => {
+                handlers.onMessage(hydrated ?? row, payload.eventType as 'INSERT' | 'UPDATE');
+              });
+            }
+          },
+        )
+        .subscribe();
+    } catch {
+      return () => undefined;
+    }
 
     return () => {
-      void client.removeChannel(channel);
+      if (channel) {
+        void client.removeChannel(channel);
+      }
     };
   },
 
@@ -447,31 +457,39 @@ export const messagingService = {
     const client = getSupabaseClient();
     if (!client || !userId) return () => undefined;
 
-    const channel: RealtimeChannel = client
-      .channel(`inbox-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'conversation_participants',
-          filter: `user_id=eq.${userId}`,
-        },
-        () => onChange(),
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-        },
-        () => onChange(),
-      )
-      .subscribe();
+    msgSubSeq += 1;
+    let channel: RealtimeChannel | null = null;
+    try {
+      channel = client
+        .channel(`inbox-${userId}-${msgSubSeq}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'conversation_participants',
+            filter: `user_id=eq.${userId}`,
+          },
+          () => onChange(),
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'messages',
+          },
+          () => onChange(),
+        )
+        .subscribe();
+    } catch {
+      return () => undefined;
+    }
 
     return () => {
-      void client.removeChannel(channel);
+      if (channel) {
+        void client.removeChannel(channel);
+      }
     };
   },
 

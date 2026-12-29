@@ -1902,7 +1902,7 @@ export function EditProblemPage() {
       variant: 'success',
       title: publishNow ? 'Draft published!' : 'Post updated',
     });
-    navigate(`/problem/${id}`);
+    navigate(publishNow ? ROUTES.HOME : `/problem/${id}`, { replace: true });
   };
 
   if (loading) return <Skeleton className="h-72 w-full rounded-[var(--radius-xl)]" />;

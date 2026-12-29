@@ -518,14 +518,15 @@ BEGIN
   );
 
   -- In-app confirmation notification to reporter
-  INSERT INTO public.notifications (user_id, actor_id, type, title, message, link)
+  INSERT INTO public.notifications (recipient_id, actor_id, type, entity_type, entity_id, title, message)
   VALUES (
     v_uid,
     NULL,
-    'system',
+    'report_update',
+    'report',
+    v_report.id,
     'Report Received (' || v_report.report_code || ')',
-    'Thank you for helping keep CrowdSolve safe. Our moderation team will review your report.',
-    '/my-reports?code=' || v_report.report_code
+    'Thank you for helping keep CrowdSolve safe. Our moderation team will review your report.'
   );
 
   -- Queue deduped reporter confirmation email (sent by Edge Function)
@@ -1176,14 +1177,15 @@ BEGIN
   IF v_report.reporter_id IS NOT NULL AND p_status IN ('under_review', 'action_taken', 'no_violation', 'dismissed', 'closed') THEN
     SELECT email INTO v_reporter_email FROM auth.users WHERE id = v_report.reporter_id;
 
-    INSERT INTO public.notifications (user_id, actor_id, type, title, message, link)
+    INSERT INTO public.notifications (recipient_id, actor_id, type, entity_type, entity_id, title, message)
     VALUES (
       v_report.reporter_id,
       NULL,
-      'system',
+      'report_update',
+      'report',
+      v_report.id,
       'Report Update (' || v_report.report_code || ')',
-      v_clean_public,
-      '/my-reports?code=' || v_report.report_code
+      v_clean_public
     );
 
     INSERT INTO public.report_email_logs (
@@ -1212,14 +1214,15 @@ BEGIN
     SELECT email INTO v_reported_email FROM auth.users WHERE id = v_report.reported_user_id;
     SELECT username INTO v_reported_username FROM public.profiles WHERE id = v_report.reported_user_id;
 
-    INSERT INTO public.notifications (user_id, actor_id, type, title, message, link)
+    INSERT INTO public.notifications (recipient_id, actor_id, type, entity_type, entity_id, title, message)
     VALUES (
       v_report.reported_user_id,
       NULL,
-      'system',
+      'report_update',
+      'report',
+      v_report.id,
       'Moderation Notice (' || v_report.report_code || ')',
-      'Action taken: ' || replace(initcap(p_action), '_', ' ') || '. Reason: ' || v_clean_reason,
-      '/help'
+      'Action taken: ' || replace(initcap(p_action), '_', ' ') || '. Reason: ' || v_clean_reason
     );
 
     INSERT INTO public.report_email_logs (

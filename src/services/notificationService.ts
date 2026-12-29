@@ -3,6 +3,8 @@ import { getSupabaseClient } from '@/lib/supabase';
 import { ROUTES } from '@/constants';
 import { fail, normalizeServiceError, notConfiguredResult, ok, type ServiceResult } from './errors';
 
+let notifSubSeq = 0;
+
 export interface NotificationRecord {
   id: string;
   recipient_id: string;
@@ -41,6 +43,9 @@ export function getNotificationTargetRoute(notification: NotificationRecord): st
   }
   if (notification.type === 'reputation_update' || notification.type === 'user_followed') {
     return ROUTES.LEADERBOARD;
+  }
+  if (notification.type === 'report_update' || notification.entity_type === 'report') {
+    return ROUTES.MY_REPORTS;
   }
   if (notification.entity_type === 'profile' && notification.entity_id) {
     return ROUTES.LEADERBOARD;
@@ -161,25 +166,35 @@ export const notificationService = {
     const client = getSupabaseClient();
     if (!client || !userId) return () => undefined;
 
-    const channel: RealtimeChannel = client
-      .channel(`notifications-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'notifications',
-          filter: `recipient_id=eq.${userId}`,
-        },
-        (payload) => {
-          const row = payload.new as NotificationRecord | undefined;
-          onChange(row?.id ? row : undefined);
-        },
-      )
-      .subscribe();
+    notifSubSeq += 1;
+    const channelName = `notifications-${userId}-${notifSubSeq}`;
+    let channel: RealtimeChannel | null = null;
+
+    try {
+      channel = client
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'notifications',
+            filter: `recipient_id=eq.${userId}`,
+          },
+          (payload) => {
+            const row = payload.new as NotificationRecord | undefined;
+            onChange(row?.id ? row : undefined);
+          },
+        )
+        .subscribe();
+    } catch {
+      return () => undefined;
+    }
 
     return () => {
-      void client.removeChannel(channel);
+      if (channel) {
+        void client.removeChannel(channel);
+      }
     };
   },
 };
