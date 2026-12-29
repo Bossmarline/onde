@@ -63,6 +63,7 @@ import type { ProblemVisibilityDb } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/lib/i18n';
 import { formatDateByLocale, formatNumberByLocale } from '@/lib/i18n/localeFormat';
+import { estimateReadingMinutes } from '@/lib/readingTime';
 import { AnimatedCounter, PageReveal } from '@/components/common';
 import {
   Alert,
@@ -1276,9 +1277,14 @@ export function SavedItemsPage({ initialTab }: { initialTab?: SavedHubTab }) {
                           {item.content}
                         </p>
                       )}
-                      <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                        Saved {formatRelativeTime(item.created_at)}
-                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--color-text-muted)]">
+                        <span>Saved {formatRelativeTime(item.created_at)}</span>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accent-blue-soft)] px-2 py-0.5 font-medium text-[var(--color-accent-blue)]">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          {estimateReadingMinutes(item.title, item.content ?? '')}m read
+                        </span>
+                      </div>
                     </div>
                     <Button
                       size="sm"

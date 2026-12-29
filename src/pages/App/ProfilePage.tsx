@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   Activity,
   Award,
+  BookOpen,
   Bookmark,
   Calendar,
   CheckCircle2,
@@ -44,6 +45,7 @@ import { useTranslation } from '@/lib/i18n';
 import { AnimatedCounter, DownloadAppButton } from '@/components/common';
 import { LiveFeedCard, ReportModal } from '@/components/domain';
 import { VerifiedBadge } from '@/components/social';
+import { ActivityTimeCalendar } from '@/components/social/ActivityTimeCalendar';
 import {
   Alert,
   Avatar,
@@ -558,6 +560,11 @@ export function ProfilePage() {
                     </Button>
                   </Link>
                   <DownloadAppButton size="sm" variant="primary" />
+                  <Link to={ROUTES.HELP_GUIDE}>
+                    <Button variant="secondary" size="sm">
+                      <BookOpen className="h-4 w-4" aria-hidden="true" /> Help & Guide
+                    </Button>
+                  </Link>
                   <Button
                     variant="outline"
                     size="sm"
@@ -973,8 +980,15 @@ export function ProfilePage() {
               </div>
             ))}
 
-          {tab === 'activity' &&
-            (activity.length === 0 ? (
+          {tab === 'activity' && (
+            <div className="flex flex-col gap-4">
+              {isOwn && (
+                <ActivityTimeCalendar
+                  title="Your Activity Time Calendar"
+                  subtitle="Click any day box to see exactly how many hours, minutes, and seconds you spent on Crowd Solve."
+                />
+              )}
+              {activity.length === 0 ? (
               <EmptyState
                 icon={<Activity className="h-6 w-6" />}
                 title="No recent activity"
@@ -1011,7 +1025,9 @@ export function ProfilePage() {
                   </Link>
                 ))}
               </div>
-            ))}
+              )}
+            </div>
+          )}
 
           {tab === 'saved' &&
             isOwn &&

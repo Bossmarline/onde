@@ -53,6 +53,7 @@ export const ROUTES = {
   SETTINGS_PROFILE: '/settings/profile',
   MY_REPORTS: '/my-reports',
   FEATURE_REQUESTS: '/feature-requests',
+  HELP_GUIDE: '/guide',
 
   // Administration (Owner Super Admin only — zero public links)
   ADMIN: '/admin',
@@ -75,6 +76,7 @@ export const ROUTES = {
   ADMIN_MODERATION: '/admin/moderation',
   ADMIN_AUDIT: '/admin/audit',
   ADMIN_SUPPORT: '/admin/support',
+  ADMIN_GUIDE: '/admin/guide',
   ADMIN_HEALTH: '/admin/health',
   ADMIN_TRASH: '/admin/trash',
   ADMIN_CONTROLS: '/admin/controls',

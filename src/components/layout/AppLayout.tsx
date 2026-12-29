@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { ROUTES } from '@/constants';
 import { useAuth } from '@/hooks/useAuth';
+import { useActivityTracker } from '@/hooks/useActivityTracker';
+import { showLocalWebNotification } from '@/lib/webPush';
 import { usePreferences } from '@/app/providers/PreferencesContext';
 import { useTranslation } from '@/lib/i18n';
 import { messagingService, notificationService } from '@/services';
@@ -41,6 +43,7 @@ import { cn } from '@/lib/utilities';
  */
 export function AppLayout() {
   const { user, profile } = useAuth();
+  useActivityTracker(user?.id);
   const { preferences } = usePreferences();
   const { t, locale } = useTranslation();
   const { pathname } = useLocation();
@@ -98,7 +101,14 @@ export function AppLayout() {
     }
 
     const unsubNotifications = notificationService.subscribeToNotifications(user.id, () => {
-      if (active) void refreshUnreadCounts();
+      if (active) {
+        void refreshUnreadCounts();
+        void showLocalWebNotification(
+          'New Notification — Crowd Solve',
+          'Someone interacted with your post or profile.',
+          '/notifications',
+        );
+      }
     });
     const unsubInbox = messagingService.subscribeToInbox(user.id, () => {
       if (active) void refreshUnreadCounts();

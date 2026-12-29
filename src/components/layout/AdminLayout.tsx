@@ -74,6 +74,7 @@ const NAV_GROUPS = [
       { label: 'Notifications', to: ROUTES.ADMIN_NOTIFICATIONS, icon: Bell, end: false },
       { label: 'Messaging Safety', to: ROUTES.ADMIN_MESSAGES, icon: MessagesSquare, end: false },
       { label: 'Support Tickets', to: ROUTES.ADMIN_SUPPORT, icon: LifeBuoy, end: false },
+      { label: 'Time & Help Guide', to: ROUTES.ADMIN_GUIDE, icon: Activity, end: false },
     ],
   },
   {

@@ -121,6 +121,12 @@ const MyReportsPage = lazy(() =>
 const FeatureRequestsPage = lazy(() =>
   import('@/pages/App/FeatureRequestsPage').then((m) => ({ default: m.FeatureRequestsPage })),
 );
+const HelpGuidePage = lazy(() =>
+  import('@/pages/App/HelpGuidePage').then((m) => ({ default: m.HelpGuidePage })),
+);
+const AdminGuideAndTimePage = lazy(() =>
+  import('@/pages/Admin/AdminGuideAndTimePage').then((m) => ({ default: m.AdminGuideAndTimePage })),
+);
 
 const DashboardPage = lazy(() =>
   import('@/pages/App/StageThreePages').then((m) => ({ default: m.DashboardPage })),
@@ -288,6 +294,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.SETTINGS_PROFILE, element: withSuspense(<EditProfilePage />) },
       { path: ROUTES.MY_REPORTS, element: withSuspense(<MyReportsPage />) },
       { path: ROUTES.FEATURE_REQUESTS, element: withSuspense(<FeatureRequestsPage />) },
+      { path: ROUTES.HELP_GUIDE, element: withSuspense(<HelpGuidePage />) },
     ],
   },
   {
@@ -316,6 +323,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.ADMIN_ROLES, element: withSuspense(<AdminRolesPage />) },
       { path: ROUTES.ADMIN_SECURITY, element: withSuspense(<AdminSecurityPage />) },
       { path: ROUTES.ADMIN_SUPPORT, element: withSuspense(<AdminSupportPage />) },
+      { path: ROUTES.ADMIN_GUIDE, element: withSuspense(<AdminGuideAndTimePage />) },
       { path: ROUTES.ADMIN_HEALTH, element: withSuspense(<AdminHealthPage />) },
       { path: ROUTES.ADMIN_TRASH, element: withSuspense(<AdminTrashPage />) },
       { path: ROUTES.ADMIN_CONTROLS, element: withSuspense(<AdminControlsPage />) },

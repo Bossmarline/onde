@@ -3,8 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   Bookmark,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Clock,
   ExternalLink,
@@ -114,45 +112,66 @@ function StreamCard({
         />
       )}
 
-      {/* Full-bleed Image Backdrop when image exists */}
-      {activeUrl && (
-        <div className="relative flex min-h-0 flex-1 items-center justify-center bg-[#0F1B2B]/5">
-          <img
-            src={activeUrl}
-            alt={activeImage?.alt_text || display.title}
-            onClick={(e) => {
-              e.stopPropagation();
-              setLightboxOpen(true);
+      {/* Full-bleed Horizontal Swipe Image Slider (zero overlaid buttons) */}
+      {images.length > 0 && activeUrl && (
+        <div
+          className="relative flex min-h-0 flex-1 items-center justify-center bg-[#0F1B2B]/5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            className="no-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto scroll-smooth"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (el.clientWidth > 0) {
+                const next = Math.round(el.scrollLeft / el.clientWidth);
+                if (next !== imgIdx && next >= 0 && next < images.length) {
+                  setImgIdx(next);
+                }
+              }
             }}
-            className="max-h-full w-full cursor-zoom-in object-contain"
-          />
+          >
+            {images.map((media, idx) => {
+              const url = getPublicMediaUrl(media.storage_bucket, media.storage_path);
+              return (
+                <div
+                  key={media.id || idx}
+                  className="flex h-full w-full shrink-0 snap-center snap-always items-center justify-center"
+                >
+                  <img
+                    src={url ?? undefined}
+                    alt={media.alt_text || display.title}
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setImgIdx(idx);
+                      setLightboxOpen(true);
+                    }}
+                    className="max-h-full w-full cursor-zoom-in select-none object-contain"
+                    draggable={false}
+                  />
+                </div>
+              );
+            })}
+          </div>
           {images.length > 1 && (
             <>
-              <button
-                type="button"
-                aria-label="Previous image"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setImgIdx((p) => (p - 1 + images.length) % images.length);
-                }}
-                className="cs-floating-glass absolute left-3 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-primary)]"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next image"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setImgIdx((p) => (p + 1) % images.length);
-                }}
-                className="cs-floating-glass absolute right-14 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--color-text-primary)] sm:right-16"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-              <span className="absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+              <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                 {imgIdx + 1}/{images.length}
               </span>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5"
+              >
+                {images.map((media, idx) => (
+                  <span
+                    key={media.id || idx}
+                    className={cn(
+                      'h-1.5 rounded-full transition-all duration-200',
+                      idx === imgIdx ? 'w-5 bg-white shadow-sm' : 'w-1.5 bg-white/55',
+                    )}
+                  />
+                ))}
+              </div>
             </>
           )}
         </div>

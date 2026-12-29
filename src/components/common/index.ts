@@ -37,3 +37,4 @@ export {
   usePwaInstall,
   registerServiceWorker,
 } from './PwaInstallBanner';
+export { WebPushSettingsCard } from './WebPushSettingsCard';
