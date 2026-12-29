@@ -19,6 +19,7 @@ import {
 import { ROUTES } from '@/constants';
 import { useAuth } from '@/hooks/useAuth';
 import { useActivityTracker } from '@/hooks/useActivityTracker';
+import { useTabSwipeNavigation } from '@/hooks/useTabSwipeNavigation';
 import { showLocalWebNotification } from '@/lib/webPush';
 import { usePreferences } from '@/app/providers/PreferencesContext';
 import { useTranslation } from '@/lib/i18n';
@@ -144,6 +145,7 @@ export function AppLayout() {
     : user
       ? ROUTES.SETTINGS
       : ROUTES.LOGIN;
+  const tabSwipe = useTabSwipeNavigation(profilePath);
   const displayName = profile?.display_name ?? user?.email ?? 'Account';
   const isMessagesRoute =
     pathname === ROUTES.MESSAGES || pathname.startsWith(`${ROUTES.MESSAGES}/`);
@@ -308,6 +310,8 @@ export function AppLayout() {
 
       <main
         id="main-content"
+        onTouchStart={tabSwipe.onTouchStart}
+        onTouchEnd={tabSwipe.onTouchEnd}
         className={cn(
           'mx-auto w-full min-w-0 flex-1 pb-dock',
           isMessagesRoute
