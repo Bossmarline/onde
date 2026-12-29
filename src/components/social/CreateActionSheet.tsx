@@ -1,13 +1,19 @@
-import { useEffect, useId, useRef, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
   BarChart3,
+  BookOpen,
   ChevronRight,
+  Cpu,
+  FileText,
   HelpCircle,
   Lightbulb,
   Newspaper,
   X,
 } from 'lucide-react';
+import { POST_TYPE_CONFIGS, type ManagedPostType } from '@/lib/postTypeMeta';
+import { postTypeService } from '@/services/postTypeService';
 import { cn } from '@/lib/utilities';
 
 export interface CreateActionSheetProps {
@@ -15,57 +21,30 @@ export interface CreateActionSheetProps {
   onClose: () => void;
 }
 
-interface CreateActionOption {
-  id: string;
-  label: string;
-  description: string;
-  to: string;
-  icon: typeof Newspaper;
-  accentClass: string;
+function renderCreateIcon(type: ManagedPostType) {
+  switch (type) {
+    case 'question':
+      return <HelpCircle className="h-5 w-5" strokeWidth={2} aria-hidden="true" />;
+    case 'problem':
+      return <AlertCircle className="h-5 w-5" strokeWidth={2} aria-hidden="true" />;
+    case 'solution':
+      return <Lightbulb className="h-5 w-5" strokeWidth={2} aria-hidden="true" />;
+    case 'news':
+      return <Newspaper className="h-5 w-5" strokeWidth={2} aria-hidden="true" />;
+    case 'education':
+      return <BookOpen className="h-5 w-5" strokeWidth={2} aria-hidden="true" />;
+    case 'technology':
+      return <Cpu className="h-5 w-5" strokeWidth={2} aria-hidden="true" />;
+    case 'article':
+      return <FileText className="h-5 w-5" strokeWidth={2} aria-hidden="true" />;
+    case 'poll':
+      return <BarChart3 className="h-5 w-5" strokeWidth={2} aria-hidden="true" />;
+  }
 }
 
-const CREATE_OPTIONS: readonly CreateActionOption[] = [
-  {
-    id: 'ask-question',
-    label: 'Ask Question / Problem',
-    description: 'Post a problem or question when you need a solution from others',
-    to: '/problems/create?type=question',
-    icon: HelpCircle,
-    accentClass:
-      'bg-[var(--color-accent-amber-soft)] text-[var(--color-accent-amber)] border-[var(--color-accent-amber-border)]',
-  },
-  {
-    id: 'share-info',
-    label: 'Share Information / Update',
-    description: 'Post news, education, transport updates, tips or facts (not a question)',
-    to: '/problems/create?type=post',
-    icon: Newspaper,
-    accentClass:
-      'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)] border-[var(--color-accent-blue-border)]',
-  },
-  {
-    id: 'create-poll',
-    label: 'Create a Poll',
-    description: 'Collect community opinions and votes on any topic',
-    to: '/problems/create?type=poll',
-    icon: BarChart3,
-    accentClass:
-      'bg-[var(--color-accent-teal-soft)] text-[var(--color-accent-teal)] border-[var(--color-accent-teal-border)]',
-  },
-  {
-    id: 'share-solution',
-    label: 'Share a Solution',
-    description: 'Browse open problems and contribute a practical fix',
-    to: '/problems?status=open',
-    icon: Lightbulb,
-    accentClass:
-      'bg-[var(--color-accent-green-soft)] text-[var(--color-accent-green)] border-[var(--color-accent-green-border)]',
-  },
-] as const;
-
 /**
- * Responsive create menu: slides up as a bottom sheet on mobile and centers as
- * a clean liquid-glass dialog on desktop. Offers all 5 creation workflows.
+ * Redesigned, modern, mobile-first Create (+) bottom sheet (centered dialog on desktop).
+ * Offers all 8 independent publishing workflows and respects Admin post_type_settings toggles.
  */
 export function CreateActionSheet({ open, onClose }: CreateActionSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -73,6 +52,7 @@ export function CreateActionSheet({ open, onClose }: CreateActionSheetProps) {
   const pressedOutsideRef = useRef(false);
   const titleId = useId();
   const descId = useId();
+  const [disabledTypes, setDisabledTypes] = useState<Set<ManagedPostType>>(new Set());
 
   useEffect(() => {
     openRef.current = open;
@@ -81,6 +61,14 @@ export function CreateActionSheet({ open, onClose }: CreateActionSheetProps) {
 
     if (open && !dialog.open) {
       dialog.showModal();
+      void postTypeService.listSettings().then((res) => {
+        if (!res.ok) return;
+        const off = new Set<ManagedPostType>();
+        for (const row of res.data) {
+          if (!row.is_enabled) off.add(row.post_type);
+        }
+        setDisabledTypes(off);
+      });
     } else if (!open && dialog.open) {
       dialog.close();
     }
@@ -106,6 +94,8 @@ export function CreateActionSheet({ open, onClose }: CreateActionSheetProps) {
     pressedOutsideRef.current = false;
   };
 
+  const visibleOptions = POST_TYPE_CONFIGS.filter((opt) => !disabledTypes.has(opt.key));
+
   return (
     <dialog
       ref={dialogRef}
@@ -123,31 +113,31 @@ export function CreateActionSheet({ open, onClose }: CreateActionSheetProps) {
       }}
       {...({ closedby: 'any' } as Record<string, string>)}
       className={cn(
-        'cs-floating-glass fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-full rounded-t-[24px] rounded-b-none border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-0 text-[var(--color-text-primary)] shadow-[var(--shadow-lg)]',
-        'backdrop:bg-black/40 backdrop:backdrop-blur-[2px]',
-        'sm:inset-auto sm:m-auto sm:w-[min(92dvw,28rem)] sm:rounded-[var(--radius-xl)]',
-        'motion-reduce:transition-none',
+        'fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-full rounded-t-[28px] rounded-b-none border border-[var(--color-border-subtle)] bg-white p-0 text-[var(--color-text-primary)] shadow-[0_24px_64px_rgba(15,35,75,0.22)]',
+        'backdrop:bg-slate-950/40 backdrop:backdrop-blur-[3px]',
+        'sm:inset-auto sm:m-auto sm:w-[min(94dvw,34rem)] sm:rounded-[28px]',
+        'transition-transform duration-200 motion-reduce:transition-none',
       )}
     >
       {/* Mobile drag indicator */}
       <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-        <span className="h-1 w-10 rounded-full bg-[var(--color-border-strong)] opacity-60" />
+        <span className="h-1 w-10 rounded-full bg-slate-300" />
       </div>
 
-      <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border-subtle)] px-5 pb-3.5 pt-3 sm:px-6 sm:pt-4">
+      <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border-subtle)] px-5 pb-3.5 pt-3 sm:px-6 sm:pt-5">
         <div className="min-w-0">
-          <h2 id={titleId} className="text-base font-semibold text-[var(--color-text-primary)]">
-            Create on CrowdSolve
+          <h2 id={titleId} className="text-lg font-bold tracking-tight text-[var(--color-text-primary)]">
+            Create on Crowd Solve
           </h2>
           <p id={descId} className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-            Choose what you would like to share
+            Pick the exact post type so your content shows the right badge and status
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close create menu"
-          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] sm:h-9 sm:w-9"
+          className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -155,44 +145,39 @@ export function CreateActionSheet({ open, onClose }: CreateActionSheetProps) {
 
       <nav
         aria-label="Create options"
-        className="max-h-[min(72dvh,calc(100dvh-env(safe-area-inset-top,0px)-6rem))] overflow-y-auto px-3 pb-[calc(16px+env(safe-area-inset-bottom,0px))] pt-2.5 sm:px-4 sm:pb-4"
+        className="max-h-[min(75dvh,calc(100dvh-env(safe-area-inset-top,0px)-6rem))] overflow-y-auto px-3.5 pb-[calc(18px+env(safe-area-inset-bottom,0px))] pt-3 sm:px-5 sm:pb-5"
       >
-        <ul className="flex flex-col gap-1.5">
-          {CREATE_OPTIONS.map((option) => {
-            const Icon = option.icon;
-            return (
-              <li key={option.id}>
-                <Link
-                  to={option.to}
-                  onClick={onClose}
-                  className="group flex min-h-[56px] w-full items-center gap-3.5 rounded-[var(--radius-lg)] border border-transparent px-3 py-2.5 text-left transition-colors hover:border-[var(--color-border-subtle)] hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent-blue)]"
-                >
-                  <span
-                    className={cn(
-                      'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border transition-transform group-hover:scale-105 motion-reduce:transition-none',
-                      option.accentClass,
-                    )}
-                    aria-hidden="true"
-                  >
-                    <Icon className="h-5 w-5" strokeWidth={1.9} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-[var(--color-text-primary)]">
-                      {option.label}
-                    </span>
-                    <span className="block truncate text-xs text-[var(--color-text-secondary)]">
-                      {option.description}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    className="h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--color-text-primary)] motion-reduce:transition-none"
-                    aria-hidden="true"
-                  />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {visibleOptions.map((opt) => (
+            <Link
+              key={opt.key}
+              to={opt.to}
+              onClick={onClose}
+              className="group flex min-h-[68px] items-center gap-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)]/70 p-3 no-underline transition-all duration-150 hover:border-[var(--color-accent-blue-border)] hover:bg-[#F3F8FF] hover:shadow-sm active:scale-[0.98]"
+            >
+              <span
+                className={cn(
+                  'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-transform duration-150 group-hover:scale-105',
+                  opt.iconColorClass,
+                )}
+              >
+                {renderCreateIcon(opt.key)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-bold text-[var(--color-text-primary)]">
+                  {opt.label}
+                </span>
+                <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-[var(--color-text-secondary)]">
+                  {opt.description}
+                </span>
+              </span>
+              <ChevronRight
+                className="h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--color-accent-blue)] sm:hidden"
+                aria-hidden="true"
+              />
+            </Link>
+          ))}
+        </div>
       </nav>
     </dialog>
   );

@@ -37,6 +37,7 @@ import {
   X,
 } from 'lucide-react';
 import { ROUTES } from '@/constants';
+import { POST_TYPE_CONFIGS, type ManagedPostType } from '@/lib/postTypeMeta';
 import {
   attachmentService,
   categoryService,
@@ -490,7 +491,15 @@ export function CreateProblemPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const draftParamId = searchParams.get('draft');
+  const typeParam = (searchParams.get('type') ?? '').toLowerCase().trim();
+  const validTypeKeys = new Set<string>(POST_TYPE_CONFIGS.map((c) => c.key));
+  const initialPostType: ManagedPostType = validTypeKeys.has(typeParam)
+    ? (typeParam as ManagedPostType)
+    : typeParam === 'post'
+      ? 'article'
+      : 'problem';
 
+  const [selectedPostType, setSelectedPostType] = useState<ManagedPostType>(initialPostType);
   const [composerMode, setComposerMode] = useState<'post' | 'story'>('post');
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [pendingAutosave, setPendingAutosave] = useState<DraftAutosaveData | null>(() =>
@@ -521,7 +530,7 @@ export function CreateProblemPage() {
   const [checkingSimilar, setCheckingSimilar] = useState(false);
 
   const [mediaItems, setMediaItems] = useState<LocalMediaItem[]>([]);
-  const [enablePoll, setEnablePoll] = useState(false);
+  const [enablePoll, setEnablePoll] = useState(initialPostType === 'poll');
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
   const [submitting, setSubmitting] = useState(false);
@@ -784,14 +793,8 @@ export function CreateProblemPage() {
     else setSubmitting(true);
     setUploadStatus(targetStatus === 'draft' ? 'Saving draft...' : 'Creating post...');
 
-    const derivedType =
-      enablePoll && pollQuestion.trim()
-        ? 'poll'
-        : mediaItems.length > 1
-          ? 'multi_image'
-          : mediaItems.length === 1
-            ? 'image'
-            : 'problem';
+    const derivedType: ManagedPostType =
+      enablePoll && pollQuestion.trim() ? 'poll' : selectedPostType;
 
     const payload = {
       title: title.trim(),
@@ -800,7 +803,7 @@ export function CreateProblemPage() {
       communityId: communityId || null,
       status: targetStatus,
       visibility,
-      postType: derivedType as 'problem' | 'image' | 'multi_image' | 'poll',
+      postType: derivedType,
       links,
       isAnonymous,
       bountyPoints: safeBounty,
@@ -1088,11 +1091,63 @@ export function CreateProblemPage() {
           {/* Step 1: Basics */}
           {wizardStep === 1 && (
             <div className="flex flex-col gap-4">
+              <div>
+                <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">
+                  Post Type
+                </p>
+                <div className="no-scrollbar flex flex-wrap gap-1.5">
+                  {POST_TYPE_CONFIGS.filter((c) => c.key !== 'solution').map((cfg) => {
+                    const active = selectedPostType === cfg.key;
+                    return (
+                      <button
+                        key={cfg.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPostType(cfg.key);
+                          if (cfg.key === 'poll') setEnablePoll(true);
+                          else setEnablePoll(false);
+                        }}
+                        className={cn(
+                          'cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition-all',
+                          active
+                            ? 'border-[#1D6BFF] bg-[#1D6BFF] text-white shadow-sm'
+                            : 'border-[var(--color-border-subtle)] bg-white text-[var(--color-text-secondary)] hover:border-[var(--color-accent-blue-border)] hover:bg-[#F3F8FF]',
+                        )}
+                      >
+                        {cfg.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <Input
-                label="Title / Question"
+                label={
+                  selectedPostType === 'question'
+                    ? 'Your Question'
+                    : selectedPostType === 'problem'
+                      ? 'Problem Title'
+                      : selectedPostType === 'news'
+                        ? 'Headline'
+                        : selectedPostType === 'poll'
+                          ? 'Poll Title'
+                          : selectedPostType === 'article'
+                            ? 'Article Title'
+                            : 'Title'
+                }
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Best approach to cut CI build times on a monorepo?"
+                placeholder={
+                  selectedPostType === 'question'
+                    ? 'e.g. How do I renew my driving license online?'
+                    : selectedPostType === 'news'
+                      ? 'e.g. New metro line opens next month...'
+                      : selectedPostType === 'education'
+                        ? 'e.g. Complete guide to SQL joins with examples'
+                        : selectedPostType === 'technology'
+                          ? 'e.g. Faster Vite builds with Rolldown bundler'
+                          : 'e.g. Best approach to cut CI build times on a monorepo?'
+                }
                 maxLength={160}
                 required
               />

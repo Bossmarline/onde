@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { BookOpen, Clock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Clock, Pencil, Plus, Sliders, Trash2 } from 'lucide-react';
 import {
   TUTORIAL_CATEGORIES,
   helpGuideService,
@@ -10,6 +10,7 @@ import {
   activityTimeService,
   type AdminUserTimeSummary,
 } from '@/services/activityTimeService';
+import { postTypeService, type PostTypeSettingRow } from '@/services/postTypeService';
 import { formatDurationHms } from '@/lib/readingTime';
 import { ActivityTimeCalendar } from '@/components/social/ActivityTimeCalendar';
 import {
@@ -27,11 +28,15 @@ import {
 } from '@/components/ui';
 import { cn } from '@/lib/utilities';
 
-type AdminTab = 'time' | 'tutorials';
+type AdminTab = 'time' | 'tutorials' | 'post_types';
 
 export function AdminGuideAndTimePage() {
   const { push } = useToast();
   const [tab, setTab] = useState<AdminTab>('time');
+
+  // Post type toggles state
+  const [postTypes, setPostTypes] = useState<PostTypeSettingRow[]>([]);
+  const [ptBusy, setPtBusy] = useState<string | null>(null);
 
   // Time tracking state
   const [timeRows, setTimeRows] = useState<AdminUserTimeSummary[]>([]);
@@ -76,7 +81,8 @@ export function AdminGuideAndTimePage() {
     void Promise.all([
       activityTimeService.adminListUserTimeTotals(30),
       helpGuideService.listDbTutorialsForAdmin(),
-    ]).then(([timeRes, tutRes]) => {
+      postTypeService.listSettings(),
+    ]).then(([timeRes, tutRes, ptRes]) => {
       if (!active) return;
       if (!timeRes.ok) {
         setTimeError(timeRes.error.message);
@@ -93,6 +99,8 @@ export function AdminGuideAndTimePage() {
         setTutorials(tutRes.data);
       }
       setTutLoading(false);
+
+      if (ptRes.ok) setPostTypes(ptRes.data);
     });
     return () => {
       active = false;
@@ -219,8 +227,66 @@ export function AdminGuideAndTimePage() {
           >
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" /> Help Tutorials
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('post_types')}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold',
+              tab === 'post_types' ? 'bg-[#1D6BFF] text-white' : 'text-[var(--color-text-secondary)]',
+            )}
+          >
+            <Sliders className="h-3.5 w-3.5" aria-hidden="true" /> Post Types
+          </button>
         </div>
       </div>
+
+      {tab === 'post_types' && (
+        <div className="flex flex-col gap-3">
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            Enable or disable individual Create (+) publishing options. Disabled options disappear automatically from the Create bottom sheet (requires Migration 018).
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {postTypes.map((pt) => (
+              <Card key={pt.post_type} className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-bold text-[var(--color-text-primary)]">{pt.label}</p>
+                    <Badge tone={pt.is_enabled ? 'success' : 'neutral'}>
+                      {pt.is_enabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">{pt.description}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant={pt.is_enabled ? 'secondary' : 'primary'}
+                  disabled={ptBusy === pt.post_type}
+                  onClick={() => {
+                    setPtBusy(pt.post_type);
+                    const next = !pt.is_enabled;
+                    void postTypeService.setEnabled(pt.post_type, next).then((res) => {
+                      setPtBusy(null);
+                      if (!res.ok) {
+                        push({ variant: 'error', title: 'Update failed', description: res.error.message });
+                        return;
+                      }
+                      setPostTypes((prev) =>
+                        prev.map((x) => (x.post_type === pt.post_type ? { ...x, is_enabled: next } : x)),
+                      );
+                      push({
+                        variant: 'success',
+                        title: `${pt.label} ${next ? 'enabled' : 'disabled'}`,
+                      });
+                    });
+                  }}
+                >
+                  {pt.is_enabled ? 'Disable' : 'Enable'}
+                </Button>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       {tab === 'time' && (
         <div className="flex flex-col gap-4">

@@ -40,6 +40,7 @@ import {
   VerifiedBadge,
 } from '@/components/social';
 import { cn, formatRelativeTime } from '@/lib/utilities';
+import { getIntelligentStatusMeta, getPostTypeBadgeMeta } from '@/lib/postTypeMeta';
 
 export interface LiveFeedCardProps {
   item: FeedItem;
@@ -113,21 +114,6 @@ function renderRichTokens(text: string): ReactNode[] {
   return nodes;
 }
 
-function getStatusMeta(item: FeedItem): { label: string; tone: 'success' | 'blue' | 'amber' | 'neutral' } {
-  if (item.accepted_solution_id || item.status === 'solved') {
-    return { label: 'Solved', tone: 'success' };
-  }
-  if (item.status === 'in_progress') {
-    return { label: 'In Progress', tone: 'amber' };
-  }
-  if (item.status === 'closed') {
-    return { label: 'Closed', tone: 'neutral' };
-  }
-  if (item.solutions_count === 0) {
-    return { label: 'Unsolved', tone: 'blue' };
-  }
-  return { label: 'Open', tone: 'blue' };
-}
 
 export function LiveFeedCard({
   item,
@@ -211,7 +197,8 @@ export function LiveFeedCard({
   const mediaList = item.media ?? [];
   const visualMedia = mediaList.filter((m) => m.media_type === 'image');
   const displayCat = item.category_slug === 'programming' ? 'Coding' : item.category_name;
-  const statusMeta = getStatusMeta(item);
+  const postTypeMeta = getPostTypeBadgeMeta(item.poll ? 'poll' : item.post_type);
+  const statusMeta = getIntelligentStatusMeta(item);
   const bountyPoints = Math.max(0, Number(item.bounty_points ?? 0));
   const safeLinks = useMemo(
     () =>
@@ -613,13 +600,19 @@ export function LiveFeedCard({
           </div>
         </header>
 
-        {/* Status & Bounty Chips */}
-        <div className="mb-2 flex flex-wrap items-center gap-1.5">
-          <Badge tone={statusMeta.tone}>
-            {statusMeta.tone === 'success' && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
-            {statusMeta.label}
-          </Badge>
-          {bountyPoints > 0 && (
+        {/* Post-Type & Intelligent Status Chips */}
+        {(postTypeMeta || statusMeta || bountyPoints > 0 || followingProblem) && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            {postTypeMeta && (
+              <Badge tone={postTypeMeta.tone}>{postTypeMeta.label}</Badge>
+            )}
+            {statusMeta && (
+              <Badge tone={statusMeta.tone}>
+                {statusMeta.tone === 'success' && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
+                {statusMeta.label}
+              </Badge>
+            )}
+            {bountyPoints > 0 && (
             <Badge tone="amber" title="Reputation points bounty (no real money)">
               <Award className="h-3 w-3" aria-hidden="true" />
               {bountyPoints} pts bounty
@@ -630,7 +623,8 @@ export function LiveFeedCard({
               <Bell className="h-3 w-3" aria-hidden="true" /> Following thread
             </Badge>
           )}
-        </div>
+          </div>
+        )}
 
         {/* Post Title (separate from inline rich description so links never nest) */}
         <h3 className="min-w-0 break-words text-[16.5px] font-semibold leading-[1.35] tracking-[-0.015em] text-[var(--color-text-primary)]">

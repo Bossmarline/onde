@@ -17,12 +17,17 @@ export type ProblemStatusDb = 'draft' | 'open' | 'in_progress' | 'solved' | 'clo
 export type ProblemVisibilityDb = 'public' | 'unlisted' | 'followers' | 'private';
 export type ProblemPostTypeDb =
   | 'problem'
-  | 'text'
-  | 'image'
-  | 'multi_image'
   | 'question'
   | 'solution'
-  | 'poll';
+  | 'news'
+  | 'education'
+  | 'technology'
+  | 'article'
+  | 'poll'
+  | 'post'
+  | 'text'
+  | 'image'
+  | 'multi_image';
 export type ProfileRoleDb = 'member' | 'moderator' | 'admin';
 export type UserRoleDb = 'super_admin' | 'admin' | 'moderator' | 'user';
 export type AccountStatusDb = 'active' | 'suspended' | 'banned' | 'deleted';

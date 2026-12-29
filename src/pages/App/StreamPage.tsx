@@ -29,6 +29,7 @@ import { Avatar, Badge, Button, Dialog, EmptyState, Skeleton, useToast } from '@
 import { RealCommentsSection, ReportModal } from '@/components/domain';
 import { MediaLightbox, PollWidget, VerifiedBadge } from '@/components/social';
 import { cn, formatRelativeTime } from '@/lib/utilities';
+import { getIntelligentStatusMeta, getPostTypeBadgeMeta } from '@/lib/postTypeMeta';
 
 type StreamTab = 'all' | 'following' | 'trending' | 'questions' | 'polls';
 
@@ -265,13 +266,18 @@ function StreamCard({
           )}
         </div>
 
-        {/* Post Type & Status Badges */}
+        {/* Intelligent Post Type & Status Badges */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {isPoll && <Badge tone="info">Poll</Badge>}
-          {display.post_type === 'question' && <Badge tone="amber">Question</Badge>}
-          <Badge tone={display.status === 'solved' ? 'success' : 'neutral'} className="capitalize">
-            {display.status.replace('_', ' ')}
-          </Badge>
+          {(() => {
+            const typeMeta = getPostTypeBadgeMeta(isPoll ? 'poll' : display.post_type);
+            const statusMeta = getIntelligentStatusMeta(display);
+            return (
+              <>
+                {typeMeta && <Badge tone={typeMeta.tone}>{typeMeta.label}</Badge>}
+                {statusMeta && <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>}
+              </>
+            );
+          })()}
           {(display.bounty_points ?? 0) > 0 && (
             <Badge tone="amber">{display.bounty_points} pts bounty</Badge>
           )}
