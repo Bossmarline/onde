@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import {
   BarChart3,
   ChevronRight,
-  FilePlus2,
   HelpCircle,
   Lightbulb,
+  Newspaper,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utilities';
@@ -20,28 +20,28 @@ interface CreateActionOption {
   label: string;
   description: string;
   to: string;
-  icon: typeof FilePlus2;
+  icon: typeof Newspaper;
   accentClass: string;
 }
 
 const CREATE_OPTIONS: readonly CreateActionOption[] = [
   {
-    id: 'create-post',
-    label: 'Create Post',
-    description: 'Share text, images, or ideas with the community',
-    to: '/problems/create',
-    icon: FilePlus2,
-    accentClass:
-      'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)] border-[var(--color-accent-blue-border)]',
-  },
-  {
     id: 'ask-question',
-    label: 'Ask a Question',
-    description: 'Get direct answers and troubleshooting help from peers',
+    label: 'Ask Question / Problem',
+    description: 'Post a problem or question when you need a solution from others',
     to: '/problems/create?type=question',
     icon: HelpCircle,
     accentClass:
       'bg-[var(--color-accent-amber-soft)] text-[var(--color-accent-amber)] border-[var(--color-accent-amber-border)]',
+  },
+  {
+    id: 'share-info',
+    label: 'Share Information / Update',
+    description: 'Post news, education, transport updates, tips or facts (not a question)',
+    to: '/problems/create?type=post',
+    icon: Newspaper,
+    accentClass:
+      'bg-[var(--color-accent-blue-soft)] text-[var(--color-accent-blue)] border-[var(--color-accent-blue-border)]',
   },
   {
     id: 'create-poll',
