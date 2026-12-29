@@ -9,7 +9,7 @@ import {
 } from '@/components/layout';
 import { AdminRoute } from '@/components/auth/RouteGuards';
 import { AdminGateway } from '@/components/auth/AdminGateway';
-import { Skeleton } from '@/components/ui';
+import { FeedCardSkeleton, Skeleton } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFound/NotFoundPage';
 
 const UnauthorizedPage = lazy(() =>
@@ -219,10 +219,15 @@ const AdminSettingsPage = lazy(() =>
 
 function RouteFallback() {
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-4">
-      <Skeleton className="h-8 w-56" />
-      <Skeleton className="h-4 w-full max-w-xl" />
-      <Skeleton className="mt-2 h-40 w-full rounded-[var(--radius-lg)]" />
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-3">
+      <div className="flex items-center gap-2 overflow-hidden">
+        <Skeleton className="h-8 w-20 shrink-0 rounded-full" />
+        <Skeleton className="h-8 w-24 shrink-0 rounded-full" />
+        <Skeleton className="h-8 w-20 shrink-0 rounded-full" />
+        <Skeleton className="h-8 w-24 shrink-0 rounded-full" />
+      </div>
+      <FeedCardSkeleton withImage />
+      <FeedCardSkeleton withImage={false} />
     </div>
   );
 }

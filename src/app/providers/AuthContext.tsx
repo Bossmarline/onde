@@ -26,6 +26,31 @@ export interface AuthContextValue {
 // eslint-disable-next-line react-refresh/only-export-components
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
+const PROFILE_CACHE_KEY = 'cs_cached_profile_v1';
+
+function readCachedProfile(userId: string): UserProfileRecord | null {
+  try {
+    const raw = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserProfileRecord;
+    return parsed && parsed.id === userId ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(profile: UserProfileRecord | null): void {
+  try {
+    if (!profile) {
+      sessionStorage.removeItem(PROFILE_CACHE_KEY);
+    } else {
+      sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -37,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadAccountState = useCallback(async (nextUser: User | null) => {
     if (!nextUser) {
       setProfile(null);
+      writeCachedProfile(null);
       setRole('user');
       setIsSuspended(false);
       return;
@@ -49,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (profileRes.ok) {
       setProfile(profileRes.data);
+      writeCachedProfile(profileRes.data);
     }
     if (roleRes.ok) {
       setRole(roleRes.data.role);
@@ -67,24 +94,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let mounted = true;
 
-    void authService.getSession().then(async (res) => {
+    void authService.getSession().then((res) => {
       if (!mounted) return;
       if (res.ok) {
         const nextSession = res.data;
+        const nextUser = nextSession?.user ?? null;
         setSession(nextSession);
-        setUser(nextSession?.user ?? null);
-        await loadAccountState(nextSession?.user ?? null);
+        setUser(nextUser);
+        if (nextUser) {
+          const cached = readCachedProfile(nextUser.id);
+          if (cached) setProfile(cached);
+        }
+        // Unblock page render immediately after reading local session!
+        // Role & fresh profile continue hydrating in parallel without blocking paint.
+        setLoading(false);
+        void loadAccountState(nextUser);
+      } else {
+        setLoading(false);
       }
-      if (mounted) setLoading(false);
     });
 
     const unsubscribe = authService.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
+      const nextUser = nextSession?.user ?? null;
       setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-      void loadAccountState(nextSession?.user ?? null).finally(() => {
-        if (mounted) setLoading(false);
-      });
+      setUser(nextUser);
+      if (nextUser) {
+        const cached = readCachedProfile(nextUser.id);
+        if (cached) setProfile(cached);
+      } else {
+        writeCachedProfile(null);
+      }
+      setLoading(false);
+      void loadAccountState(nextUser);
     });
 
     return () => {
@@ -102,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
     setUser(null);
     setProfile(null);
+    writeCachedProfile(null);
     setRole('user');
     setIsSuspended(false);
   }, []);

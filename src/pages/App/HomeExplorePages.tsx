@@ -50,10 +50,10 @@ import {
   StoryViewerModal,
   VerifiedBadge,
 } from '@/components/social';
-import { Alert, Avatar, Badge, Button, EmptyState, Skeleton, Tabs, useToast } from '@/components/ui';
+import { Alert, Avatar, Badge, Button, EmptyState, FeedCardSkeleton, Skeleton, Tabs, useToast } from '@/components/ui';
 import { cn, formatRelativeTime } from '@/lib/utilities';
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 10;
 
 const HOME_FEED_MODES: Array<{ value: FeedMode; label: string }> = [
   { value: 'for_you', label: 'For You' },
@@ -559,9 +559,9 @@ export function HomePage() {
 
           {loading ? (
             <div className="flex flex-col gap-3.5">
-              <Skeleton className="h-52 w-full rounded-[24px]" />
-              <Skeleton className="h-64 w-full rounded-[24px]" />
-              <Skeleton className="h-44 w-full rounded-[24px]" />
+              <FeedCardSkeleton withImage />
+              <FeedCardSkeleton withImage={false} />
+              <FeedCardSkeleton withImage />
             </div>
           ) : activeCount === 0 ? (
             <EmptyState
@@ -612,10 +612,11 @@ export function HomePage() {
             </>
           ) : (
             <>
-              {items.map((item) => (
+              {items.map((item, idx) => (
                 <LiveFeedCard
                   key={item.id}
                   item={item}
+                  priority={idx < 2}
                   onDismiss={(id) => setItems((prev) => prev.filter((x) => x.id !== id))}
                   onFollowChanged={handleFollowChanged}
                   onLikeChanged={handleLikeChanged}

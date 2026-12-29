@@ -43,6 +43,7 @@ import { cn, formatRelativeTime } from '@/lib/utilities';
 
 export interface LiveFeedCardProps {
   item: FeedItem;
+  priority?: boolean;
   onDismiss?: (id: string) => void;
   onFollowChanged?: (authorId: string, following: boolean) => void;
   onLikeChanged?: (problemId: string, liked: boolean, count: number) => void;
@@ -130,6 +131,7 @@ function getStatusMeta(item: FeedItem): { label: string; tone: 'success' | 'blue
 
 export function LiveFeedCard({
   item,
+  priority = false,
   onDismiss,
   onFollowChanged,
   onLikeChanged,
@@ -703,7 +705,8 @@ export function LiveFeedCard({
                 <img
                   src={url}
                   alt={m.alt_text ?? item.title}
-                  loading="lazy"
+                  loading={priority ? 'eager' : 'lazy'}
+                  fetchPriority={priority ? 'high' : 'auto'}
                   decoding="async"
                   className="max-h-[420px] w-full object-cover transition-transform duration-300 hover:scale-[1.01] motion-reduce:transition-none"
                 />
@@ -729,7 +732,8 @@ export function LiveFeedCard({
                   <img
                     src={url}
                     alt={m.alt_text ?? `${item.title} attachment ${idx + 1}`}
-                    loading="lazy"
+                    loading={priority && idx === 0 ? 'eager' : 'lazy'}
+                    fetchPriority={priority && idx === 0 ? 'high' : 'auto'}
                     decoding="async"
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
                   />

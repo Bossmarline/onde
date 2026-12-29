@@ -105,7 +105,7 @@ export const authService = {
     const safeRedirect =
       redirectTo && redirectTo.startsWith('http')
         ? redirectTo
-        : `${window.location.origin}/dashboard`;
+        : `${window.location.origin}/home`;
 
     const { data, error } = await client.auth.signInWithOAuth({
       provider: 'google',
@@ -115,6 +115,14 @@ export const authService = {
       },
     });
     if (error) {
+      const raw = (error.message || '').toLowerCase();
+      if (raw.includes('provider') && (raw.includes('not enabled') || raw.includes('unsupported'))) {
+        return fail(
+          'OAUTH_PROVIDER_DISABLED',
+          'Google sign-in is not enabled yet on Supabase. Please enable Google under Authentication → Providers → Google, or sign in with email & password.',
+          400,
+        );
+      }
       return { ok: false, error: normalizeServiceError(error, 'Unable to start Google sign-in.') };
     }
     return ok({ url: data.url ?? null });
