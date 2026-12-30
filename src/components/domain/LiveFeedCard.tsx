@@ -2,22 +2,30 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
+  AlertCircle,
   Award,
+  BarChart3,
   Bell,
   BellOff,
   Bookmark,
   CheckCircle2,
   ExternalLink,
   EyeOff,
+  FileText,
   Flag,
   FolderPlus,
   Heart,
+  HelpCircle,
+  Info,
+  Lightbulb,
   Link2,
   MessageCircle,
   MoreVertical,
+  Pencil,
   Repeat2,
   Share2,
   ThumbsDown,
+  Trash2,
   UserMinus,
   VolumeX,
 } from 'lucide-react';
@@ -26,6 +34,7 @@ import {
   getPublicMediaUrl,
   maskAnonymousFeedItem,
   privacyService,
+  problemService,
   savedService,
   type FeedItem,
 } from '@/services';
@@ -40,7 +49,12 @@ import {
   VerifiedBadge,
 } from '@/components/social';
 import { cn, formatRelativeTime } from '@/lib/utilities';
-import { getIntelligentStatusMeta, getPostTypeBadgeMeta } from '@/lib/postTypeMeta';
+import {
+  canEditPost,
+  getIntelligentStatusMeta,
+  getPostTypeBadgeMeta,
+  getRemainingEditLabel,
+} from '@/lib/postTypeMeta';
 
 export interface LiveFeedCardProps {
   item: FeedItem;
@@ -194,6 +208,10 @@ export function LiveFeedCard({
 
   const isOwnPost = Boolean(user?.id && item.author_id && user.id === item.author_id);
   const isMaskedAnonymous = Boolean(item.is_anonymous && !isOwnPost);
+  const editableNow = isOwnPost && canEditPost(item.created_at, item.status);
+  const editRemainingLabel = editableNow
+    ? getRemainingEditLabel(item.created_at, item.status)
+    : null;
   const mediaList = item.media ?? [];
   const visualMedia = mediaList.filter((m) => m.media_type === 'image');
   const displayCat = item.category_slug === 'programming' ? 'Coding' : item.category_name;
@@ -208,6 +226,36 @@ export function LiveFeedCard({
         .slice(0, 3),
     [item.links],
   );
+
+  const renderPostTypeIcon = (key: string) => {
+    switch (key) {
+      case 'question':
+        return <HelpCircle className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      case 'problem':
+        return <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      case 'article':
+        return <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      case 'poll':
+        return <BarChart3 className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      case 'solution':
+        return <Lightbulb className="h-3 w-3 shrink-0" aria-hidden="true" />;
+      default:
+        return <Info className="h-3 w-3 shrink-0" aria-hidden="true" />;
+    }
+  };
+
+  const handleDeleteOwnPost = async () => {
+    setMenuOpen(false);
+    if (!isOwnPost) return;
+    if (!window.confirm('Delete this post permanently? This cannot be undone.')) return;
+    const res = await problemService.softDeleteProblem(item.id);
+    if (!res.ok) {
+      push({ variant: 'error', title: 'Delete failed', description: res.error.message });
+      return;
+    }
+    push({ variant: 'success', title: 'Post deleted' });
+    onDismiss?.(item.id);
+  };
 
   const handleToggleLike = async () => {
     if (likePending) return;
@@ -535,6 +583,38 @@ export function LiveFeedCard({
                     <Link2 className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
                     <span>Copy link</span>
                   </button>
+                  {isOwnPost && (
+                    <>
+                      <div className="my-1 border-t border-[var(--color-border-subtle)]" />
+                      {editableNow && (
+                        <Link
+                          to={`/problems/${item.id}/edit`}
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex min-h-[42px] w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] text-[var(--color-text-primary)] no-underline hover:bg-[var(--color-accent-blue-soft)] sm:min-h-[36px]"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Pencil className="h-4 w-4 shrink-0 text-[var(--color-accent-blue)]" aria-hidden="true" />
+                            <span>Edit post</span>
+                          </span>
+                          {editRemainingLabel && (
+                            <span className="rounded-full bg-[var(--color-accent-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-accent-blue)]">
+                              {editRemainingLabel}
+                            </span>
+                          )}
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void handleDeleteOwnPost()}
+                        className="flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)] sm:min-h-[36px]"
+                      >
+                        <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Delete post</span>
+                      </button>
+                    </>
+                  )}
                   {!isOwnPost && (
                     <>
                       <button
@@ -604,7 +684,10 @@ export function LiveFeedCard({
         {(postTypeMeta || statusMeta || bountyPoints > 0 || followingProblem) && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             {postTypeMeta && (
-              <Badge tone={postTypeMeta.tone}>{postTypeMeta.label}</Badge>
+              <Badge tone={postTypeMeta.tone}>
+                {renderPostTypeIcon(postTypeMeta.key)}
+                {postTypeMeta.label}
+              </Badge>
             )}
             {statusMeta && (
               <Badge tone={statusMeta.tone}>

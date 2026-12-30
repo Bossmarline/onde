@@ -37,7 +37,14 @@ import {
   X,
 } from 'lucide-react';
 import { ROUTES } from '@/constants';
-import { POST_TYPE_CONFIGS, type ManagedPostType } from '@/lib/postTypeMeta';
+import {
+  PRIMARY_POST_TYPE_CONFIGS,
+  canEditPost,
+  getIntelligentStatusMeta,
+  getPostTypeBadgeMeta,
+  getRemainingEditLabel,
+  type ManagedPostType,
+} from '@/lib/postTypeMeta';
 import {
   attachmentService,
   categoryService,
@@ -492,11 +499,11 @@ export function CreateProblemPage() {
   const [searchParams] = useSearchParams();
   const draftParamId = searchParams.get('draft');
   const typeParam = (searchParams.get('type') ?? '').toLowerCase().trim();
-  const validTypeKeys = new Set<string>(POST_TYPE_CONFIGS.map((c) => c.key));
+  const validTypeKeys = new Set<string>(PRIMARY_POST_TYPE_CONFIGS.map((c) => c.key));
   const initialPostType: ManagedPostType = validTypeKeys.has(typeParam)
     ? (typeParam as ManagedPostType)
-    : typeParam === 'post'
-      ? 'article'
+    : typeParam === 'post' || typeParam === 'news' || typeParam === 'education' || typeParam === 'technology'
+      ? 'information'
       : 'problem';
 
   const [selectedPostType, setSelectedPostType] = useState<ManagedPostType>(initialPostType);
@@ -1096,7 +1103,7 @@ export function CreateProblemPage() {
                   Post Type
                 </p>
                 <div className="no-scrollbar flex flex-wrap gap-1.5">
-                  {POST_TYPE_CONFIGS.filter((c) => c.key !== 'solution').map((cfg) => {
+                  {PRIMARY_POST_TYPE_CONFIGS.map((cfg) => {
                     const active = selectedPostType === cfg.key;
                     return (
                       <button
@@ -1124,16 +1131,14 @@ export function CreateProblemPage() {
               <Input
                 label={
                   selectedPostType === 'question'
-                    ? 'Your Question'
+                    ? 'Question Title'
                     : selectedPostType === 'problem'
                       ? 'Problem Title'
-                      : selectedPostType === 'news'
-                        ? 'Headline'
-                        : selectedPostType === 'poll'
-                          ? 'Poll Title'
-                          : selectedPostType === 'article'
-                            ? 'Article Title'
-                            : 'Title'
+                      : selectedPostType === 'poll'
+                        ? 'Poll Question'
+                        : selectedPostType === 'article'
+                          ? 'Article / Research Paper Title'
+                          : 'Post Title'
                 }
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -1627,6 +1632,7 @@ interface DetailProblem {
   title: string;
   description: string;
   status: string;
+  post_type?: string;
   visibility: string;
   is_anonymous?: boolean;
   bounty_points?: number;
@@ -2206,7 +2212,7 @@ export function ProblemDetailPage() {
         client
           .from('problems')
           .select(
-            'id, author_id, category_id, community_id, title, description, status, visibility, is_anonymous, bounty_points, links, accepted_solution_id, comments_locked, solutions_disabled, created_at, profiles:author_id(username, display_name, avatar_url, is_verified), categories:category_id(name, slug), problem_tags(tags(name, slug))',
+            'id, author_id, category_id, community_id, title, description, status, post_type, visibility, is_anonymous, bounty_points, links, accepted_solution_id, comments_locked, solutions_disabled, created_at, profiles:author_id(username, display_name, avatar_url, is_verified), categories:category_id(name, slug), problem_tags(tags(name, slug))',
           )
           .eq('id', id)
           .is('deleted_at', null)
@@ -2719,11 +2725,18 @@ export function ProblemDetailPage() {
   const tags = (problem.problem_tags ?? [])
     .map((pt) => pt.tags?.slug)
     .filter((slug): slug is string => Boolean(slug));
-  const statusLabel = problem.accepted_solution_id
-    ? 'Solved'
-    : problem.status === 'open' && solutions.length === 0
-      ? 'Unsolved'
-      : problem.status.replace('_', ' ');
+  const editableNow = isAuthor && canEditPost(problem.created_at, problem.status);
+  const editRemainingLabel = editableNow
+    ? getRemainingEditLabel(problem.created_at, problem.status)
+    : null;
+  const detailPostTypeMeta = getPostTypeBadgeMeta(poll ? 'poll' : problem.post_type);
+  const detailStatusMeta = getIntelligentStatusMeta({
+    post_type: problem.post_type,
+    status: problem.status,
+    accepted_solution_id: problem.accepted_solution_id,
+    solutions_count: solutions.length,
+    poll,
+  });
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -2789,16 +2802,27 @@ export function ProblemDetailPage() {
               )}
               {isAuthor && (
                 <>
-                  <Link to={`/problems/${problem.id}/edit`}>
-                    <Button variant="secondary" size="sm" className="min-h-[38px] sm:min-h-[32px]">
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
-                    </Button>
-                  </Link>
+                  {editableNow && (
+                    <Link to={`/problems/${problem.id}/edit`}>
+                      <Button variant="secondary" size="sm" className="min-h-[38px] sm:min-h-[32px]">
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                        {editRemainingLabel && (
+                          <span className="ml-1 text-[10px] font-semibold text-[var(--color-accent-blue)]">
+                            ({editRemainingLabel})
+                          </span>
+                        )}
+                      </Button>
+                    </Link>
+                  )}
                   <Button
                     variant="secondary"
                     size="sm"
                     aria-label="Delete post"
-                    onClick={() => void handleDeletePost()}
+                    onClick={() => {
+                      if (window.confirm('Delete this post permanently? This cannot be undone.')) {
+                        void handleDeletePost();
+                      }
+                    }}
                     className="min-h-[38px] sm:min-h-[32px]"
                   >
                     <Trash2 className="h-3.5 w-3.5 text-[var(--color-accent-rose)]" aria-hidden="true" />
@@ -2809,10 +2833,17 @@ export function ProblemDetailPage() {
           </header>
 
           <div className="mb-2.5 flex flex-wrap gap-2">
-            <Badge tone={problem.accepted_solution_id ? 'success' : 'blue'} className="capitalize">
-              {problem.accepted_solution_id && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
-              {statusLabel}
-            </Badge>
+            {detailPostTypeMeta && (
+              <Badge tone={detailPostTypeMeta.tone}>{detailPostTypeMeta.label}</Badge>
+            )}
+            {detailStatusMeta && (
+              <Badge tone={detailStatusMeta.tone}>
+                {detailStatusMeta.tone === 'success' && (
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                )}
+                {detailStatusMeta.label}
+              </Badge>
+            )}
             {problem.visibility !== 'public' && (
               <Badge tone="neutral" className="capitalize">
                 {problem.visibility}

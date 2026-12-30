@@ -174,6 +174,35 @@ export const problemService = {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();
 
+    // Enforce the 1-hour edit window for published posts when changing content
+    const isContentEdit =
+      input.title !== undefined ||
+      input.description !== undefined ||
+      input.expectedOutcome !== undefined ||
+      input.links !== undefined;
+
+    if (isContentEdit) {
+      const { data: existing } = await client
+        .from('problems')
+        .select('created_at, status')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (existing && existing.status !== 'draft' && existing.created_at) {
+        const ageMs = Date.now() - new Date(existing.created_at).getTime();
+        if (ageMs > 60 * 60 * 1000) {
+          return {
+            ok: false,
+            error: {
+              code: 'EDIT_WINDOW_EXPIRED',
+              message: 'Posts can only be edited within 1 hour of publishing. You can still delete this post.',
+              status: 403,
+            },
+          };
+        }
+      }
+    }
+
     const patch: Database['public']['Tables']['problems']['Update'] = {};
     if (input.title !== undefined) patch.title = input.title.trim();
     if (input.description !== undefined) patch.description = input.description.trim();

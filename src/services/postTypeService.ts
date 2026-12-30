@@ -1,6 +1,6 @@
 import { getSupabaseClient } from '@/lib/supabase';
 import { fail, ok, type ServiceResult } from './errors';
-import { POST_TYPE_CONFIGS, type ManagedPostType } from '@/lib/postTypeMeta';
+import { PRIMARY_POST_TYPE_CONFIGS, type ManagedPostType } from '@/lib/postTypeMeta';
 
 export interface PostTypeSettingRow {
   post_type: ManagedPostType;
@@ -10,7 +10,7 @@ export interface PostTypeSettingRow {
   sort_order: number;
 }
 
-const DEFAULT_SETTINGS: PostTypeSettingRow[] = POST_TYPE_CONFIGS.map((c, idx) => ({
+const DEFAULT_SETTINGS: PostTypeSettingRow[] = PRIMARY_POST_TYPE_CONFIGS.map((c, idx) => ({
   post_type: c.key,
   label: c.label,
   description: c.description,

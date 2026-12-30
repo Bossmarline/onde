@@ -64,6 +64,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/lib/i18n';
 import { formatDateByLocale, formatNumberByLocale } from '@/lib/i18n/localeFormat';
 import { estimateReadingMinutes } from '@/lib/readingTime';
+import { canEditPost, getRemainingEditLabel } from '@/lib/postTypeMeta';
 import { AnimatedCounter, PageReveal } from '@/components/common';
 import {
   Alert,
@@ -1808,6 +1809,7 @@ export function EditProblemPage() {
   const [categoryId, setCategoryId] = useState('');
   const [visibility, setVisibility] = useState<ProblemVisibilityDb>('public');
   const [status, setStatus] = useState<string>('open');
+  const [createdAt, setCreatedAt] = useState<string | null>(null);
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [bountyPoints, setBountyPoints] = useState(0);
   const [links, setLinks] = useState<ProblemLinkItem[]>([]);
@@ -1839,6 +1841,7 @@ export function EditProblemPage() {
         setCategoryId(p.category_id);
         setVisibility(p.visibility);
         setStatus(p.status);
+        setCreatedAt(p.created_at ?? null);
         setIsAnonymous(Boolean(p.is_anonymous));
         setBountyPoints(Number(p.bounty_points ?? 0));
         setLinks(Array.isArray(p.links) ? (p.links as unknown as ProblemLinkItem[]) : []);
@@ -1937,6 +1940,26 @@ export function EditProblemPage() {
   }
 
   const isDraft = status === 'draft';
+  const editableNow = canEditPost(createdAt, status);
+  const remainingEdit = getRemainingEditLabel(createdAt, status);
+
+  if (!editableNow) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Alert tone="warning">
+          This post can no longer be edited because the 1-hour editing window after publishing has expired. You can still view or delete it from the post page.
+        </Alert>
+        <div className="flex gap-2">
+          <Link to={`/problem/${id}`}>
+            <Button variant="secondary">Back to Post</Button>
+          </Link>
+          <Link to={ROUTES.HOME}>
+            <Button variant="ghost">Home Feed</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <PageReveal>
@@ -1950,10 +1973,15 @@ export function EditProblemPage() {
               {isDraft ? 'Edit Draft' : 'Edit Post'}
             </h1>
             <p className="text-xs text-[var(--color-text-secondary)]">
-              Update visibility, links, tags, bounty points, or publish your draft.
+              {isDraft
+                ? 'Update visibility, links, tags, bounty points, or publish your draft.'
+                : 'Posts can be edited within 1 hour of publishing.'}
             </p>
           </div>
-          <Badge tone={isDraft ? 'amber' : 'blue'}>{status}</Badge>
+          <div className="flex items-center gap-1.5">
+            {remainingEdit && <Badge tone="amber">{remainingEdit}</Badge>}
+            <Badge tone={isDraft ? 'amber' : 'blue'}>{status}</Badge>
+          </div>
         </div>
 
         <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={160} />
