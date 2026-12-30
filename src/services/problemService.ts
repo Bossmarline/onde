@@ -234,10 +234,14 @@ export const problemService = {
     const client = getSupabaseClient();
     if (!client) return notConfiguredResult();
 
-    const { error } = await client
-      .from('problems')
-      .update({ deleted_at: new Date().toISOString() })
-      .eq('id', id);
+    const { error } = await (
+      client as unknown as {
+        rpc: (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => Promise<{ error: { code?: string; message?: string } | null }>;
+      }
+    ).rpc('soft_delete_problem', { p_problem_id: id });
 
     if (error) return { ok: false, error: normalizeServiceError(error, 'Unable to delete problem.') };
     return ok(null);
