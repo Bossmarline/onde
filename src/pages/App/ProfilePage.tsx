@@ -538,10 +538,10 @@ export function ProfilePage() {
           )}
         </div>
 
-        <div className="px-4 pb-5 sm:px-6 sm:pb-6">
-          {/* Avatar + Primary Action Row */}
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="-mt-12 rounded-full bg-[var(--color-bg-surface)] p-1 shadow-[var(--shadow-sm)] sm:-mt-14">
+        <div className="px-3.5 pb-3.5 sm:px-5 sm:pb-4">
+          {/* Avatar (fixed position & exact same size) + Compact Action Row */}
+          <div className="relative flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div className="-mt-12 w-fit shrink-0 rounded-full bg-[var(--color-bg-surface)] p-1 shadow-[var(--shadow-sm)] sm:-mt-14">
               <Avatar
                 name={profile.display_name}
                 src={profile.avatar_url ?? undefined}
@@ -551,18 +551,18 @@ export function ProfilePage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-3">
+            <div className="flex flex-wrap items-center gap-1.5 pb-0.5 sm:justify-end">
               {isOwn ? (
                 <>
                   <Link to={ROUTES.SETTINGS_PROFILE}>
-                    <Button variant="secondary" size="sm">
-                      <Settings className="h-4 w-4" aria-hidden="true" /> Edit Profile
+                    <Button variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
+                      <Settings className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                     </Button>
                   </Link>
-                  <DownloadAppButton size="sm" variant="primary" />
+                  <DownloadAppButton size="sm" variant="primary" className="h-8 px-2.5 text-xs" />
                   <Link to={ROUTES.HELP_GUIDE}>
-                    <Button variant="secondary" size="sm">
-                      <BookOpen className="h-4 w-4" aria-hidden="true" /> Help & Guide
+                    <Button variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" /> Guide
                     </Button>
                   </Link>
                   <Button
@@ -570,15 +570,16 @@ export function ProfilePage() {
                     size="sm"
                     onClick={() => void handleCopyProfileLink()}
                     aria-label="Copy profile link"
+                    className="h-8 w-8 p-0"
                   >
-                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </>
               ) : (
                 <>
                   <Link to={`${ROUTES.MESSAGES}?user=${encodeURIComponent(profile.username)}`}>
-                    <Button variant="secondary" size="sm">
-                      <MessageSquare className="h-4 w-4" aria-hidden="true" /> Message
+                    <Button variant="secondary" size="sm" className="h-8 px-2.5 text-xs">
+                      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" /> Message
                     </Button>
                   </Link>
                   <Button
@@ -586,6 +587,7 @@ export function ProfilePage() {
                     size="sm"
                     loading={followBusy}
                     onClick={() => void handleToggleFollow()}
+                    className="h-8 px-3 text-xs"
                   >
                     {profile.is_following ? t('common.following') : t('common.follow')}
                   </Button>
@@ -596,23 +598,23 @@ export function ProfilePage() {
                       onClick={() => setMenuOpen((o) => !o)}
                       aria-label="More profile options"
                       aria-expanded={menuOpen}
-                      className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-ice)] hover:text-[var(--color-text-primary)]"
                     >
-                      <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                      <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
 
                     {menuOpen && (
                       <div
                         role="menu"
-                        className="cs-floating-glass absolute right-0 top-12 z-30 w-48 overflow-hidden rounded-[var(--radius-md)] p-1.5 shadow-[var(--shadow-lg)]"
+                        className="cs-floating-glass absolute right-0 top-10 z-30 w-44 overflow-hidden rounded-[var(--radius-md)] p-1 shadow-[var(--shadow-lg)]"
                       >
                         <button
                           type="button"
                           role="menuitem"
                           onClick={() => void handleCopyProfileLink()}
-                          className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-left text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface-muted)]"
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-surface-muted)]"
                         >
-                          <Link2 className="h-4 w-4 text-[var(--color-text-muted)]" />
+                          <Link2 className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
                           {t('common.copyLink')}
                         </button>
                         {user && (
@@ -621,12 +623,12 @@ export function ProfilePage() {
                               type="button"
                               role="menuitem"
                               onClick={() => void handleToggleMuteUser()}
-                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-left text-sm text-[var(--color-text-primary)] hover:bg-[var(--color-surface-muted)]"
+                              className="flex w-full cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-surface-muted)]"
                             >
                               {isMuted ? (
-                                <Volume2 className="h-4 w-4 text-[var(--color-text-muted)]" />
+                                <Volume2 className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
                               ) : (
-                                <VolumeX className="h-4 w-4 text-[var(--color-text-muted)]" />
+                                <VolumeX className="h-3.5 w-3.5 text-[var(--color-text-muted)]" />
                               )}
                               {isMuted ? t('common.unmute') : t('common.mute')}
                             </button>
@@ -637,9 +639,9 @@ export function ProfilePage() {
                                 setMenuOpen(false);
                                 setBlockConfirmOpen(true);
                               }}
-                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-left text-sm text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)]"
+                              className="flex w-full cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs text-[var(--color-accent-rose)] hover:bg-[var(--color-accent-rose-soft)]"
                             >
-                              <ShieldBan className="h-4 w-4" />
+                              <ShieldBan className="h-3.5 w-3.5" />
                               {t('common.block')}
                             </button>
                             <button
@@ -649,9 +651,9 @@ export function ProfilePage() {
                                 setMenuOpen(false);
                                 setReportOpen(true);
                               }}
-                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-left text-sm text-[var(--color-accent-amber)] hover:bg-[var(--color-accent-amber-soft)]"
+                              className="flex w-full cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs text-[var(--color-accent-amber)] hover:bg-[var(--color-accent-amber-soft)]"
                             >
-                              <Flag className="h-4 w-4" />
+                              <Flag className="h-3.5 w-3.5" />
                               {t('common.report')}
                             </button>
                           </>
@@ -664,43 +666,43 @@ export function ProfilePage() {
             </div>
           </div>
 
-          {/* Identity & Badges */}
-          <div className="mt-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="flex min-w-0 items-center gap-1.5 text-[22px] font-bold text-[var(--color-text-primary)] sm:text-[24px]">
+          {/* Compact Identity & Badges */}
+          <div className="mt-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h1 className="flex min-w-0 items-center gap-1 text-[17px] font-bold leading-tight text-[var(--color-text-primary)] sm:text-[19px]">
                 <span className="truncate">{profile.display_name}</span>
-                {profile.is_verified && <VerifiedBadge className="h-5 w-5" />}
+                {profile.is_verified && <VerifiedBadge className="h-4 w-4 shrink-0" />}
               </h1>
               {profile.is_private && (
                 <Badge tone="neutral">
-                  <Lock className="h-3 w-3" aria-hidden="true" /> Private
+                  <Lock className="h-2.5 w-2.5" aria-hidden="true" /> Private
                 </Badge>
               )}
               <Badge tone="blue">
-                <Award className="h-3 w-3" aria-hidden="true" />
-                Lv. {levelInfo.level} • {levelInfo.title}
+                <Award className="h-2.5 w-2.5" aria-hidden="true" />
+                Lv. {levelInfo.level}
               </Badge>
               {currentStreak > 0 && (
                 <Badge tone="amber">
-                  <Flame className="h-3 w-3" aria-hidden="true" />
+                  <Flame className="h-2.5 w-2.5" aria-hidden="true" />
                   {t('gamification.streak', { days: currentStreak })}
                 </Badge>
               )}
             </div>
 
-            <p className="text-sm text-[var(--color-text-muted)]">@{profile.username}</p>
+            <p className="text-xs text-[var(--color-text-muted)]">@{profile.username}</p>
 
             {profile.bio && (
-              <p className="mt-2.5 max-w-2xl whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text-secondary)]">
+              <p className="mt-1.5 max-w-2xl whitespace-pre-wrap text-[12.5px] leading-snug text-[var(--color-text-secondary)]">
                 {profile.bio}
               </p>
             )}
 
-            {/* Metadata row */}
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--color-text-secondary)]">
+            {/* Compact Metadata row */}
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--color-text-secondary)]">
               {profile.location && (
                 <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-[var(--color-text-muted)]" aria-hidden="true" />
+                  <MapPin className="h-3 w-3 text-[var(--color-text-muted)]" aria-hidden="true" />
                   {profile.location}
                 </span>
               )}
@@ -711,71 +713,71 @@ export function ProfilePage() {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-[var(--color-accent-blue)] hover:underline"
                 >
-                  <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Globe className="h-3 w-3" aria-hidden="true" />
                   {websiteSafe.replace(/^https?:\/\//i, '').replace(/\/$/, '')}
                 </a>
               )}
               {profile.created_at && (
                 <span className="inline-flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5 text-[var(--color-text-muted)]" aria-hidden="true" />
+                  <Calendar className="h-3 w-3 text-[var(--color-text-muted)]" aria-hidden="true" />
                   Joined {formatJoinedDate(profile.created_at)}
                 </span>
               )}
             </div>
 
-            {/* Social links */}
+            {/* Compact Social links */}
             {socialEntries.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-2 flex flex-wrap gap-1.5">
                 {socialEntries.map((item) => (
                   <a
                     key={item.platform}
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)] px-3 py-1 text-xs font-medium text-[var(--color-text-primary)] no-underline transition-colors hover:border-[var(--color-accent-blue-border)] hover:text-[var(--color-accent-blue)]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-primary)] no-underline transition-colors hover:border-[var(--color-accent-blue-border)] hover:text-[var(--color-accent-blue)]"
                   >
                     <span>{formatSocialLabel(item.platform)}</span>
-                    <ExternalLink className="h-3 w-3 opacity-70" aria-hidden="true" />
+                    <ExternalLink className="h-2.5 w-2.5 opacity-70" aria-hidden="true" />
                   </a>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Clickable Real DB Stats Row */}
-          <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-[var(--color-border-subtle)] pt-4 sm:grid-cols-4 md:grid-cols-7">
+          {/* Compact Real DB Stats Row */}
+          <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-[var(--color-border-subtle)] pt-2.5 sm:grid-cols-4 md:grid-cols-7">
             <button
               type="button"
               onClick={() => void openConnectionsModal('followers')}
-              className="cursor-pointer rounded-[var(--radius-sm)] p-1.5 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
+              className="cursor-pointer rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
             >
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
+              <p className="text-[13px] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
                 <AnimatedCounter value={profile.followers_count} />
               </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Followers</p>
+              <p className="text-[10.5px] text-[var(--color-text-muted)]">Followers</p>
             </button>
 
             <button
               type="button"
               onClick={() => void openConnectionsModal('following')}
-              className="cursor-pointer rounded-[var(--radius-sm)] p-1.5 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
+              className="cursor-pointer rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
             >
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
+              <p className="text-[13px] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
                 <AnimatedCounter value={profile.following_count} />
               </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Following</p>
+              <p className="text-[10.5px] text-[var(--color-text-muted)]">Following</p>
             </button>
 
             {user && !isOwn && (
               <button
                 type="button"
                 onClick={() => void openConnectionsModal('mutual')}
-                className="cursor-pointer rounded-[var(--radius-sm)] p-1.5 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
+                className="cursor-pointer rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
               >
-                <p className="text-base font-bold tabular-nums text-[var(--color-accent-teal)]">
+                <p className="text-[13px] font-bold leading-tight tabular-nums text-[var(--color-accent-teal)]">
                   View
                 </p>
-                <p className="text-[11px] text-[var(--color-text-muted)]">Mutual</p>
+                <p className="text-[10.5px] text-[var(--color-text-muted)]">Mutual</p>
               </button>
             )}
 
