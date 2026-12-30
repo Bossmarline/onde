@@ -35,7 +35,36 @@ ALTER TABLE public.problems
     )
   );
 
--- 2. Sync post_type_settings table to enable the 5 primary categories in exact order
+-- 2. Extend post_type_settings check constraint to allow 'information' and sync the 5 primary categories
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'post_type_settings_post_type_check'
+      AND conrelid = 'public.post_type_settings'::regclass
+  ) THEN
+    ALTER TABLE public.post_type_settings DROP CONSTRAINT post_type_settings_post_type_check;
+  END IF;
+END
+$$;
+
+ALTER TABLE public.post_type_settings
+  ADD CONSTRAINT post_type_settings_post_type_check
+  CHECK (
+    post_type IN (
+      'question',
+      'problem',
+      'article',
+      'poll',
+      'information',
+      'solution',
+      'news',
+      'education',
+      'technology'
+    )
+  );
+
 INSERT INTO public.post_type_settings (post_type, label, description, is_enabled, sort_order)
 VALUES
   ('question', 'Ask a Question', 'Ask the community and mark the Best Answer', true, 1),
