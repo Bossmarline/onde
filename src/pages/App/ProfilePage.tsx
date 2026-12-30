@@ -223,6 +223,7 @@ export function ProfilePage() {
   const [isMuted, setIsMuted] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [knowAccountOpen, setKnowAccountOpen] = useState(false);
 
   const [connectionsMode, setConnectionsMode] = useState<ConnectionsModalMode>(null);
   const [connectionsList, setConnectionsList] = useState<FollowUserSummary[]>([]);
@@ -541,17 +542,34 @@ export function ProfilePage() {
         <div className="px-3.5 pb-3.5 sm:px-5 sm:pb-4">
           {/* Avatar (fixed position & exact same size) + Compact Action Row */}
           <div className="relative flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div className="-mt-12 w-fit shrink-0 rounded-full bg-[var(--color-bg-surface)] p-1 shadow-[var(--shadow-sm)] sm:-mt-14">
-              <Avatar
-                name={profile.display_name}
-                src={profile.avatar_url ?? undefined}
-                size="xl"
-                online={showOnlineDot ? true : undefined}
-                className="h-20 w-20 sm:h-24 sm:w-24"
-              />
+            <div className="flex w-fit shrink-0 flex-col items-center gap-1.5">
+              <div className="-mt-12 w-fit shrink-0 rounded-full bg-[var(--color-bg-surface)] p-1 shadow-[var(--shadow-sm)] sm:-mt-14">
+                <Avatar
+                  name={profile.display_name}
+                  src={profile.avatar_url ?? undefined}
+                  size="xl"
+                  online={showOnlineDot ? true : undefined}
+                  className="h-20 w-20 sm:h-24 sm:w-24"
+                />
+              </div>
+              <span
+                title="Reputation score"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[var(--color-accent-blue)]"
+              >
+                <Award className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <AnimatedCounter value={profile.reputation} /> Rep
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 pb-0.5 sm:justify-end">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setKnowAccountOpen(true)}
+                className="h-8 px-2.5 text-xs"
+              >
+                <Activity className="h-3.5 w-3.5" aria-hidden="true" /> Know Your Account
+              </Button>
               {isOwn ? (
                 <>
                   <Link to={ROUTES.SETTINGS_PROFILE}>
@@ -744,109 +762,41 @@ export function ProfilePage() {
             )}
           </div>
 
-          {/* Compact Real DB Stats Row */}
-          <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-[var(--color-border-subtle)] pt-2.5 sm:grid-cols-4 md:grid-cols-7">
-            <button
-              type="button"
-              onClick={() => void openConnectionsModal('followers')}
-              className="cursor-pointer rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
-            >
-              <p className="text-[13px] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
-                <AnimatedCounter value={profile.followers_count} />
-              </p>
-              <p className="text-[10.5px] text-[var(--color-text-muted)]">Followers</p>
-            </button>
-
+          {/* Clean 3-Stat Row: ONLY Following, Followers, Posts */}
+          <div className="mt-4 grid grid-cols-3 divide-x divide-[var(--color-border-subtle)] border-t border-[var(--color-border-subtle)] pt-3">
             <button
               type="button"
               onClick={() => void openConnectionsModal('following')}
-              className="cursor-pointer rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
+              className="cursor-pointer px-2 py-1.5 text-center transition-colors hover:bg-[var(--color-bg-ice)]"
             >
-              <p className="text-[13px] font-bold leading-tight tabular-nums text-[var(--color-text-primary)]">
+              <p className="text-xl font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)] sm:text-2xl">
                 <AnimatedCounter value={profile.following_count} />
               </p>
-              <p className="text-[10.5px] text-[var(--color-text-muted)]">Following</p>
+              <p className="mt-0.5 text-xs font-medium text-[var(--color-text-muted)]">Following</p>
             </button>
 
-            {user && !isOwn && (
-              <button
-                type="button"
-                onClick={() => void openConnectionsModal('mutual')}
-                className="cursor-pointer rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--color-bg-ice)]"
-              >
-                <p className="text-[13px] font-bold leading-tight tabular-nums text-[var(--color-accent-teal)]">
-                  View
-                </p>
-                <p className="text-[10.5px] text-[var(--color-text-muted)]">Mutual</p>
-              </button>
-            )}
-
-            <div className="p-1.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-accent-blue)]">
-                <AnimatedCounter value={profile.reputation} />
+            <button
+              type="button"
+              onClick={() => void openConnectionsModal('followers')}
+              className="cursor-pointer px-2 py-1.5 text-center transition-colors hover:bg-[var(--color-bg-ice)]"
+            >
+              <p className="text-xl font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)] sm:text-2xl">
+                <AnimatedCounter value={profile.followers_count} />
               </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">
-                {t('gamification.reputation')}
-              </p>
-            </div>
+              <p className="mt-0.5 text-xs font-medium text-[var(--color-text-muted)]">Followers</p>
+            </button>
 
-            <div className="p-1.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
+            <button
+              type="button"
+              onClick={() => setTab('posts')}
+              className="cursor-pointer px-2 py-1.5 text-center transition-colors hover:bg-[var(--color-bg-ice)]"
+            >
+              <p className="text-xl font-extrabold leading-tight tabular-nums text-[var(--color-text-primary)] sm:text-2xl">
                 <AnimatedCounter value={displayPostsCount} />
               </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Posts</p>
-            </div>
-
-            <div className="p-1.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
-                <AnimatedCounter value={displaySolutionsCount} />
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Solutions</p>
-            </div>
-
-            <div className="p-1.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-accent-green)]">
-                <AnimatedCounter value={profile.accepted_count} />
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Accepted</p>
-            </div>
-
-            <div className="p-1.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-accent-rose)]">
-                <AnimatedCounter value={Number(profile.total_likes_received ?? 0)} />
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Likes</p>
-            </div>
+              <p className="mt-0.5 text-xs font-medium text-[var(--color-text-muted)]">Posts</p>
+            </button>
           </div>
-
-          {/* Achievement Badges Shelf */}
-          {(badges.length > 0 || isOwn) && (
-            <div className="mt-4 border-t border-[var(--color-border-subtle)] pt-4">
-              <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                <Award className="h-3.5 w-3.5 text-[var(--color-accent-amber)]" aria-hidden="true" />
-                {t('gamification.badges')} ({badges.length})
-              </h2>
-              {badges.length === 0 ? (
-                <p className="text-xs text-[var(--color-text-secondary)]">
-                  Publish problems, submit helpful solutions, and stay active to earn contributor
-                  badges.
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {badges.map((badge) => (
-                    <span
-                      key={badge.id}
-                      title={badge.description}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-accent-amber-border)] bg-[var(--color-accent-amber-soft)] px-3 py-1 text-xs font-semibold text-[var(--color-accent-amber)]"
-                    >
-                      <Award className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{badge.name}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </section>
 
@@ -1146,6 +1096,180 @@ export function ProfilePage() {
         targetId={profile.id}
         targetLabel={`@${profile.username}`}
       />
+
+      {/* Know Your Account modal (detailed stats, badges, activity, calendar) */}
+      <Dialog
+        open={knowAccountOpen}
+        onClose={() => setKnowAccountOpen(false)}
+        title="Know Your Account"
+        description={`Complete overview for @${profile.username}`}
+        className="max-w-2xl"
+      >
+        <div className="flex max-h-[72dvh] flex-col gap-4 overflow-y-auto pr-0.5">
+          {/* Complete Stats Grid */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => {
+                setKnowAccountOpen(false);
+                void openConnectionsModal('following');
+              }}
+              className="cursor-pointer rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5 text-left hover:bg-[var(--color-bg-ice)]"
+            >
+              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
+                {profile.following_count}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)]">Following</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setKnowAccountOpen(false);
+                void openConnectionsModal('followers');
+              }}
+              className="cursor-pointer rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5 text-left hover:bg-[var(--color-bg-ice)]"
+            >
+              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
+                {profile.followers_count}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)]">Followers</p>
+            </button>
+
+            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
+              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
+                {displayPostsCount}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)]">Posts</p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)]/60 p-2.5">
+              <p className="text-base font-bold tabular-nums text-[var(--color-accent-blue)]">
+                {profile.reputation}
+              </p>
+              <p className="text-[11px] text-[var(--color-accent-blue)]">Reputation</p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
+              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
+                {displaySolutionsCount}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)]">Solutions</p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
+              <p className="text-base font-bold tabular-nums text-[var(--color-accent-green)]">
+                {profile.accepted_count}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)]">Accepted Solutions</p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
+              <p className="text-base font-bold tabular-nums text-[var(--color-accent-rose)]">
+                {Number(profile.total_likes_received ?? 0)}
+              </p>
+              <p className="text-[11px] text-[var(--color-text-muted)]">Likes Received</p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
+              <p className="text-base font-bold tabular-nums text-[var(--color-accent-amber)]">
+                Lv. {levelInfo.level}
+              </p>
+              <p className="truncate text-[11px] text-[var(--color-text-muted)]">{levelInfo.title}</p>
+            </div>
+          </div>
+
+          {user && !isOwn && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setKnowAccountOpen(false);
+                void openConnectionsModal('mutual');
+              }}
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" /> View Mutual Followers
+            </Button>
+          )}
+
+          {/* Badges */}
+          <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-3.5">
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--color-text-muted)]">
+              <Award className="h-3.5 w-3.5 text-[var(--color-accent-amber)]" aria-hidden="true" />
+              Badges ({badges.length})
+            </h3>
+            {badges.length === 0 ? (
+              <p className="text-xs text-[var(--color-text-secondary)]">
+                Publish problems, submit helpful solutions, and stay active to earn badges.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {badges.map((badge) => (
+                  <span
+                    key={badge.id}
+                    title={badge.description}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--color-accent-amber-border)] bg-[var(--color-accent-amber-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent-amber)]"
+                  >
+                    <Award className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{badge.name}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Activity Time Calendar (own profile) */}
+          {isOwn && (
+            <ActivityTimeCalendar
+              title="Activity Time Calendar"
+              subtitle="Click any day box to inspect exact hours, minutes, and seconds spent on Crowd Solve."
+            />
+          )}
+
+          {/* Recent Activity */}
+          <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-3.5">
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--color-text-muted)]">
+              <Activity className="h-3.5 w-3.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
+              Recent Activity ({activity.length})
+            </h3>
+            {activity.length === 0 ? (
+              <p className="text-xs text-[var(--color-text-secondary)]">No recent activity yet.</p>
+            ) : (
+              <div className="flex flex-col divide-y divide-[var(--color-border-subtle)]">
+                {activity.slice(0, 8).map((entry) => (
+                  <Link
+                    key={entry.id}
+                    to={`/problem/${entry.target_id}`}
+                    onClick={() => setKnowAccountOpen(false)}
+                    className="flex items-center justify-between gap-2 py-2 text-xs no-underline hover:text-[var(--color-accent-blue)]"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Badge
+                        tone={
+                          entry.type === 'solution'
+                            ? 'green'
+                            : entry.type === 'repost'
+                              ? 'teal'
+                              : 'blue'
+                        }
+                        className="shrink-0 capitalize"
+                      >
+                        {entry.type}
+                      </Badge>
+                      <span className="truncate font-medium text-[var(--color-text-primary)]">
+                        {entry.title}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">
+                      {formatRelativeTime(entry.created_at)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }
