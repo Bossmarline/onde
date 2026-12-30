@@ -117,6 +117,9 @@ const FeatureRequestsPage = lazy(() =>
 const HelpGuidePage = lazy(() =>
   import('@/pages/App/HelpGuidePage').then((m) => ({ default: m.HelpGuidePage })),
 );
+const KnowYourAccountPage = lazy(() =>
+  import('@/pages/App/KnowYourAccountPage').then((m) => ({ default: m.KnowYourAccountPage })),
+);
 const AdminGuideAndTimePage = lazy(() =>
   import('@/pages/Admin/AdminGuideAndTimePage').then((m) => ({ default: m.AdminGuideAndTimePage })),
 );
@@ -288,6 +291,8 @@ export const router = createBrowserRouter([
       { path: ROUTES.PROFILE_PROBLEMS, element: withSuspense(<ProfileSubPage section="problems" />) },
       { path: ROUTES.PROFILE_SOLUTIONS, element: withSuspense(<ProfileSubPage section="solutions" />) },
       { path: ROUTES.PROFILE_ACTIVITY, element: withSuspense(<ProfileSubPage section="activity" />) },
+      { path: ROUTES.PROFILE_ACCOUNT, element: withSuspense(<KnowYourAccountPage />) },
+      { path: ROUTES.PROFILE_ACCOUNT_SECTION, element: withSuspense(<KnowYourAccountPage />) },
       { path: ROUTES.SETTINGS, element: withSuspense(<SettingsPage />) },
       { path: ROUTES.SETTINGS_PROFILE, element: withSuspense(<EditProfilePage />) },
       { path: ROUTES.MY_REPORTS, element: withSuspense(<MyReportsPage />) },

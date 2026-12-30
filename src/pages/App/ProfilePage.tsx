@@ -26,7 +26,6 @@ import {
 import { ROUTES } from '@/constants';
 import {
   engagementService,
-  gamificationService,
   levelFromPoints,
   privacyService,
   profileService,
@@ -35,7 +34,6 @@ import {
   type FollowUserSummary,
   type ProfileStatsRecord,
   type UserActivityEntry,
-  type UserBadgeDetail,
   type UserSolutionSummary,
 } from '@/services';
 import { getSupabaseClient } from '@/lib/supabase';
@@ -213,7 +211,6 @@ export function ProfilePage() {
   const [reposts, setReposts] = useState<RepostCardItem[]>([]);
   const [solutions, setSolutions] = useState<UserSolutionSummary[]>([]);
   const [activity, setActivity] = useState<UserActivityEntry[]>([]);
-  const [badges, setBadges] = useState<UserBadgeDetail[]>([]);
   const [savedItems, setSavedItems] = useState<SavedListItem[]>([]);
   const [tab, setTab] = useState<ProfileTab>('posts');
   const [loading, setLoading] = useState<boolean>(true);
@@ -223,7 +220,6 @@ export function ProfilePage() {
   const [isMuted, setIsMuted] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [knowAccountOpen, setKnowAccountOpen] = useState(false);
 
   const [connectionsMode, setConnectionsMode] = useState<ConnectionsModalMode>(null);
   const [connectionsList, setConnectionsList] = useState<FollowUserSummary[]>([]);
@@ -278,7 +274,6 @@ export function ProfilePage() {
         setReposts([]);
         setSolutions([]);
         setActivity([]);
-        setBadges([]);
         setSavedItems([]);
         setLoading(false);
         return;
@@ -291,8 +286,6 @@ export function ProfilePage() {
       const canViewContent =
         !loadedProfile.is_private || isSelf || Boolean(loadedProfile.is_following);
 
-      const badgesPromise = gamificationService.listUserBadges(loadedProfile.id);
-
       if (user && !isSelf) {
         void privacyService.listMutedUsers().then((mRes) => {
           if (active && mRes.ok) {
@@ -302,9 +295,7 @@ export function ProfilePage() {
       }
 
       if (!canViewContent) {
-        const bRes = await badgesPromise;
         if (!active) return;
-        setBadges(bRes.ok ? bRes.data : []);
         setPosts([]);
         setReposts([]);
         setSolutions([]);
@@ -314,12 +305,11 @@ export function ProfilePage() {
         return;
       }
 
-      const [postsRes, repostsRes, solsRes, actRes, badgesRes] = await Promise.all([
+      const [postsRes, repostsRes, solsRes, actRes] = await Promise.all([
         profileService.listUserProblems(loadedProfile.id, 24),
         profileService.listUserReposts(loadedProfile.id, 24),
         profileService.listUserSolutions(loadedProfile.id, 24),
         profileService.listUserActivity(loadedProfile.id, 30),
-        badgesPromise,
       ]);
 
       if (!active) return;
@@ -327,7 +317,6 @@ export function ProfilePage() {
       setPosts(postsRes.ok ? postsRes.data : []);
       setSolutions(solsRes.ok ? solsRes.data : []);
       setActivity(actRes.ok ? actRes.data : []);
-      setBadges(badgesRes.ok ? badgesRes.data : []);
 
       if (repostsRes.ok && repostsRes.data.length > 0) {
         const ids = repostsRes.data.map((r) => r.problem_id);
@@ -523,7 +512,6 @@ export function ProfilePage() {
     : isRecentlyOnline(profile.last_seen_at, nowMs);
   const currentStreak = Number(profile.current_streak ?? 0);
   const displayPostsCount = Math.max(Number(profile.posts_count ?? 0), posts.length);
-  const displaySolutionsCount = Math.max(Number(profile.solutions_count ?? 0), solutions.length);
 
   return (
     <div className="flex flex-col gap-5">
@@ -562,14 +550,6 @@ export function ProfilePage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 pb-0.5 sm:justify-end">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setKnowAccountOpen(true)}
-                className="h-8 px-2.5 text-xs"
-              >
-                <Activity className="h-3.5 w-3.5" aria-hidden="true" /> Know Your Account
-              </Button>
               {isOwn ? (
                 <>
                   <Link to={ROUTES.SETTINGS_PROFILE}>
@@ -796,6 +776,20 @@ export function ProfilePage() {
               </p>
               <p className="mt-0.5 text-xs font-medium text-[var(--color-text-muted)]">Posts</p>
             </button>
+          </div>
+
+          {/* Know Your Account button directly below Following | Followers | Posts */}
+          <div className="mt-3 flex justify-center border-t border-[var(--color-border-subtle)] pt-3">
+            <Link to={`/profile/${profile.username}/account`} className="w-full no-underline sm:w-auto">
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-9 w-full justify-center gap-1.5 rounded-full px-5 text-xs font-semibold sm:w-auto"
+              >
+                <Activity className="h-3.5 w-3.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
+                Know Your Account
+              </Button>
+            </Link>
           </div>
         </div>
       </section>
@@ -1096,180 +1090,6 @@ export function ProfilePage() {
         targetId={profile.id}
         targetLabel={`@${profile.username}`}
       />
-
-      {/* Know Your Account modal (detailed stats, badges, activity, calendar) */}
-      <Dialog
-        open={knowAccountOpen}
-        onClose={() => setKnowAccountOpen(false)}
-        title="Know Your Account"
-        description={`Complete overview for @${profile.username}`}
-        className="max-w-2xl"
-      >
-        <div className="flex max-h-[72dvh] flex-col gap-4 overflow-y-auto pr-0.5">
-          {/* Complete Stats Grid */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => {
-                setKnowAccountOpen(false);
-                void openConnectionsModal('following');
-              }}
-              className="cursor-pointer rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5 text-left hover:bg-[var(--color-bg-ice)]"
-            >
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
-                {profile.following_count}
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Following</p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setKnowAccountOpen(false);
-                void openConnectionsModal('followers');
-              }}
-              className="cursor-pointer rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5 text-left hover:bg-[var(--color-bg-ice)]"
-            >
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
-                {profile.followers_count}
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Followers</p>
-            </button>
-
-            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
-                {displayPostsCount}
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Posts</p>
-            </div>
-
-            <div className="rounded-xl border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)]/60 p-2.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-accent-blue)]">
-                {profile.reputation}
-              </p>
-              <p className="text-[11px] text-[var(--color-accent-blue)]">Reputation</p>
-            </div>
-
-            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-text-primary)]">
-                {displaySolutionsCount}
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Solutions</p>
-            </div>
-
-            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-accent-green)]">
-                {profile.accepted_count}
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Accepted Solutions</p>
-            </div>
-
-            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-accent-rose)]">
-                {Number(profile.total_likes_received ?? 0)}
-              </p>
-              <p className="text-[11px] text-[var(--color-text-muted)]">Likes Received</p>
-            </div>
-
-            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
-              <p className="text-base font-bold tabular-nums text-[var(--color-accent-amber)]">
-                Lv. {levelInfo.level}
-              </p>
-              <p className="truncate text-[11px] text-[var(--color-text-muted)]">{levelInfo.title}</p>
-            </div>
-          </div>
-
-          {user && !isOwn && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setKnowAccountOpen(false);
-                void openConnectionsModal('mutual');
-              }}
-            >
-              <Users className="h-3.5 w-3.5" aria-hidden="true" /> View Mutual Followers
-            </Button>
-          )}
-
-          {/* Badges */}
-          <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-3.5">
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--color-text-muted)]">
-              <Award className="h-3.5 w-3.5 text-[var(--color-accent-amber)]" aria-hidden="true" />
-              Badges ({badges.length})
-            </h3>
-            {badges.length === 0 ? (
-              <p className="text-xs text-[var(--color-text-secondary)]">
-                Publish problems, submit helpful solutions, and stay active to earn badges.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {badges.map((badge) => (
-                  <span
-                    key={badge.id}
-                    title={badge.description}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--color-accent-amber-border)] bg-[var(--color-accent-amber-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-accent-amber)]"
-                  >
-                    <Award className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>{badge.name}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Activity Time Calendar (own profile) */}
-          {isOwn && (
-            <ActivityTimeCalendar
-              title="Activity Time Calendar"
-              subtitle="Click any day box to inspect exact hours, minutes, and seconds spent on Crowd Solve."
-            />
-          )}
-
-          {/* Recent Activity */}
-          <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-3.5">
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[var(--color-text-muted)]">
-              <Activity className="h-3.5 w-3.5 text-[var(--color-accent-blue)]" aria-hidden="true" />
-              Recent Activity ({activity.length})
-            </h3>
-            {activity.length === 0 ? (
-              <p className="text-xs text-[var(--color-text-secondary)]">No recent activity yet.</p>
-            ) : (
-              <div className="flex flex-col divide-y divide-[var(--color-border-subtle)]">
-                {activity.slice(0, 8).map((entry) => (
-                  <Link
-                    key={entry.id}
-                    to={`/problem/${entry.target_id}`}
-                    onClick={() => setKnowAccountOpen(false)}
-                    className="flex items-center justify-between gap-2 py-2 text-xs no-underline hover:text-[var(--color-accent-blue)]"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Badge
-                        tone={
-                          entry.type === 'solution'
-                            ? 'green'
-                            : entry.type === 'repost'
-                              ? 'teal'
-                              : 'blue'
-                        }
-                        className="shrink-0 capitalize"
-                      >
-                        {entry.type}
-                      </Badge>
-                      <span className="truncate font-medium text-[var(--color-text-primary)]">
-                        {entry.title}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">
-                      {formatRelativeTime(entry.created_at)}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </Dialog>
     </div>
   );
 }

@@ -49,6 +49,8 @@ export const ROUTES = {
   PROFILE_PROBLEMS: '/profile/:username/problems',
   PROFILE_SOLUTIONS: '/profile/:username/solutions',
   PROFILE_ACTIVITY: '/profile/:username/activity',
+  PROFILE_ACCOUNT: '/profile/:username/account',
+  PROFILE_ACCOUNT_SECTION: '/profile/:username/account/:section',
   SETTINGS: '/settings',
   SETTINGS_PROFILE: '/settings/profile',
   MY_REPORTS: '/my-reports',
