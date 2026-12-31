@@ -24,8 +24,29 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
   const { user, profile } = useAuth();
   const { t, locale } = useTranslation();
   const [createOpen, setCreateOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [showMsgBubble, setShowMsgBubble] = useState(false);
   const prevUnreadRef = useRef(0);
+  const collapseTimerRef = useRef<number | null>(null);
+
+  const triggerExpand = () => {
+    setExpanded(true);
+    if (collapseTimerRef.current !== null) {
+      window.clearTimeout(collapseTimerRef.current);
+    }
+    collapseTimerRef.current = window.setTimeout(() => {
+      setExpanded(false);
+      collapseTimerRef.current = null;
+    }, 10_000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (collapseTimerRef.current !== null) {
+        window.clearTimeout(collapseTimerRef.current);
+      }
+    };
+  }, []);
 
   const homeActive = pathname === '/' || pathname === ROUTES.HOME;
   const exploreActive =
@@ -65,20 +86,29 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
     }
   }, [safeUnreadMessages, user]);
 
-  const itemBase =
-    'relative flex h-[52px] min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-full px-0.5 text-[9.5px] font-semibold leading-none transition-colors min-[380px]:px-1 min-[380px]:text-[10px]';
+  const itemBase = cn(
+    'relative flex min-w-0 w-full flex-col items-center justify-center rounded-full text-[9.5px] font-semibold leading-none transition-all duration-200 min-[380px]:text-[10px]',
+    expanded ? 'h-[52px] gap-0.5 px-0.5 min-[380px]:px-1' : 'h-[42px] gap-0 px-0',
+  );
   const activeText = 'text-[var(--color-accent-blue)]';
   const inactiveText = 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]';
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-1.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))] safe-area-inset-left safe-area-inset-right sm:px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-2 pb-[calc(10px+env(safe-area-inset-bottom,0px))] safe-area-inset-left safe-area-inset-right sm:px-4">
         <nav
           aria-label="Mobile navigation"
-          className="cs-floating-glass pointer-events-auto relative grid h-[64px] w-full max-w-[460px] grid-cols-6 items-center gap-0 rounded-full px-1 shadow-[var(--shadow-lg)] sm:gap-0.5 sm:px-2"
+          className={cn(
+            'cs-floating-glass pointer-events-auto relative grid grid-cols-6 items-center gap-0 rounded-full shadow-[var(--shadow-lg)] transition-all duration-300 ease-out',
+            expanded
+              ? 'h-[64px] w-full max-w-[460px] px-1.5 sm:gap-0.5 sm:px-2'
+              : 'h-[50px] w-full max-w-[310px] px-1.5 sm:max-w-[330px]',
+          )}
         >
           <NavLink
             to={ROUTES.HOME}
+            onClick={triggerExpand}
+            aria-label={t('nav.home')}
             aria-current={homeActive ? 'page' : undefined}
             className={cn(itemBase, homeActive ? activeText : inactiveText)}
           >
@@ -96,13 +126,17 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               fill={homeActive ? 'currentColor' : 'none'}
               aria-hidden="true"
             />
-            <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
-              {t('nav.home')}
-            </span>
+            {expanded && (
+              <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
+                {t('nav.home')}
+              </span>
+            )}
           </NavLink>
 
           <NavLink
             to={ROUTES.EXPLORE}
+            onClick={triggerExpand}
+            aria-label={t('nav.explore')}
             aria-current={exploreActive ? 'page' : undefined}
             className={cn(itemBase, exploreActive ? activeText : inactiveText)}
           >
@@ -119,13 +153,17 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               strokeWidth={exploreActive ? 2.2 : 1.85}
               aria-hidden="true"
             />
-            <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
-              {t('nav.explore')}
-            </span>
+            {expanded && (
+              <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
+                {t('nav.explore')}
+              </span>
+            )}
           </NavLink>
 
           <NavLink
             to={ROUTES.STREAM}
+            onClick={triggerExpand}
+            aria-label={locale === 'hi' ? 'स्ट्रीम' : 'Stream'}
             aria-current={streamActive ? 'page' : undefined}
             className={cn(itemBase, streamActive ? activeText : inactiveText)}
           >
@@ -142,27 +180,45 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               strokeWidth={streamActive ? 2.2 : 1.85}
               aria-hidden="true"
             />
-            <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
-              {locale === 'hi' ? 'स्ट्रीम' : 'Stream'}
-            </span>
+            {expanded && (
+              <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
+                {locale === 'hi' ? 'स्ट्रीम' : 'Stream'}
+              </span>
+            )}
           </NavLink>
 
           {/* Raised Create (+) Button */}
           <div className="flex items-center justify-center">
             <button
               type="button"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                triggerExpand();
+                setCreateOpen(true);
+              }}
               aria-label="Open create menu"
               aria-haspopup="dialog"
               aria-expanded={createOpen}
-              className="cs-btn-primary -mt-4 inline-flex h-[42px] w-[42px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-btn-primary-start)] to-[var(--color-btn-primary-end)] text-[var(--color-text-inverse)] ring-4 ring-[var(--color-bg-surface)] shadow-[var(--shadow-btn-primary)] transition-transform duration-150 hover:scale-105 active:scale-95 motion-reduce:transition-none min-[380px]:-mt-5 min-[380px]:h-[48px] min-[380px]:w-[48px]"
+              className={cn(
+                'cs-btn-primary inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-btn-primary-start)] to-[var(--color-btn-primary-end)] text-[var(--color-text-inverse)] ring-4 ring-[var(--color-bg-surface)] shadow-[var(--shadow-btn-primary)] transition-all duration-200 hover:scale-105 active:scale-95 motion-reduce:transition-none',
+                expanded
+                  ? '-mt-4 h-[42px] w-[42px] min-[380px]:-mt-5 min-[380px]:h-[48px] min-[380px]:w-[48px]'
+                  : '-mt-3 h-[38px] w-[38px]',
+              )}
             >
-              <Plus className="h-5 w-5 shrink-0 min-[380px]:h-6 min-[380px]:w-6" strokeWidth={2.5} aria-hidden="true" />
+              <Plus
+                className={cn(
+                  'shrink-0 transition-all duration-200',
+                  expanded ? 'h-5 w-5 min-[380px]:h-6 min-[380px]:w-6' : 'h-5 w-5',
+                )}
+                strokeWidth={2.5}
+                aria-hidden="true"
+              />
             </button>
           </div>
 
           <NavLink
             to={ROUTES.MESSAGES}
+            onClick={triggerExpand}
             aria-current={messagesActive ? 'page' : undefined}
             aria-label={
               safeUnreadMessages > 0
@@ -210,13 +266,17 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
                 />
               )}
             </span>
-            <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
-              {locale === 'hi' ? t('nav.messages') : 'Messages'}
-            </span>
+            {expanded && (
+              <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
+                {locale === 'hi' ? t('nav.messages') : 'Messages'}
+              </span>
+            )}
           </NavLink>
 
           <NavLink
             to={profilePath}
+            onClick={triggerExpand}
+            aria-label={t('nav.profile')}
             aria-current={profileActive ? 'page' : undefined}
             className={cn(itemBase, profileActive ? activeText : inactiveText)}
           >
@@ -234,9 +294,11 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               fill={profileActive ? 'currentColor' : 'none'}
               aria-hidden="true"
             />
-            <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
-              {t('nav.profile')}
-            </span>
+            {expanded && (
+              <span className="relative z-10 max-w-full truncate tracking-[-0.015em]">
+                {t('nav.profile')}
+              </span>
+            )}
           </NavLink>
         </nav>
       </div>
