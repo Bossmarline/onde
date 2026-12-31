@@ -43,14 +43,14 @@ function recordSessionFireAndForget(client: ReturnType<typeof getSupabaseClient>
           ? 'Safari'
           : 'Browser';
 
-  void (client as unknown as {
-    rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown>;
-  })
-    .rpc('record_my_session', {
+  void Promise.resolve(
+    (client as unknown as {
+      rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<unknown>;
+    }).rpc('record_my_session', {
       p_device_label: deviceLabel,
       p_user_agent: userAgent,
-    })
-    .catch(() => undefined);
+    }),
+  ).catch(() => undefined);
 }
 
 const AUTH_TIMEOUT_MS = 10_000;
