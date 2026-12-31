@@ -517,7 +517,7 @@ export function ProfilePage() {
     <div className="flex flex-col gap-5">
       <section className="cs-surface overflow-hidden rounded-[var(--radius-xl)]">
         {/* Cover Banner (3:1 ratio — recommended 1500 × 500 px) */}
-        <div className="relative h-32 w-full overflow-hidden bg-gradient-to-br from-[var(--color-bg-sky)] via-[var(--color-bg-ice)] to-[var(--color-soft-green)] sm:h-44">
+        <div className="relative h-40 w-full overflow-hidden bg-gradient-to-br from-[var(--color-bg-sky)] via-[var(--color-bg-ice)] to-[var(--color-soft-green)] sm:h-56 md:h-64">
           {profile.cover_url && (
             <img
               src={profile.cover_url}
@@ -527,17 +527,17 @@ export function ProfilePage() {
           )}
         </div>
 
-        <div className="px-3.5 pb-3.5 sm:px-5 sm:pb-4">
-          {/* Avatar (anchored cleanly overlapping bottom-left of banner) + Action Row */}
-          <div className="relative z-10 flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="px-3.5 pb-4 sm:px-5 sm:pb-5">
+          {/* Avatar (bigger, positioned slightly lower so banner is clearly visible) + Action Row */}
+          <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex w-fit shrink-0 flex-col items-center gap-1.5">
-              <div className="-mt-10 w-fit shrink-0 rounded-full border-4 border-[var(--color-bg-surface)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-sm)] sm:-mt-12">
+              <div className="-mt-8 w-fit shrink-0 rounded-full border-4 border-[var(--color-bg-surface)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-sm)] sm:-mt-10">
                 <Avatar
                   name={profile.display_name}
                   src={profile.avatar_url ?? undefined}
                   size="xl"
                   online={showOnlineDot ? true : undefined}
-                  className="h-20 w-20 sm:h-24 sm:w-24"
+                  className="h-24 w-24 sm:h-28 sm:w-28"
                 />
               </div>
               <span
