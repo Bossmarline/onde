@@ -670,7 +670,7 @@ export function ExplorePage() {
   const { user } = useAuth();
   const { push } = useToast();
 
-  const [sort, setSort] = useState<ExploreSortOption>('trending');
+  const [sort, setSort] = useState<ExploreSortOption>('latest');
   const [statusFilter, setStatusFilter] = useState<ExploreStatusFilter>('all');
   const [categories, setCategories] = useState<PersonalizedCategory[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);

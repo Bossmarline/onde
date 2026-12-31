@@ -480,7 +480,7 @@ export function StreamPage() {
   const [reportTarget, setReportTarget] = useState<FeedItem | null>(null);
 
   const feedMode: FeedMode =
-    tab === 'following' ? 'following' : tab === 'trending' ? 'trending' : 'for_you';
+    tab === 'following' ? 'following' : tab === 'trending' ? 'trending' : 'latest';
 
   const loadPage = useCallback(
     async (offset: number, append: boolean) => {
