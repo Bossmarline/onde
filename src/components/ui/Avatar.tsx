@@ -35,9 +35,8 @@ export function Avatar({ name, src, size = 'md', online, className }: AvatarProp
       alt={name}
       onError={() => setFailedSrc(src ?? null)}
       className={cn(
-        'rounded-[var(--radius-full)] object-cover border border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)]',
-        sizeClasses[size],
-        online === undefined && className,
+        'rounded-[var(--radius-full)] object-cover object-center border border-[var(--color-border-subtle)] bg-[var(--color-bg-ice)]',
+        online === undefined ? cn(sizeClasses[size], className) : 'h-full w-full',
       )}
     />
   ) : (
@@ -46,8 +45,7 @@ export function Avatar({ name, src, size = 'md', online, className }: AvatarProp
       aria-label={name}
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-[var(--radius-full)] border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] font-semibold text-[var(--color-accent-blue)]',
-        sizeClasses[size],
-        online === undefined && className,
+        online === undefined ? cn(sizeClasses[size], className) : 'h-full w-full',
       )}
     >
       {getInitials(name)}
@@ -59,7 +57,7 @@ export function Avatar({ name, src, size = 'md', online, className }: AvatarProp
   }
 
   return (
-    <span className={cn('relative inline-flex shrink-0', className)}>
+    <span className={cn('relative inline-flex shrink-0', sizeClasses[size], className)}>
       {inner}
       {online && (
         <span
