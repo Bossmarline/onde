@@ -88,7 +88,11 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
 
   const itemBase = cn(
     'relative flex min-w-0 w-full flex-col items-center justify-center rounded-full text-[9.5px] font-semibold leading-none transition-all duration-200 min-[380px]:text-[10px]',
-    expanded ? 'h-[52px] gap-0.5 px-0.5 min-[380px]:px-1' : 'h-[42px] gap-0 px-0',
+    expanded ? 'h-[52px] gap-0.5 px-0.5 min-[380px]:px-1' : 'h-[34px] gap-0 px-0',
+  );
+  const iconClass = cn(
+    'relative z-10 shrink-0 transition-all duration-200',
+    expanded ? 'h-[20px] w-[20px]' : 'h-[16px] w-[16px]',
   );
   const activeText = 'text-[var(--color-accent-blue)]';
   const inactiveText = 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]';
@@ -102,7 +106,7 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
             'cs-floating-glass pointer-events-auto relative grid grid-cols-6 items-center gap-0 rounded-full shadow-[var(--shadow-lg)] transition-all duration-300 ease-out',
             expanded
               ? 'h-[64px] w-full max-w-[460px] px-1.5 sm:gap-0.5 sm:px-2'
-              : 'h-[50px] w-full max-w-[310px] px-1.5 sm:max-w-[330px]',
+              : 'h-[40px] w-full max-w-[230px] px-1',
           )}
         >
           <NavLink
@@ -121,7 +125,7 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               />
             )}
             <Home
-              className="relative z-10 h-[20px] w-[20px] shrink-0"
+              className={iconClass}
               strokeWidth={homeActive ? 2.2 : 1.85}
               fill={homeActive ? 'currentColor' : 'none'}
               aria-hidden="true"
@@ -149,7 +153,7 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               />
             )}
             <Compass
-              className="relative z-10 h-[20px] w-[20px] shrink-0"
+              className={iconClass}
               strokeWidth={exploreActive ? 2.2 : 1.85}
               aria-hidden="true"
             />
@@ -176,7 +180,7 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               />
             )}
             <Layers
-              className="relative z-10 h-[19px] w-[19px] shrink-0"
+              className={iconClass}
               strokeWidth={streamActive ? 2.2 : 1.85}
               aria-hidden="true"
             />
@@ -199,16 +203,16 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               aria-haspopup="dialog"
               aria-expanded={createOpen}
               className={cn(
-                'cs-btn-primary inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-btn-primary-start)] to-[var(--color-btn-primary-end)] text-[var(--color-text-inverse)] ring-4 ring-[var(--color-bg-surface)] shadow-[var(--shadow-btn-primary)] transition-all duration-200 hover:scale-105 active:scale-95 motion-reduce:transition-none',
+                'cs-btn-primary inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-btn-primary-start)] to-[var(--color-btn-primary-end)] text-[var(--color-text-inverse)] ring-2 ring-[var(--color-bg-surface)] shadow-[var(--shadow-btn-primary)] transition-all duration-200 hover:scale-105 active:scale-95 motion-reduce:transition-none',
                 expanded
-                  ? '-mt-4 h-[42px] w-[42px] min-[380px]:-mt-5 min-[380px]:h-[48px] min-[380px]:w-[48px]'
-                  : '-mt-3 h-[38px] w-[38px]',
+                  ? '-mt-4 h-[44px] w-[44px] ring-4 min-[380px]:-mt-5 min-[380px]:h-[48px] min-[380px]:w-[48px]'
+                  : '-mt-2 h-[32px] w-[32px]',
               )}
             >
               <Plus
                 className={cn(
                   'shrink-0 transition-all duration-200',
-                  expanded ? 'h-5 w-5 min-[380px]:h-6 min-[380px]:w-6' : 'h-5 w-5',
+                  expanded ? 'h-5 w-5 min-[380px]:h-6 min-[380px]:w-6' : 'h-4 w-4',
                 )}
                 strokeWidth={2.5}
                 aria-hidden="true"
@@ -254,7 +258,7 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
                 )}
               </AnimatePresence>
               <MessageSquare
-                className="h-[20px] w-[20px] shrink-0"
+                className={iconClass}
                 strokeWidth={messagesActive ? 2.2 : 1.85}
                 fill={messagesActive ? 'currentColor' : 'none'}
                 aria-hidden="true"
@@ -262,7 +266,10 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               {user && safeUnreadMessages > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white"
+                  className={cn(
+                    'absolute rounded-full bg-rose-500 ring-2 ring-white',
+                    expanded ? '-right-0.5 -top-0.5 h-2.5 w-2.5' : '-right-1 -top-1 h-2 w-2',
+                  )}
                 />
               )}
             </span>
@@ -289,7 +296,7 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               />
             )}
             <User
-              className="relative z-10 h-[20px] w-[20px] shrink-0"
+              className={iconClass}
               strokeWidth={profileActive ? 2.2 : 1.85}
               fill={profileActive ? 'currentColor' : 'none'}
               aria-hidden="true"
