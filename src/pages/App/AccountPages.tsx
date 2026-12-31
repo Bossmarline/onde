@@ -879,6 +879,10 @@ export function SettingsPage() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [avatarLinkInput, setAvatarLinkInput] = useState('');
+  const [coverLinkInput, setCoverLinkInput] = useState('');
+  const [savingAvatarLink, setSavingAvatarLink] = useState(false);
+  const [savingCoverLink, setSavingCoverLink] = useState(false);
   const [syncedProfileId, setSyncedProfileId] = useState<string | null>(profile?.id ?? null);
   const avatarRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
@@ -1056,6 +1060,54 @@ export function SettingsPage() {
     navigate(targetUsername ? `/profile/${encodeURIComponent(targetUsername)}` : ROUTES.HOME, {
       replace: true,
     });
+  };
+
+  const isValidImageUrl = (raw: string): boolean => {
+    try {
+      const parsed = new URL(raw.trim());
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  };
+
+  const handleApplyAvatarLink = async () => {
+    if (!user) return;
+    const clean = avatarLinkInput.trim();
+    if (!isValidImageUrl(clean)) {
+      push({ variant: 'error', title: 'Invalid image URL', description: 'Please enter a valid http:// or https:// image link.' });
+      return;
+    }
+    setSavingAvatarLink(true);
+    const save = await profileService.updateProfile({ avatarUrl: clean });
+    setSavingAvatarLink(false);
+    if (!save.ok) {
+      push({ variant: 'error', title: 'Could not save photo link', description: save.error.message });
+      return;
+    }
+    setAvatarLinkInput('');
+    await refreshProfile?.();
+    push({ variant: 'success', title: 'Profile photo updated from link' });
+  };
+
+  const handleApplyCoverLink = async () => {
+    if (!user) return;
+    const clean = coverLinkInput.trim();
+    if (!isValidImageUrl(clean)) {
+      push({ variant: 'error', title: 'Invalid banner URL', description: 'Please enter a valid http:// or https:// image link.' });
+      return;
+    }
+    setSavingCoverLink(true);
+    const save = await profileService.updateProfile({ coverUrl: clean });
+    setSavingCoverLink(false);
+    if (!save.ok) {
+      push({ variant: 'error', title: 'Could not save banner link', description: save.error.message });
+      return;
+    }
+    setCoverUrl(clean);
+    setCoverLinkInput('');
+    await refreshProfile?.();
+    push({ variant: 'success', title: 'Cover banner updated from link' });
   };
 
   const handleToggleInterest = async (cat: PersonalizedCategory) => {
@@ -1301,33 +1353,86 @@ export function SettingsPage() {
                 </Button>
               </div>
             </div>
+            <div className="mt-2.5 flex flex-col gap-2">
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Recommended banner size: <span className="font-semibold text-[var(--color-text-secondary)]">1500 × 500 px (3:1 ratio)</span> • JPG, PNG, or WebP
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <Input
+                    label="Or paste banner image URL / link"
+                    type="url"
+                    placeholder="https://example.com/banner.jpg"
+                    value={coverLinkInput}
+                    onChange={(e) => setCoverLinkInput(e.target.value)}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  loading={savingCoverLink}
+                  disabled={!coverLinkInput.trim()}
+                  onClick={() => void handleApplyCoverLink()}
+                  className="sm:mb-0.5"
+                >
+                  Apply Banner Link
+                </Button>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <Avatar
-              name={displayName || user.email || 'User'}
-              src={profile?.avatar_url ?? undefined}
-              size="xl"
-            />
-            <div>
-              <input
-                ref={avatarRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                onChange={(e) => void handleAvatarUpload(e.target.files?.[0])}
+          <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] p-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <Avatar
+                name={displayName || user.email || 'User'}
+                src={profile?.avatar_url ?? undefined}
+                size="xl"
               />
+              <div>
+                <input
+                  ref={avatarRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => void handleAvatarUpload(e.target.files?.[0])}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={uploadingAvatar}
+                  leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => avatarRef.current?.click()}
+                >
+                  Change Photo
+                </Button>
+                <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+                  Recommended photo size: <span className="font-semibold text-[var(--color-text-secondary)]">400 × 400 px (1:1 square)</span> • {user.email}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <Input
+                  label="Or paste profile photo URL / link"
+                  type="url"
+                  placeholder="https://example.com/photo.jpg"
+                  value={avatarLinkInput}
+                  onChange={(e) => setAvatarLinkInput(e.target.value)}
+                />
+              </div>
               <Button
                 type="button"
-                variant="secondary"
                 size="sm"
-                loading={uploadingAvatar}
-                leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={() => avatarRef.current?.click()}
+                variant="secondary"
+                loading={savingAvatarLink}
+                disabled={!avatarLinkInput.trim()}
+                onClick={() => void handleApplyAvatarLink()}
+                className="sm:mb-0.5"
               >
-                Change Photo
+                Apply Photo Link
               </Button>
-              <p className="mt-1 text-xs text-[var(--color-text-muted)]">{user.email}</p>
             </div>
           </div>
 

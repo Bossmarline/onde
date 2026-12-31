@@ -101,50 +101,81 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let mounted = true;
+    let callbackResolved = false;
 
-    void authService.getSession().then((res) => {
-      if (!mounted) return;
-      if (res.ok) {
-        const nextSession = res.data;
-        const nextUser = nextSession?.user ?? null;
-        setSession(nextSession);
-        setUser(nextUser);
-        if (nextUser) {
-          const cached = readCachedProfile(nextUser.id);
-          if (cached) setProfile(cached);
-          setRoleLoading(true);
-        } else {
+    const params = new URLSearchParams(window.location.search);
+    const hasPkceCode = params.has('code');
+    const hasHashToken = window.location.hash.includes('access_token=');
+    const hasOAuthCallback = hasPkceCode || hasHashToken;
+
+    let callbackSafetyTimer: ReturnType<typeof setTimeout> | undefined;
+    if (hasOAuthCallback) {
+      // Never hang forever if an OAuth callback code is expired/invalid
+      callbackSafetyTimer = setTimeout(() => {
+        if (mounted && !callbackResolved) {
+          callbackResolved = true;
           setRoleLoading(false);
+          setLoading(false);
         }
-        // Unblock page render immediately after reading local session!
-        // Role & fresh profile continue hydrating in parallel without blocking paint.
-        setLoading(false);
-        void loadAccountState(nextUser);
-      } else {
-        setRoleLoading(false);
-        setLoading(false);
-      }
-    });
+      }, 8000);
+    }
 
-    const unsubscribe = authService.onAuthStateChange((_event, nextSession) => {
+    const applySession = (nextSession: Session | null, keepLoadingForCallback = false) => {
       if (!mounted) return;
       const nextUser = nextSession?.user ?? null;
       setSession(nextSession);
       setUser(nextUser);
       if (nextUser) {
+        callbackResolved = true;
+        if (callbackSafetyTimer) clearTimeout(callbackSafetyTimer);
         const cached = readCachedProfile(nextUser.id);
         if (cached) setProfile(cached);
         setRoleLoading(true);
-      } else {
+        setLoading(false);
+        void loadAccountState(nextUser);
+        if (hasPkceCode && window.location.search.includes('code=')) {
+          const clean = new URL(window.location.href);
+          clean.searchParams.delete('code');
+          window.history.replaceState({}, document.title, clean.pathname + clean.search + clean.hash);
+        }
+      } else if (!keepLoadingForCallback) {
         writeCachedProfile(null);
         setRoleLoading(false);
+        setLoading(false);
+        void loadAccountState(null);
       }
-      setLoading(false);
-      void loadAccountState(nextUser);
+    };
+
+    void authService.getSession().then((res) => {
+      if (!mounted) return;
+      if (res.ok) {
+        const nextSession = res.data;
+        // Wait for Supabase's OAuth code/hash exchange instead of kicking to /login
+        applySession(nextSession, hasOAuthCallback && !nextSession && !callbackResolved);
+      } else if (!hasOAuthCallback) {
+        setRoleLoading(false);
+        setLoading(false);
+      }
+    });
+
+    const unsubscribe = authService.onAuthStateChange((event, nextSession) => {
+      if (!mounted) return;
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        applySession(nextSession, false);
+        return;
+      }
+      if (event === 'SIGNED_OUT') {
+        callbackResolved = true;
+        applySession(null, false);
+        return;
+      }
+      // On INITIAL_SESSION during an active OAuth callback, keep loading until SIGNED_IN arrives
+      applySession(nextSession, hasOAuthCallback && !nextSession && !callbackResolved);
     });
 
     return () => {
       mounted = false;
+      if (callbackSafetyTimer) clearTimeout(callbackSafetyTimer);
       unsubscribe();
     };
   }, [loadAccountState]);

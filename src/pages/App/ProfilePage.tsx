@@ -516,22 +516,22 @@ export function ProfilePage() {
   return (
     <div className="flex flex-col gap-5">
       <section className="cs-surface overflow-hidden rounded-[var(--radius-xl)]">
-        {/* Cover Banner */}
+        {/* Cover Banner (3:1 ratio — recommended 1500 × 500 px) */}
         <div className="relative h-32 w-full overflow-hidden bg-gradient-to-br from-[var(--color-bg-sky)] via-[var(--color-bg-ice)] to-[var(--color-soft-green)] sm:h-44">
           {profile.cover_url && (
             <img
               src={profile.cover_url}
               alt={`${profile.display_name} cover banner`}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-cover object-center"
             />
           )}
         </div>
 
         <div className="px-3.5 pb-3.5 sm:px-5 sm:pb-4">
-          {/* Avatar (fixed position & exact same size) + Compact Action Row */}
-          <div className="relative flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          {/* Avatar (anchored cleanly overlapping bottom-left of banner) + Action Row */}
+          <div className="relative z-10 flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex w-fit shrink-0 flex-col items-center gap-1.5">
-              <div className="-mt-12 w-fit shrink-0 rounded-full bg-[var(--color-bg-surface)] p-1 shadow-[var(--shadow-sm)] sm:-mt-14">
+              <div className="-mt-10 w-fit shrink-0 rounded-full border-4 border-[var(--color-bg-surface)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-sm)] sm:-mt-12">
                 <Avatar
                   name={profile.display_name}
                   src={profile.avatar_url ?? undefined}
