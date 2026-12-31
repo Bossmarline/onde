@@ -34,7 +34,7 @@ import {
   ScrollProgressBar,
 } from '@/components/common';
 import { CreateActionSheet } from '@/components/social/CreateActionSheet';
-import { Avatar, Tooltip } from '@/components/ui';
+import { Avatar, Tooltip, useToast } from '@/components/ui';
 import { BottomDock } from './BottomDock';
 import { cn } from '@/lib/utilities';
 
@@ -44,6 +44,7 @@ import { cn } from '@/lib/utilities';
  */
 export function AppLayout() {
   const { user, profile } = useAuth();
+  const { push } = useToast();
   useActivityTracker(user?.id);
   const { preferences } = usePreferences();
   const { t, locale } = useTranslation();
@@ -104,15 +105,34 @@ export function AppLayout() {
     const unsubNotifications = notificationService.subscribeToNotifications(user.id, () => {
       if (active) {
         void refreshUnreadCounts();
+        push({
+          variant: 'info',
+          title: 'New Notification',
+          description: 'Someone interacted with your post or profile.',
+        });
         void showLocalWebNotification(
           'New Notification — Crowd Solve',
           'Someone interacted with your post or profile.',
           '/notifications',
+          'crowdsolve-notification',
         );
       }
     });
     const unsubInbox = messagingService.subscribeToInbox(user.id, () => {
-      if (active) void refreshUnreadCounts();
+      if (active) {
+        void refreshUnreadCounts();
+        push({
+          variant: 'info',
+          title: 'New Message',
+          description: 'You received a new encrypted message.',
+        });
+        void showLocalWebNotification(
+          'New Message — Crowd Solve',
+          'You received a new message. Tap to open.',
+          '/messages',
+          'crowdsolve-message',
+        );
+      }
     });
 
     const timer = window.setInterval(() => {

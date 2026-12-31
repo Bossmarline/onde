@@ -46,6 +46,7 @@ export async function showLocalWebNotification(
   title: string,
   body: string,
   url = '/notifications',
+  tag = 'crowdsolve-notification',
 ): Promise<boolean> {
   if (!isWebPushEnabled()) return false;
   try {
@@ -56,14 +57,19 @@ export async function showLocalWebNotification(
           body,
           icon: '/icons/icon-192.png',
           badge: '/icons/icon-192.png',
+          tag,
+          renotify: true,
+          silent: false,
+          vibrate: [150, 80, 150],
           data: { url },
-        });
+        } as NotificationOptions);
         return true;
       }
     }
     const n = new Notification(title, {
       body,
       icon: '/icons/icon-192.png',
+      tag,
     });
     n.onclick = () => {
       window.focus();

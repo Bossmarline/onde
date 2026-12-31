@@ -109,6 +109,10 @@ self.addEventListener('push', (event) => {
       body: payload.body,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
+      tag: payload.tag || 'crowdsolve-push',
+      renotify: true,
+      silent: false,
+      vibrate: [150, 80, 150],
       data: { url: payload.url },
     }),
   );
