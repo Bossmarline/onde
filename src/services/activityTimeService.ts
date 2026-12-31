@@ -38,7 +38,7 @@ export const activityTimeService = {
         p_seconds: clamped,
         p_new_session: newSession,
       });
-      if (error) return fail(error.message, 'RPC_ERROR');
+      if (error) return fail('RPC_ERROR', error.message, 400);
       return ok(true);
     } catch (err) {
       return fail(err instanceof Error ? err.message : 'Heartbeat failed.', 'NETWORK_ERROR');
@@ -60,7 +60,7 @@ export const activityTimeService = {
         p_user_id: userId ?? null,
         p_days: days,
       });
-      if (error) return fail(error.message, 'RPC_ERROR');
+      if (error) return fail('RPC_ERROR', error.message, 400);
       return ok((data ?? []).map((r) => ({
         activity_date: r.activity_date,
         duration_seconds: Number(r.duration_seconds) || 0,
@@ -85,7 +85,7 @@ export const activityTimeService = {
           ) => Promise<{ data: AdminUserTimeSummary[] | null; error: { message: string } | null }>;
         }
       ).rpc('admin_list_user_time_totals', { p_days: days });
-      if (error) return fail(error.message, 'RPC_ERROR');
+      if (error) return fail('RPC_ERROR', error.message, 400);
       return ok(
         (data ?? []).map((r) => ({
           user_id: r.user_id,

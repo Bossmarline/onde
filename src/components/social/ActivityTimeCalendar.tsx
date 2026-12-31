@@ -15,10 +15,19 @@ export interface ActivityTimeCalendarProps {
 }
 
 function toIsoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  } catch {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
 }
 
 function getBoxColorClass(seconds: number): string {
@@ -38,7 +47,8 @@ export function ActivityTimeCalendar({
   const [rows, setRows] = useState<DailyActivityRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => toIsoDate(new Date()));
 
   useEffect(() => {
     let active = true;
@@ -52,10 +62,7 @@ export function ActivityTimeCalendar({
         setRows([]);
       } else {
         setRows(res.data);
-        if (res.data.length > 0 && res.data[0]) {
-          const firstDate = res.data[0].activity_date;
-          setSelectedDate((prev) => prev ?? firstDate);
-        }
+        setSelectedDate((prev) => prev ?? res.data[0]?.activity_date ?? toIsoDate(new Date()));
       }
       setLoading(false);
     };
@@ -63,7 +70,7 @@ export function ActivityTimeCalendar({
     return () => {
       active = false;
     };
-  }, [userId, days]);
+  }, [userId, days, reloadTick]);
 
   const { dayCells, byDate, totalSeconds, activeDaysCount, todaySeconds } = useMemo(() => {
     const map = new Map<string, DailyActivityRow>();
@@ -77,8 +84,7 @@ export function ActivityTimeCalendar({
     const todayIso = toIsoDate(now);
     const cells: Array<{ date: string; row: DailyActivityRow | null }> = [];
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - i);
+      const d = new Date(now.getTime() - i * 86_400_000);
       const iso = toIsoDate(d);
       cells.push({ date: iso, row: map.get(iso) ?? null });
     }
@@ -128,7 +134,16 @@ export function ActivityTimeCalendar({
 
       {error && (
         <Alert variant="warning">
-          Activity calendar is waiting for Migration 017 ({error}).
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>Could not load activity calendar: {error}</span>
+            <button
+              type="button"
+              onClick={() => setReloadTick((t) => t + 1)}
+              className="cursor-pointer rounded-full bg-white/80 px-2.5 py-1 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-white"
+            >
+              Retry
+            </button>
+          </div>
         </Alert>
       )}
 
