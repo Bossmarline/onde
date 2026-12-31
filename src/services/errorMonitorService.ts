@@ -172,16 +172,32 @@ export function formatErrorDiagnostic(row: AdminErrorLogRow): string {
   const compStack = typeof row.metadata?.componentStack === 'string' ? row.metadata.componentStack : '';
   const viewport = typeof row.metadata?.viewport === 'string' ? row.metadata.viewport : 'unknown';
   const ua = typeof row.metadata?.userAgent === 'string' ? row.metadata.userAgent : 'unknown';
+  const filename = typeof row.metadata?.filename === 'string' ? row.metadata.filename : '';
+  const lineno = row.metadata?.lineno;
+  const colno = row.metadata?.colno;
+  const online = typeof row.metadata?.online === 'boolean' ? (row.metadata.online ? 'online' : 'offline') : '';
+  const fileLoc = filename
+    ? `${filename}${lineno ? `:${String(lineno)}` : ''}${colno ? `:${String(colno)}` : ''}`
+    : '';
+
   return [
-    `[CrowdSolve Bug Report]`,
-    `Source: ${row.source} | Severity: ${row.severity} | Seen: ${row.occurrence_count}x`,
+    `Please fix this CrowdSolve bug:`,
+    `[CrowdSolve Bug Report #${row.id.slice(0, 8)}]`,
+    `Source: ${row.source} | Severity: ${row.severity} | Seen: ${row.occurrence_count}x | Status: ${row.is_resolved ? 'resolved' : 'open'}`,
     `Route: ${row.route ?? 'unknown'} | User: @${row.username}`,
-    `Viewport: ${viewport} | Browser: ${ua}`,
-    `Last Seen: ${row.last_seen_at}`,
+    `Viewport: ${viewport}${online ? ` (${online})` : ''} | Browser: ${ua}`,
+    `First Seen: ${row.created_at} | Last Seen: ${row.last_seen_at}`,
+    fileLoc ? `Location: ${fileLoc}` : '',
     `Message: ${row.message}`,
     stack ? `Stack:\n${stack}` : '',
     compStack ? `Component Stack:\n${compStack}` : '',
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+export function formatAllErrorsDiagnostic(rows: AdminErrorLogRow[]): string {
+  if (rows.length === 0) return 'No errors to report.';
+  const header = `Please fix these ${rows.length} CrowdSolve bug(s)/crash(es):\n`;
+  return header + '\n---\n' + rows.map((r) => formatErrorDiagnostic(r)).join('\n\n---\n');
 }

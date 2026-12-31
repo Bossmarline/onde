@@ -189,6 +189,7 @@ export {
 export {
   errorMonitorService,
   formatErrorDiagnostic,
+  formatAllErrorsDiagnostic,
   type ErrorSeverity,
   type AdminErrorLogRow,
 } from './errorMonitorService';

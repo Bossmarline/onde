@@ -4,7 +4,11 @@ import {
   Activity,
   BarChart3,
   Bug,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCopy,
   Copy,
   Download,
   ExternalLink,
@@ -29,6 +33,7 @@ import {
   FEATURE_STATUS_META,
   featureRequestService,
   formatErrorDiagnostic,
+  formatAllErrorsDiagnostic,
   getPublicMediaUrl,
   securityService,
   type AdminDashboardStats,
@@ -594,6 +599,8 @@ export function AdminHealthPage() {
   const [health, setHealth] = useState<AdminSystemHealth | null>(null);
   const [errorLogs, setErrorLogs] = useState<AdminErrorLogRow[]>([]);
   const [errorFilter, setErrorFilter] = useState<'open' | 'resolved' | 'all'>('open');
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [logsError, setLogsError] = useState<string | null>(null);
   const [loadingLogs, setLoadingLogs] = useState(true);
@@ -609,8 +616,16 @@ export function AdminHealthPage() {
     if (hRes.ok) setHealth(hRes.data);
     else setError(hRes.error.message);
 
-    if (eRes.ok) setErrorLogs(eRes.data);
-    else setLogsError(eRes.error.message);
+    if (eRes.ok) {
+      setErrorLogs(eRes.data);
+      // Auto-expand the newest bug so the user immediately sees details & copy box
+      const first = eRes.data[0];
+      if (first) {
+        setExpandedIds((prev) => (Object.keys(prev).length === 0 ? { [first.id]: true } : prev));
+      }
+    } else {
+      setLogsError(eRes.error.message);
+    }
     setLoadingLogs(false);
   }, [errorFilter]);
 
@@ -619,12 +634,20 @@ export function AdminHealthPage() {
     return () => window.clearTimeout(t);
   }, [loadAll]);
 
-  const handleCopyDiagnostic = async (row: AdminErrorLogRow) => {
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const copyText = async (key: string, text: string, title: string) => {
     try {
-      await navigator.clipboard.writeText(formatErrorDiagnostic(row));
-      push({ variant: 'success', title: 'Diagnostics copied', description: 'Paste this directly in chat so I can fix the bug fast.' });
+      await navigator.clipboard.writeText(text);
+      setCopiedId(key);
+      push({ variant: 'success', title, description: 'Paste this directly in chat so I can fix the bug fast.' });
+      window.setTimeout(() => {
+        setCopiedId((curr) => (curr === key ? null : curr));
+      }, 2000);
     } catch {
-      push({ variant: 'error', title: 'Copy failed' });
+      push({ variant: 'error', title: 'Copy failed', description: 'Select the text inside the clipboard box and copy manually.' });
     }
   };
 
@@ -672,10 +695,38 @@ export function AdminHealthPage() {
       {/* Automatic Bug & Runtime Error Monitor */}
       <div className="mt-2 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--color-text-primary)]">
-            <Bug className="h-4.5 w-4.5 text-rose-600" /> Captured App Errors &amp; Crashes
-          </h2>
-          <div className="flex gap-1.5">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-bold text-[var(--color-text-primary)]">
+              <Bug className="h-4.5 w-4.5 text-rose-600" /> Captured App Errors &amp; Crashes
+            </h2>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              Tap any error to open full details and copy the ready-to-paste fix box.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {errorLogs.length > 0 && (
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() =>
+                  void copyText(
+                    'all',
+                    formatAllErrorsDiagnostic(errorLogs),
+                    `Copied ${errorLogs.length} bug report(s)`,
+                  )
+                }
+              >
+                {copiedId === 'all' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> Copied All
+                  </>
+                ) : (
+                  <>
+                    <ClipboardCopy className="h-3.5 w-3.5" /> Copy All ({errorLogs.length})
+                  </>
+                )}
+              </Button>
+            )}
             {(['open', 'resolved', 'all'] as const).map((f) => (
               <Button
                 key={f}
@@ -700,38 +751,203 @@ export function AdminHealthPage() {
             description="Any uncaught runtime errors, promise rejections, or React crashes are captured automatically here."
           />
         ) : (
-          <div className="flex flex-col gap-2.5">
-            {errorLogs.map((row) => (
-              <Card key={row.id} padding="md" className="flex flex-col gap-2 rounded-2xl">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge tone={row.is_resolved ? 'success' : row.severity === 'critical' ? 'rose' : 'amber'}>
-                      {row.is_resolved ? 'resolved' : row.severity}
-                    </Badge>
-                    <Badge tone="neutral">{row.source}</Badge>
-                    {row.occurrence_count > 1 && <Badge tone="rose">{row.occurrence_count}× seen</Badge>}
-                    {row.route && <code className="rounded bg-[var(--color-bg-ice)] px-1.5 py-0.5 text-[11px]">{row.route}</code>}
-                  </div>
-                  <span className="text-[11px] text-[var(--color-text-muted)]">
-                    @{row.username} • {formatRelativeTime(row.last_seen_at)}
-                  </span>
-                </div>
-                <p className="break-words font-mono text-xs text-[var(--color-text-primary)]">{row.message}</p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <Button size="sm" variant="secondary" onClick={() => void handleCopyDiagnostic(row)}>
-                    <Copy className="h-3.5 w-3.5" /> Copy Diagnostics
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={row.is_resolved ? 'secondary' : 'solve'}
-                    onClick={() => void handleToggleResolve(row)}
+          <div className="flex flex-col gap-3">
+            {errorLogs.map((row) => {
+              const isExpanded = Boolean(expandedIds[row.id]);
+              const diagnosticText = formatErrorDiagnostic(row);
+              const stack = typeof row.metadata?.stack === 'string' ? row.metadata.stack : '';
+              const compStack = typeof row.metadata?.componentStack === 'string' ? row.metadata.componentStack : '';
+              const viewport = typeof row.metadata?.viewport === 'string' ? row.metadata.viewport : 'unknown';
+              const ua = typeof row.metadata?.userAgent === 'string' ? row.metadata.userAgent : 'unknown';
+              const filename = typeof row.metadata?.filename === 'string' ? row.metadata.filename : '';
+              const lineno = row.metadata?.lineno;
+              const colno = row.metadata?.colno;
+
+              return (
+                <Card key={row.id} padding="md" className="flex flex-col gap-2.5 rounded-2xl">
+                  <button
+                    type="button"
+                    onClick={() => toggleExpand(row.id)}
+                    aria-expanded={isExpanded}
+                    className="flex w-full cursor-pointer flex-col gap-2 text-left"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    {row.is_resolved ? 'Reopen' : 'Mark Resolved'}
-                  </Button>
-                </div>
-              </Card>
-            ))}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone={row.is_resolved ? 'success' : row.severity === 'critical' ? 'rose' : 'amber'}>
+                          {row.is_resolved ? 'resolved' : row.severity}
+                        </Badge>
+                        <Badge tone="neutral">{row.source}</Badge>
+                        {row.occurrence_count > 1 && <Badge tone="rose">{row.occurrence_count}× seen</Badge>}
+                        {row.route && (
+                          <code className="rounded bg-[var(--color-bg-ice)] px-1.5 py-0.5 text-[11px]">
+                            {row.route}
+                          </code>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]">
+                        @{row.username} • {formatRelativeTime(row.last_seen_at)}
+                        {isExpanded ? (
+                          <ChevronUp className="h-4 w-4 text-[var(--color-text-secondary)]" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 text-[var(--color-text-secondary)]" />
+                        )}
+                      </span>
+                    </div>
+                    <p
+                      className={
+                        isExpanded
+                          ? 'break-words font-mono text-xs font-semibold text-[var(--color-text-primary)]'
+                          : 'line-clamp-2 break-words font-mono text-xs text-[var(--color-text-primary)]'
+                      }
+                    >
+                      {row.message}
+                    </p>
+                  </button>
+
+                  {isExpanded && (
+                    <div className="flex flex-col gap-3 border-t border-[var(--color-border-subtle)] pt-3">
+                      {/* Full Error Breakdown */}
+                      <div className="grid grid-cols-1 gap-2 rounded-xl bg-[var(--color-bg-canvas)] p-3 text-xs sm:grid-cols-2">
+                        <div>
+                          <span className="font-semibold text-[var(--color-text-muted)]">Bug ID: </span>
+                          <code className="text-[var(--color-text-primary)]">{row.id.slice(0, 8)}</code>
+                        </div>
+                        <div>
+                          <span className="font-semibold text-[var(--color-text-muted)]">Page / Route: </span>
+                          <code className="text-[var(--color-text-primary)]">{row.route ?? 'unknown'}</code>
+                        </div>
+                        <div>
+                          <span className="font-semibold text-[var(--color-text-muted)]">First Seen: </span>
+                          <span className="text-[var(--color-text-primary)]">{new Date(row.created_at).toLocaleString()}</span>
+                        </div>
+                        <div>
+                          <span className="font-semibold text-[var(--color-text-muted)]">Last Seen: </span>
+                          <span className="text-[var(--color-text-primary)]">{new Date(row.last_seen_at).toLocaleString()}</span>
+                        </div>
+                        <div>
+                          <span className="font-semibold text-[var(--color-text-muted)]">Device / Viewport: </span>
+                          <span className="text-[var(--color-text-primary)]">{viewport}</span>
+                        </div>
+                        <div>
+                          <span className="font-semibold text-[var(--color-text-muted)]">Reported By: </span>
+                          <span className="text-[var(--color-text-primary)]">@{row.username}</span>
+                        </div>
+                        {filename && (
+                          <div className="sm:col-span-2">
+                            <span className="font-semibold text-[var(--color-text-muted)]">File Location: </span>
+                            <code className="break-all text-[var(--color-text-primary)]">
+                              {filename}
+                              {lineno ? `:${String(lineno)}` : ''}
+                              {colno ? `:${String(colno)}` : ''}
+                            </code>
+                          </div>
+                        )}
+                        <div className="sm:col-span-2">
+                          <span className="font-semibold text-[var(--color-text-muted)]">Browser: </span>
+                          <span className="break-all text-[var(--color-text-secondary)]">{ua}</span>
+                        </div>
+                      </div>
+
+                      {stack && (
+                        <div>
+                          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                            Stack Trace
+                          </p>
+                          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--color-border-subtle)] bg-slate-950 p-3 font-mono text-[11px] text-slate-100">
+                            {stack}
+                          </pre>
+                        </div>
+                      )}
+
+                      {compStack && (
+                        <div>
+                          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                            Component Stack
+                          </p>
+                          <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--color-border-subtle)] bg-slate-900 p-3 font-mono text-[11px] text-slate-200">
+                            {compStack}
+                          </pre>
+                        </div>
+                      )}
+
+                      {/* Separate Ready-to-Copy Clipboard Fix Prompt Box */}
+                      <div className="rounded-xl border border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)]/50 p-3">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold text-[var(--color-text-primary)]">
+                              Ready-to-Copy Clipboard Box
+                            </p>
+                            <p className="text-[11px] text-[var(--color-text-secondary)]">
+                              Yeh box copy karke chat mein paste kar dein — isse main turant error fix kar dunga.
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => void copyText(row.id, diagnosticText, 'Clipboard box copied')}
+                          >
+                            {copiedId === row.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" /> Copied!
+                              </>
+                            ) : (
+                              <>
+                                <ClipboardCopy className="h-3.5 w-3.5" /> Copy Error Text
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                        <textarea
+                          readOnly
+                          value={diagnosticText}
+                          rows={7}
+                          aria-label="Ready-to-copy bug diagnostic text"
+                          onFocus={(e) => e.currentTarget.select()}
+                          className="w-full resize-y rounded-lg border border-[var(--color-border-subtle)] bg-white p-2.5 font-mono text-[11px] leading-relaxed text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2 pt-0.5">
+                    <Button size="sm" variant="secondary" onClick={() => toggleExpand(row.id)}>
+                      {isExpanded ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" /> Hide Details
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" /> Open Error Details
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void copyText(row.id, diagnosticText, 'Diagnostics copied')}
+                    >
+                      {copiedId === row.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" /> Copy Diagnostics
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={row.is_resolved ? 'secondary' : 'solve'}
+                      onClick={() => void handleToggleResolve(row)}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {row.is_resolved ? 'Reopen' : 'Mark Resolved'}
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>
