@@ -209,46 +209,72 @@ export function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border-subtle)]">
-                {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-[var(--color-bg-ice)]/50">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar name={u.display_name} src={u.avatar_url ?? undefined} size="sm" />
-                        <div className="min-w-0">
-                          <p className="flex items-center gap-1 font-semibold text-[var(--color-text-primary)]">
-                            <span className="truncate">{u.display_name}</span>
-                            {u.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
-                          </p>
-                          <p className="truncate text-xs text-[var(--color-text-muted)]">
-                            @{u.username} • {u.role}
-                          </p>
+                {users.map((u) => {
+                  const lastSeenMs = u.last_seen_at ? Date.parse(u.last_seen_at) : NaN;
+                  const isOnline =
+                    Number.isFinite(lastSeenMs) && Date.now() - lastSeenMs <= 5 * 60 * 1000;
+                  return (
+                    <tr key={u.id} className="hover:bg-[var(--color-bg-ice)]/50">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <Avatar
+                            name={u.display_name}
+                            src={u.avatar_url ?? undefined}
+                            size="sm"
+                            online={isOnline ? true : undefined}
+                          />
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-1 font-semibold text-[var(--color-text-primary)]">
+                              <span className="truncate">{u.display_name}</span>
+                              {u.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
+                            </p>
+                            <p className="truncate text-xs text-[var(--color-text-muted)]">
+                              @{u.username} • {u.role}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3">
-                      <Badge
-                        tone={
-                          u.account_status === 'banned' || u.account_status === 'deleted'
-                            ? 'rose'
-                            : u.is_suspended || u.account_status === 'suspended'
-                              ? 'amber'
-                              : 'success'
-                        }
-                      >
-                        {u.account_status}
-                      </Badge>
-                      {u.warn_count > 0 && (
-                        <span className="ml-1.5 text-[11px] font-medium text-amber-600">
-                          {u.warn_count}w
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-xs text-[var(--color-text-secondary)]">
-                      {u.posts_count}p • {u.solutions_count}s • {u.comments_count}c
-                    </td>
-                    <td className="px-3 py-3 font-semibold tabular-nums text-[var(--color-accent-blue)]">
-                      {u.reputation}
-                    </td>
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            tone={
+                              u.account_status === 'banned' || u.account_status === 'deleted'
+                                ? 'rose'
+                                : u.is_suspended || u.account_status === 'suspended'
+                                  ? 'amber'
+                                  : 'success'
+                            }
+                          >
+                            {u.account_status}
+                          </Badge>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                              isOnline
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            {isOnline ? 'Online' : 'Offline'}
+                          </span>
+                          {u.warn_count > 0 && (
+                            <span className="text-[11px] font-medium text-amber-600">
+                              {u.warn_count}w
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-xs text-[var(--color-text-secondary)]">
+                        {u.posts_count}p • {u.solutions_count}s • {u.comments_count}c
+                      </td>
+                      <td className="px-3 py-3 font-semibold tabular-nums text-[var(--color-accent-blue)]">
+                        {u.reputation}
+                      </td>
                     <td className="px-3 py-3 text-xs text-[var(--color-text-muted)]">
                       {formatRelativeTime(u.created_at)}
                     </td>
@@ -258,7 +284,8 @@ export function AdminUsersPage() {
                       </Button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
