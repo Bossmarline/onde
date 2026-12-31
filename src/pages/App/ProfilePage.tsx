@@ -531,13 +531,13 @@ export function ProfilePage() {
           {/* Avatar (bigger, positioned slightly lower so banner is clearly visible) + Action Row */}
           <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex w-fit shrink-0 flex-col items-center gap-1.5">
-              <div className="-mt-8 w-fit shrink-0 rounded-full border-4 border-[var(--color-bg-surface)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-sm)] sm:-mt-10">
+              <div className="-mt-10 w-fit shrink-0 rounded-full border-4 border-[var(--color-bg-surface)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-sm)] sm:-mt-12">
                 <Avatar
                   name={profile.display_name}
                   src={profile.avatar_url ?? undefined}
                   size="xl"
                   online={showOnlineDot ? true : undefined}
-                  className="h-24 w-24 sm:h-28 sm:w-28"
+                  className="h-28 w-28 sm:h-32 sm:w-32"
                 />
               </div>
               <span

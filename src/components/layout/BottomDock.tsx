@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Compass, Home, Layers, MessageSquare, Plus, User } from 'lucide-react';
 import { ROUTES } from '@/constants';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from '@/lib/i18n';
-import { LIQUID_SPRING, MotionBadge } from '@/components/common/MotionPrimitives';
+import { LIQUID_SPRING } from '@/components/common/MotionPrimitives';
 import { CreateActionSheet } from '@/components/social/CreateActionSheet';
 import { cn } from '@/lib/utilities';
 
@@ -24,6 +24,8 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
   const { user, profile } = useAuth();
   const { t, locale } = useTranslation();
   const [createOpen, setCreateOpen] = useState(false);
+  const [showMsgBubble, setShowMsgBubble] = useState(false);
+  const prevUnreadRef = useRef(0);
 
   const homeActive = pathname === '/' || pathname === ROUTES.HOME;
   const exploreActive =
@@ -46,6 +48,22 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
     (!user && pathname === ROUTES.LOGIN);
 
   const safeUnreadMessages = Number.isFinite(unreadMessages) ? Math.max(0, unreadMessages) : 0;
+
+  useEffect(() => {
+    const prev = prevUnreadRef.current;
+    prevUnreadRef.current = safeUnreadMessages;
+    if (!user || safeUnreadMessages <= 0) {
+      setShowMsgBubble(false);
+      return;
+    }
+    if (safeUnreadMessages > prev) {
+      setShowMsgBubble(true);
+      const timer = window.setTimeout(() => {
+        setShowMsgBubble(false);
+      }, 5000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [safeUnreadMessages, user]);
 
   const itemBase =
     'relative flex h-[52px] min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-full px-0.5 text-[9.5px] font-semibold leading-none transition-colors min-[380px]:px-1 min-[380px]:text-[10px]';
@@ -162,6 +180,23 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
               />
             )}
             <span className="relative z-10 inline-flex">
+              <AnimatePresence>
+                {user && safeUnreadMessages > 0 && showMsgBubble && (
+                  <motion.span
+                    key="msg-unread-bubble"
+                    initial={{ opacity: 0, y: 6, scale: 0.85 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.85 }}
+                    transition={LIQUID_SPRING}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold leading-none text-white shadow-md"
+                  >
+                    {safeUnreadMessages > 99 ? '99+' : safeUnreadMessages}{' '}
+                    {safeUnreadMessages === 1 ? 'message' : 'messages'}
+                    <span className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-rose-600" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
               <MessageSquare
                 className="h-[20px] w-[20px] shrink-0"
                 strokeWidth={messagesActive ? 2.2 : 1.85}
@@ -169,11 +204,9 @@ export function BottomDock({ unreadMessages = 0 }: BottomDockProps) {
                 aria-hidden="true"
               />
               {user && safeUnreadMessages > 0 && (
-                <MotionBadge
-                  count={safeUnreadMessages}
-                  tone="blue"
-                  size="sm"
-                  className="absolute -right-2.5 -top-1.5"
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white"
                 />
               )}
             </span>
