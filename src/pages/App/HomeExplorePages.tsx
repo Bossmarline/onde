@@ -150,7 +150,7 @@ export function HomePage() {
   const { user } = useAuth();
   const { push } = useToast();
 
-  const [feedMode, setFeedMode] = useState<FeedMode>('for_you');
+  const [feedMode, setFeedMode] = useState<FeedMode>('latest');
   const [categories, setCategories] = useState<PersonalizedCategory[]>([]);
   const [activeCategorySlug, setActiveCategorySlug] = useState<string | null>(null);
 
