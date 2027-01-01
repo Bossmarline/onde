@@ -237,6 +237,33 @@ export function rankFeedCandidates<T extends RankableCandidate>(
   return scored;
 }
 
+/**
+ * Mixes a chronologically sorted (newest-first) batch so the top 2 newest posts
+ * always stay at the very top, then interleaves 2 newer posts with 1 older post.
+ * Scales cleanly for 100+ posts without hiding older discussions.
+ */
+export function mixLatestWithOlderPosts<T extends { created_at: string }>(items: T[]): T[] {
+  if (items.length <= 3) return items;
+  const sorted = [...items].sort(
+    (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
+  );
+  const topPinned = sorted.slice(0, 2);
+  const rest = sorted.slice(2);
+  const mid = Math.ceil(rest.length / 2);
+  const newerPool = rest.slice(0, mid);
+  const olderPool = rest.slice(mid);
+
+  const mixed: T[] = [...topPinned];
+  let nIdx = 0;
+  let oIdx = 0;
+  while (nIdx < newerPool.length || oIdx < olderPool.length) {
+    if (nIdx < newerPool.length) mixed.push(newerPool[nIdx++]!);
+    if (nIdx < newerPool.length) mixed.push(newerPool[nIdx++]!);
+    if (oIdx < olderPool.length) mixed.push(olderPool[oIdx++]!);
+  }
+  return mixed;
+}
+
 function normalizeFeedRow(row: FeedItem): FeedItem {
   const isAnon = Boolean(row.is_anonymous);
   const hideAuthor = isAnon && (!row.author_id || row.author_username === 'anonymous');
@@ -342,7 +369,8 @@ export const recommendationService = {
           }
         }
       }
-      return ok(normalized);
+      const finalItems = mode === 'latest' ? mixLatestWithOlderPosts(normalized) : normalized;
+      return ok(finalItems);
     }
 
     // 2. Fallback to get_feed (Migration 006)
