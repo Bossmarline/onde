@@ -119,20 +119,7 @@ export function AppLayout() {
       }
     });
     const unsubInbox = messagingService.subscribeToInbox(user.id, () => {
-      if (active) {
-        void refreshUnreadCounts();
-        push({
-          variant: 'info',
-          title: 'New Message',
-          description: 'You received a new encrypted message.',
-        });
-        void showLocalWebNotification(
-          'New Message — Crowd Solve',
-          'You received a new message. Tap to open.',
-          '/messages',
-          'crowdsolve-message',
-        );
-      }
+      if (active) void refreshUnreadCounts();
     });
 
     const timer = window.setInterval(() => {
