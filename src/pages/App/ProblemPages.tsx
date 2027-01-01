@@ -521,6 +521,9 @@ export function CreateProblemPage() {
   const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string }>>([]);
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [categoryId, setCategoryId] = useState('');
+  const [showCustomCategory, setShowCustomCategory] = useState(false);
+  const [customCategory, setCustomCategory] = useState('');
+  const [articleAuthorName, setArticleAuthorName] = useState('');
   const [communityId, setCommunityId] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [visibility, setVisibility] = useState<ProblemVisibilityDb>('public');
@@ -803,9 +806,16 @@ export function CreateProblemPage() {
     const derivedType: ManagedPostType =
       enablePoll && pollQuestion.trim() ? 'poll' : selectedPostType;
 
+    const cleanAuthor = articleAuthorName.trim();
+    const rawDesc = description.trim() || 'Draft in progress...';
+    const finalDescription =
+      derivedType === 'article' && cleanAuthor && !rawDesc.includes(`Author: ${cleanAuthor}`)
+        ? `Author: ${cleanAuthor}\n\n${rawDesc}`
+        : rawDesc;
+
     const payload = {
       title: title.trim(),
-      description: description.trim() || 'Draft in progress...',
+      description: finalDescription,
       categoryId,
       communityId: communityId || null,
       status: targetStatus,
@@ -831,9 +841,18 @@ export function CreateProblemPage() {
     const problemId = result.data.id;
     setDraftId(problemId);
 
-    // Attach parsed #hashtags / tags
-    if (parsedTags.length > 0) {
-      await tagService.attachTags(problemId, parsedTags);
+    // Attach parsed #hashtags / tags plus any custom category entered by the user
+    const customSlug = customCategory
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 32);
+    const finalTags = customSlug && !parsedTags.includes(customSlug)
+      ? [customSlug, ...parsedTags].slice(0, 8)
+      : parsedTags;
+    if (finalTags.length > 0) {
+      await tagService.attachTags(problemId, finalTags);
     }
 
     // Upload real compressed images to post-media bucket
@@ -1191,22 +1210,54 @@ export function CreateProblemPage() {
                 </div>
               )}
 
-              <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)]">
-                Category
-                <select
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  required
-                  className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+              <div className="flex flex-col gap-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)]">
+                  Category
+                  <select
+                    value={categoryId}
+                    onChange={(e) => setCategoryId(e.target.value)}
+                    required
+                    className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+                  >
+                    {categories.length === 0 && <option value="">Loading categories...</option>}
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.slug === 'programming' ? 'Coding (Programming)' : c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCustomCategory((prev) => !prev)}
+                  className="w-fit cursor-pointer text-xs font-semibold text-[var(--color-accent-blue)] hover:underline"
                 >
-                  {categories.length === 0 && <option value="">Loading categories...</option>}
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.slug === 'programming' ? 'Coding (Programming)' : c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  {showCustomCategory ? 'Hide custom category' : '+ Write custom category'}
+                </button>
+
+                {showCustomCategory && (
+                  <Input
+                    label="Custom Category Name"
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value)}
+                    placeholder="e.g. Robotics, Local Civic Issue, Farming..."
+                    maxLength={40}
+                    hint="Saved automatically as a topic tag on your post."
+                  />
+                )}
+              </div>
+
+              {selectedPostType === 'article' && (
+                <Input
+                  label="Author Name (optional)"
+                  value={articleAuthorName}
+                  onChange={(e) => setArticleAuthorName(e.target.value)}
+                  placeholder="e.g. Dr. A. P. J. Abdul Kalam or your name"
+                  maxLength={100}
+                  hint="Displayed at the top of your article or research paper."
+                />
+              )}
 
               <Textarea
                 label="Description"
