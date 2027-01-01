@@ -665,20 +665,20 @@ export function NotificationsPage() {
               <div
                 key={n.id}
                 className={cn(
-                  'flex items-start gap-3 rounded-[var(--radius-lg)] border p-3.5 transition-colors',
+                  'group flex items-center gap-3 rounded-2xl border px-3.5 py-3 transition-all duration-150',
                   n.is_read
-                    ? 'border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)]'
-                    : 'border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)]',
+                    ? 'border-[var(--color-border-subtle)] bg-white hover:border-[var(--color-border-default)] hover:bg-[var(--color-bg-canvas)]'
+                    : 'border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)]/70 shadow-[var(--shadow-xs)] hover:bg-[var(--color-accent-blue-soft)]',
                   isSelected && 'ring-2 ring-[var(--color-accent-blue)]/40',
                 )}
               >
-                <label className="mt-2.5 inline-flex shrink-0 cursor-pointer items-center justify-center">
+                <label className="inline-flex shrink-0 cursor-pointer items-center justify-center">
                   <input
                     type="checkbox"
                     checked={isSelected}
                     onChange={() => toggleSelectOne(n.id)}
                     aria-label={`Select notification: ${n.title}`}
-                    className="h-4 w-4 accent-[var(--color-accent-blue)]"
+                    className="h-4 w-4 rounded accent-[var(--color-accent-blue)]"
                   />
                 </label>
 
@@ -687,23 +687,36 @@ export function NotificationsPage() {
                   onClick={() => void handleClickRow(n)}
                   className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-left"
                 >
-                  <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] shadow-[var(--shadow-xs)]">
+                  <span className="relative mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--color-border-subtle)] bg-white shadow-[var(--shadow-xs)]">
                     {notifIcon(n.type)}
+                    {!n.is_read && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--color-accent-blue)] ring-2 ring-white"
+                      />
+                    )}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                      <span className="truncate text-sm font-semibold text-[var(--color-text-primary)]">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span
+                        className={cn(
+                          'truncate text-[13.5px] leading-snug',
+                          n.is_read
+                            ? 'font-medium text-[var(--color-text-primary)]'
+                            : 'font-bold text-[var(--color-text-primary)]',
+                        )}
+                      >
                         {n.title}
                       </span>
                       <time
                         dateTime={n.created_at}
                         title={localizedDate}
-                        className="shrink-0 text-[11px] text-[var(--color-text-muted)]"
+                        className="shrink-0 text-[11px] font-medium text-[var(--color-text-muted)]"
                       >
-                        {formatRelativeTime(n.created_at)} · {localizedDate}
+                        {formatRelativeTime(n.created_at)}
                       </time>
                     </span>
-                    <span className="mt-0.5 block line-clamp-2 text-xs text-[var(--color-text-secondary)]">
+                    <span className="mt-0.5 block line-clamp-2 text-[12.5px] leading-relaxed text-[var(--color-text-secondary)]">
                       {n.message}
                     </span>
                   </span>

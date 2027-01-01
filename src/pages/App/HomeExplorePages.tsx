@@ -41,6 +41,7 @@ import {
 } from '@/services';
 import type { ProblemSearchSort, SearchProblemResult } from '@/services/searchService';
 import { useAuth } from '@/hooks/useAuth';
+import { getSupabaseClient } from '@/lib/supabase';
 import { LiveFeedCard } from '@/components/domain';
 import { PullToRefresh } from '@/components/common';
 import {
@@ -211,6 +212,47 @@ export function HomePage() {
     const res = await engagementService.listRecentlyViewed(8);
     if (res.ok) setRecentlyViewed(res.data);
   }, [user]);
+
+  const [homeBanners, setHomeBanners] = useState<
+    Array<{ id: string; title: string; message: string; tone: string; is_pinned?: boolean }>
+  >([]);
+  const [dismissedBannerIds, setDismissedBannerIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    let active = true;
+    const client = getSupabaseClient();
+    if (!client) return;
+    void (async () => {
+      try {
+        const { data, error } = await (
+          client as unknown as {
+            from: (t: string) => {
+              select: (cols: string) => {
+                order: (col: string, opts?: { ascending?: boolean }) => {
+                  limit: (n: number) => Promise<{
+                    data: Array<{ id: string; title: string; message: string; tone: string; is_pinned?: boolean }> | null;
+                    error: unknown;
+                  }>;
+                };
+              };
+            };
+          }
+        )
+          .from('homepage_banners')
+          .select('id, title, message, tone, is_pinned')
+          .order('created_at', { ascending: false })
+          .limit(5);
+        if (active && !error && data) {
+          setHomeBanners(data);
+        }
+      } catch {
+        // Ignore if table is unavailable
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fetchFeedPage = useCallback(
     async (mode: FeedMode, slug: string | null, append: boolean) => {
@@ -457,9 +499,54 @@ export function HomePage() {
   const isPopularSolutionsMode = feedMode === 'popular_solutions';
   const activeCount = isPopularSolutionsMode ? popularSolutions.length : items.length;
 
+  const visibleBanners = homeBanners.filter((b) => !dismissedBannerIds.has(b.id));
+
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
       <div className="flex min-w-0 max-w-full flex-col gap-4 sm:gap-5">
+        {/* Admin-managed Homepage Announcement Banners */}
+        {visibleBanners.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {visibleBanners.map((b) => {
+              const toneClass =
+                b.tone === 'warning'
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : b.tone === 'success'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-[var(--color-accent-blue-border)] bg-[var(--color-accent-blue-soft)] text-[var(--color-text-primary)]';
+              return (
+                <div
+                  key={b.id}
+                  role="status"
+                  className={cn(
+                    'flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 shadow-[var(--shadow-xs)]',
+                    toneClass,
+                  )}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold leading-snug">{b.title}</p>
+                    <p className="mt-0.5 text-xs opacity-90">{b.message}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss banner"
+                    onClick={() =>
+                      setDismissedBannerIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(b.id);
+                        return next;
+                      })
+                    }
+                    className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-70 transition hover:bg-black/5 hover:opacity-100"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* 1. Dynamic Interest Category Pill Rail */}
         <InterestCategoryRail
           categories={categories}

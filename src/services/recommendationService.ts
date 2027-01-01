@@ -311,7 +311,38 @@ export const recommendationService = {
     });
 
     if (!v2.error) {
-      return ok((v2.data ?? []).map(normalizeFeedRow));
+      const normalized = (v2.data ?? []).map(normalizeFeedRow);
+      if (normalized.length > 0) {
+        const missingLinksIds = normalized
+          .filter((item) => !item.links || item.links.length === 0)
+          .map((item) => item.id);
+        if (missingLinksIds.length > 0) {
+          try {
+            const { data: linkRows } = await client
+              .from('problems')
+              .select('id, links')
+              .in('id', missingLinksIds);
+            if (linkRows && linkRows.length > 0) {
+              const linkMap = new Map<string, Array<{ url: string; label?: string }>>();
+              for (const r of linkRows) {
+                if (Array.isArray(r.links) && r.links.length > 0) {
+                  linkMap.set(r.id, r.links as Array<{ url: string; label?: string }>);
+                }
+              }
+              if (linkMap.size > 0) {
+                return ok(
+                  normalized.map((item) =>
+                    linkMap.has(item.id) ? { ...item, links: linkMap.get(item.id) } : item,
+                  ),
+                );
+              }
+            }
+          } catch {
+            // graceful fallback to RPC rows
+          }
+        }
+      }
+      return ok(normalized);
     }
 
     // 2. Fallback to get_feed (Migration 006)
