@@ -1,0 +1,57 @@
+# Crowd Solve — robots.txt
+# Allow search engines (including Googlebot) to crawl public pages
+# while keeping sensitive, private, and admin routes out of search results.
+
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /help
+Allow: /faq
+Allow: /guidelines
+Allow: /privacy
+Allow: /terms
+Allow: /categories
+Allow: /explore
+Allow: /stream
+Allow: /problems
+
+# Block sensitive / private / account / admin routes
+Disallow: /admin
+Disallow: /admin/
+Disallow: /messages
+Disallow: /messages/
+Disallow: /settings
+Disallow: /settings/
+Disallow: /notifications
+Disallow: /notifications/
+Disallow: /account
+Disallow: /account/
+Disallow: /profile/*/account
+Disallow: /drafts
+Disallow: /drafts/
+Disallow: /saved
+Disallow: /saved/
+Disallow: /reports
+Disallow: /reports/
+Disallow: /my-reports
+Disallow: /api/
+Disallow: /reset-password
+Disallow: /forgot-password
+Disallow: /unauthorized
+
+# Explicit Googlebot rule (same safe boundaries)
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /messages
+Disallow: /settings
+Disallow: /notifications
+Disallow: /profile/*/account
+Disallow: /drafts
+Disallow: /saved
+Disallow: /reports
+Disallow: /my-reports
+Disallow: /api/
+
+Sitemap: https://crowdsolve-alpha.vercel.app/sitemap.xml

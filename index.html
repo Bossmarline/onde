@@ -2,21 +2,101 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Mobile-first responsive structure -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta
-      name="description"
-      content="Crowd Solve is a next-generation community platform for publishing real-world problems, comparing solutions, and collaborating in the open."
-    />
-    <meta name="theme-color" content="#1D6BFF" />
+    <meta name="HandheldFriendly" content="true" />
+    <meta name="MobileOptimized" content="360" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="theme-color" content="#1D6BFF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F172A" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="CrowdSolve" />
+
+    <!-- Primary SEO Meta Tags -->
+    <title>Crowd Solve — Don't Just Scroll. Solve Something.</title>
+    <meta
+      name="description"
+      content="Crowd Solve is a free community-powered problem-solving platform where people ask questions, post real-world problems, share research articles, run polls, and exchange useful knowledge."
+    />
+    <meta
+      name="keywords"
+      content="Crowd Solve, CrowdSolve, problem solving community, Q&A platform, India tech community, share solutions, polls, research articles, open collaboration"
+    />
+    <meta name="author" content="Crowd Solve" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://crowdsolve-alpha.vercel.app/" />
+    <link rel="alternate" hreflang="en" href="https://crowdsolve-alpha.vercel.app/" />
+    <link rel="alternate" hreflang="hi-IN" href="https://crowdsolve-alpha.vercel.app/" />
+    <link rel="alternate" hreflang="x-default" href="https://crowdsolve-alpha.vercel.app/" />
+
+    <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Crowd Solve" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:url" content="https://crowdsolve-alpha.vercel.app/" />
+    <meta property="og:title" content="Crowd Solve — Don't Just Scroll. Solve Something." />
+    <meta
+      property="og:description"
+      content="Publish real-world problems, ask questions, share research articles, vote in polls, and collaborate with problem solvers across India and the world."
+    />
+    <meta property="og:image" content="https://crowdsolve-alpha.vercel.app/icons/icon-512.png" />
+    <meta property="og:image:alt" content="Crowd Solve — Community Problem Solving Platform" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Crowd Solve — Don't Just Scroll. Solve Something." />
+    <meta
+      name="twitter:description"
+      content="A free community-powered platform to ask questions, post problems, share articles, create polls, and solve real challenges together."
+    />
+    <meta name="twitter:image" content="https://crowdsolve-alpha.vercel.app/icons/icon-512.png" />
+
+    <!-- PWA & Icons -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-    <title>Crowd Solve — Solve Together • Grow Together</title>
+
+    <!-- Structured Data (JSON-LD) for Google Rich Results -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "Crowd Solve",
+            "url": "https://crowdsolve-alpha.vercel.app/",
+            "logo": "https://crowdsolve-alpha.vercel.app/icons/icon-512.png",
+            "description": "Free community-powered problem-solving and knowledge-sharing platform."
+          },
+          {
+            "@type": "WebSite",
+            "name": "Crowd Solve",
+            "url": "https://crowdsolve-alpha.vercel.app/",
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://crowdsolve-alpha.vercel.app/search?q={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "name": "Crowd Solve",
+            "url": "https://crowdsolve-alpha.vercel.app/",
+            "applicationCategory": "SocialNetworkingApplication",
+            "operatingSystem": "Any",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "INR"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
