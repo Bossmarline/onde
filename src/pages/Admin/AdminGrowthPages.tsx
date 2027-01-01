@@ -155,7 +155,22 @@ export function AdminHomepagePage() {
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    const res = await adminService.createBanner({ title, message, tone, is_pinned: true });
+    const cleanTitle = title.trim();
+    const cleanMessage = message.trim();
+    if (cleanTitle.length < 2 || cleanTitle.length > 160) {
+      push({ variant: 'error', title: 'Invalid title', description: 'Title must be between 2 and 160 characters.' });
+      return;
+    }
+    if (cleanMessage.length < 2 || cleanMessage.length > 500) {
+      push({ variant: 'error', title: 'Invalid message', description: 'Message must be between 2 and 500 characters.' });
+      return;
+    }
+    const res = await adminService.createBanner({
+      title: cleanTitle,
+      message: cleanMessage,
+      tone,
+      is_pinned: true,
+    });
     if (!res.ok) {
       push({ variant: 'error', title: 'Failed', description: res.error.message });
       return;
@@ -175,7 +190,14 @@ export function AdminHomepagePage() {
       <Card padding="md" className="rounded-2xl">
         <form onSubmit={(e) => void handleCreate(e)} className="flex flex-col gap-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Banner title" required />
+            <Input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Banner title (2–160 chars)"
+              minLength={2}
+              maxLength={160}
+              required
+            />
             <select
               value={tone}
               onChange={(e) => setTone(e.target.value)}
@@ -187,7 +209,20 @@ export function AdminHomepagePage() {
             </select>
             <Button type="submit">Publish Banner</Button>
           </div>
-          <Textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Announcement message..." rows={2} required />
+          <div className="flex flex-col gap-1">
+            <Textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Announcement message (2–500 characters)..."
+              rows={3}
+              minLength={2}
+              maxLength={500}
+              required
+            />
+            <p className="text-right text-[11px] text-[var(--color-text-muted)]">
+              {message.trim().length} / 500 characters
+            </p>
+          </div>
         </form>
       </Card>
 
