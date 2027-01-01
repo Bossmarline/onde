@@ -54,4 +54,4 @@ Disallow: /reports
 Disallow: /my-reports
 Disallow: /api/
 
-Sitemap: https://crowdsolve-alpha.vercel.app/sitemap.xml
+Sitemap: https://crowdsolve.vercel.app/sitemap.xml

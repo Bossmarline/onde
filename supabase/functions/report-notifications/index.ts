@@ -7,7 +7,7 @@
 // Required Supabase Function Secrets:
 //   RESEND_API_KEY       - Transactional email API key (https://resend.com)
 //   REPORT_FROM_EMAIL    - Verified sender, e.g. "CrowdSolve Safety <safety@yourdomain.com>"
-//   APP_BASE_URL         - Public app origin, e.g. "https://crowdsolve-alpha.vercel.app"
+//   APP_BASE_URL         - Public app origin, e.g. "https://crowdsolve.vercel.app"
 // Automatically provided by Supabase runtime:
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
 
@@ -282,7 +282,7 @@ serve(async (req: Request) => {
     const adminKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const resendApiKey = Deno.env.get('RESEND_API_KEY') ?? '';
     const fromEmail = Deno.env.get('REPORT_FROM_EMAIL') ?? 'CrowdSolve Safety <onboarding@resend.dev>';
-    const appBaseUrl = Deno.env.get('APP_BASE_URL') ?? 'https://crowdsolve-alpha.vercel.app';
+    const appBaseUrl = Deno.env.get('APP_BASE_URL') ?? 'https://crowdsolve.vercel.app';
 
     if (!supabaseUrl || !anonKey || !adminKey) {
       return jsonResponse({ error: 'Supabase runtime environment is incomplete.' }, 500);

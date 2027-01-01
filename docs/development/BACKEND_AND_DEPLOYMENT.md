@@ -1,6 +1,6 @@
 # Crowd Solve — Backend Setup, RBAC & Deployment Guide
 
-Deployment Architecture: **Google Antigravity → GitHub (`Bossmarline/onde`) → Vercel (`https://crowdsolve-alpha.vercel.app`) → Supabase**
+Deployment Architecture: **Google Antigravity → GitHub (`Bossmarline/onde`) → Vercel (`https://crowdsolve.vercel.app`) → Supabase**
 
 ## 1. Environment Variables (Local & Vercel)
 
@@ -38,20 +38,20 @@ SET role = 'super_admin', updated_at = now();
 ## 4. Supabase Auth Redirect URLs
 
 In **Authentication → URL Configuration**:
-- **Site URL:** `https://crowdsolve-alpha.vercel.app`
+- **Site URL:** `https://crowdsolve.vercel.app`
 - **Additional Redirect URLs:**
   - `http://localhost:5173/login`
   - `http://localhost:5173/dashboard`
   - `http://localhost:5173/reset-password`
-  - `https://crowdsolve-alpha.vercel.app/login`
-  - `https://crowdsolve-alpha.vercel.app/dashboard`
-  - `https://crowdsolve-alpha.vercel.app/reset-password`
+  - `https://crowdsolve.vercel.app/login`
+  - `https://crowdsolve.vercel.app/dashboard`
+  - `https://crowdsolve.vercel.app/reset-password`
 
 ## 5. Enable Google OAuth Provider
 
 1. In **Google Cloud Console → APIs & Services → Credentials**, create an **OAuth 2.0 Client ID** (Web application).
 2. Add Authorized JavaScript origins:
-   - `https://crowdsolve-alpha.vercel.app`
+   - `https://crowdsolve.vercel.app`
    - `http://localhost:5173`
 3. Add the Supabase Authorized redirect URI:
    - `https://<your-project-ref>.supabase.co/auth/v1/callback`
